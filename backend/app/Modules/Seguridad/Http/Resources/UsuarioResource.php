@@ -1,0 +1,27 @@
+<?php
+
+namespace App\Modules\Seguridad\Http\Resources;
+
+use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/** @mixin User */
+final class UsuarioResource extends JsonResource
+{
+    public function toArray(Request $request): array
+    {
+        $rol = $this->roles->first();
+
+        return [
+            'id' => $this->id,
+            'name' => $this->name,
+            'email' => $this->email,
+            'estado' => $this->pivot?->estado ?? $this->estado,
+            'rol' => $rol ? ['id' => $rol->id, 'name' => $rol->name] : null,
+            'es_propietario' => $this->id === $this->cuenta?->owner_user_id,
+            'ultimo_acceso_at' => $this->ultimo_acceso_at?->toIso8601String(),
+            'created_at' => $this->created_at?->toIso8601String(),
+        ];
+    }
+}

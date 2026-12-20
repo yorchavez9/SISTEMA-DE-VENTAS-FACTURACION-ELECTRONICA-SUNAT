@@ -1,0 +1,55 @@
+import { useCallback, useEffect, useMemo, type ReactNode } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import * as api from './api'
+import { SesionContext, type SesionContextValue } from './sesion-context'
+import { setEmpresaActivaId, setOnNoAutenticado } from '@/lib/http'
+import type { Sesion } from '@/types/api'
+
+const SESION_KEY = ['sesion'] as const
+
+export function SesionProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient()
+  const { data: sesion = null, isPending } = useQuery({
+    queryKey: SESION_KEY,
+    queryFn: api.obtenerSesion,
+    staleTime: Infinity,
+    retry: false,
+  })
+
+  // Se fija sincrónicamente para que las consultas de esta misma renderización ya lleven la cabecera.
+  setEmpresaActivaId(sesion?.empresa_activa?.id ?? null)
+
+  const aplicarSesion = useCallback(
+    (nueva: Sesion | null) => {
+      setEmpresaActivaId(nueva?.empresa_activa?.id ?? null)
+      queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== SESION_KEY[0] })
+      queryClient.setQueryData(SESION_KEY, nueva)
+    },
+    [queryClient],
+  )
+
+  useEffect(() => {
+    setOnNoAutenticado(() => aplicarSesion(null))
+  }, [aplicarSesion])
+
+  const value = useMemo<SesionContextValue>(() => {
+    const permisos = new Set(sesion?.empresa_activa?.permisos ?? [])
+    return {
+      sesion,
+      cargando: isPending,
+      empresa: sesion?.empresa_activa ?? null,
+      iniciarSesion: async (input) => aplicarSesion(await api.login(input)),
+      cerrarSesion: async () => {
+        try {
+          await api.logout()
+        } finally {
+          aplicarSesion(null)
+        }
+      },
+      seleccionarEmpresa: async (id) => aplicarSesion(await api.cambiarEmpresa(id)),
+      puede: (permiso) => (Array.isArray(permiso) ? permiso : [permiso]).some((p) => permisos.has(p)),
+    }
+  }, [sesion, isPending, aplicarSesion])
+
+  return <SesionContext.Provider value={value}>{children}</SesionContext.Provider>
+}

@@ -1,0 +1,132 @@
+import { useMemo, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import { MoreHorizontalIcon, PencilIcon, PlusIcon, UserMinusIcon } from 'lucide-react'
+import { seguridadApi, seguridadKeys, type Usuario } from '../api'
+import { UsuarioFormDialog } from './UsuarioFormDialog'
+import { Can } from '@/features/auth/guards'
+import { useSesion } from '@/features/auth/sesion-context'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
+import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
+import { PageHeader } from '@/components/shared/PageHeader'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { mensajeError } from '@/lib/errors'
+import { formatFechaHora } from '@/lib/format'
+
+export function UsuariosPage() {
+  const queryClient = useQueryClient()
+  const { sesion, puede } = useSesion()
+  const miId = sesion?.user.id
+  const [aQuitar, setAQuitar] = useState<Usuario | null>(null)
+  const [dialogo, setDialogo] = useState<{ abierto: boolean; usuario: Usuario | null }>({ abierto: false, usuario: null })
+
+  const columns = useMemo<DataTableColumn<Usuario>[]>(
+    () => [
+      {
+        id: 'name',
+        header: 'Usuario',
+        sortKey: 'name',
+        cell: ({ row: { original: u } }) => (
+          <div className="grid leading-tight">
+            <span className="font-medium">
+              {u.name} {u.es_propietario && <Badge variant="secondary">Propietario</Badge>}
+            </span>
+            <span className="text-muted-foreground text-xs">{u.email}</span>
+          </div>
+        ),
+      },
+      { id: 'rol', header: 'Rol', cell: ({ row }) => row.original.rol?.name ?? '—' },
+      {
+        id: 'estado',
+        header: 'Estado',
+        cell: ({ row }) => (
+          <Badge variant={row.original.estado === 'activo' ? 'default' : 'outline'}>{row.original.estado === 'activo' ? 'Activo' : 'Inactivo'}</Badge>
+        ),
+      },
+      { id: 'ultimo_acceso_at', header: 'Último acceso', cell: ({ row }) => formatFechaHora(row.original.ultimo_acceso_at) },
+      {
+        id: 'acciones',
+        header: '',
+        cell: ({ row: { original: u } }) => {
+          const esYo = u.id === miId
+          if (!puede(['usuarios.editar', 'usuarios.eliminar'])) return null
+          return (
+            <div className="flex justify-end">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon-sm" aria-label="Acciones">
+                    <MoreHorizontalIcon />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {puede('usuarios.editar') && (
+                    <DropdownMenuItem onSelect={() => setDialogo({ abierto: true, usuario: u })}>
+                      <PencilIcon />
+                      Editar
+                    </DropdownMenuItem>
+                  )}
+                  {puede('usuarios.eliminar') && !esYo && !u.es_propietario && (
+                    <DropdownMenuItem variant="destructive" onSelect={() => setAQuitar(u)}>
+                      <UserMinusIcon />
+                      Quitar acceso
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          )
+        },
+      },
+    ],
+    [miId, puede],
+  )
+
+  return (
+    <>
+      <PageHeader
+        titulo="Usuarios"
+        descripcion="Personas con acceso a la empresa activa y su rol."
+        acciones={
+          <Can permiso="usuarios.crear">
+            <Button onClick={() => setDialogo({ abierto: true, usuario: null })}>
+              <PlusIcon />
+              Nuevo usuario
+            </Button>
+          </Can>
+        }
+      />
+      <DataTable
+        queryKey={seguridadKeys.usuarios}
+        fetcher={seguridadApi.usuarios}
+        columns={columns}
+        defaultSort="name"
+        buscador="Buscar por nombre o correo…"
+      />
+      <ConfirmDialog
+        abierto={aQuitar !== null}
+        onAbiertoChange={(v) => !v && setAQuitar(null)}
+        titulo="¿Quitar acceso a la empresa?"
+        descripcion={`${aQuitar?.name ?? ''} ya no podrá ingresar a esta empresa. Su usuario se conserva en la cuenta.`}
+        textoConfirmar="Quitar acceso"
+        destructivo
+        onConfirmar={async () => {
+          if (!aQuitar) return
+          try {
+            await seguridadApi.quitarUsuario(aQuitar.id)
+            toast.success('Acceso retirado.')
+            await queryClient.invalidateQueries({ queryKey: seguridadKeys.usuarios })
+          } catch (e) {
+            toast.error(mensajeError(e))
+          }
+        }}
+      />
+      <UsuarioFormDialog
+        abierto={dialogo.abierto}
+        usuario={dialogo.usuario}
+        onAbiertoChange={(abierto) => setDialogo((d) => ({ ...d, abierto }))}
+      />
+    </>
+  )
+}

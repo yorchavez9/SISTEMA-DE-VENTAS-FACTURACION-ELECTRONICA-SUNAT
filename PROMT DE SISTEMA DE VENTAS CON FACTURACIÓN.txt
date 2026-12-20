@@ -1,0 +1,77 @@
+# Sistema de ventas y facturación electrónica SUNAT Perú
+
+Actúa como arquitecto de software senior, especialista en sistemas comerciales y facturación electrónica SUNAT Perú.
+
+## 1. Objetivo
+
+Analiza exhaustivamente la colección de Postman de mi API de facturación electrónica SUNAT Perú y genera un plan técnico y funcional para desarrollar desde cero un sistema integral de ventas, multiempresa, escalable, seguro y preparado para producción.
+
+## 2. Stack tecnológico
+
+- **Backend:** Laravel.
+- **Frontend:** React.
+- **Base de datos:** MySQL.
+- **Interfaz:** shadcn/ui, utilizando sus componentes de manera consistente.
+- **Arquitectura:** API REST modular.
+
+## 3. Análisis de la API
+
+Revisa toda la colección de Postman, incluyendo endpoints, autenticación, parámetros, estructuras JSON, ejemplos, validaciones y respuestas.
+
+Considera todos los comprobantes electrónicos, tipos de operaciones, afectaciones tributarias y escenarios disponibles en la colección, sin omitir ningún ejemplo.
+
+Identifica los procesos de emisión, consulta, anulación, descarga de PDF, XML y CDR, así como el tratamiento de errores y rechazos de SUNAT.
+
+## 4. Módulos del sistema
+
+Diseña todos los módulos necesarios para un sistema comercial completo:
+
+- Dashboard e indicadores comerciales.
+- Empresas, sucursales y almacenes.
+- Usuarios, roles y permisos.
+- Clientes y proveedores.
+- Productos, servicios y categorías.
+- Inventario avanzado y kardex.
+- Compras y ventas.
+- Punto de venta (POS).
+- Cotizaciones.
+- Facturación electrónica SUNAT.
+- Caja, ingresos y egresos.
+- Cuentas por cobrar y pagar.
+- Reportes comerciales y tributarios.
+- Configuración, auditoría y seguridad.
+
+Incluye otros módulos indispensables que identifiques durante el análisis.
+
+## 5. Plan de implementación
+
+Genera un plan que contemple:
+
+- Arquitectura general del sistema.
+- Modelo de base de datos, tablas y relaciones.
+- Estructura de módulos del backend y frontend.
+- Endpoints internos del sistema.
+- Flujos de negocio e integración con la API SUNAT.
+- Gestión multiempresa y aislamiento de datos.
+- Diseño de interfaces y navegación.
+- Validaciones comerciales y tributarias.
+- Manejo de errores, reintentos e idempotencia.
+- Seguridad, rendimiento y escalabilidad.
+- Matriz de pruebas funcionales y técnicas.
+- Fases de desarrollo, prioridades y dependencias.
+- Estrategia de despliegue en producción.
+
+## 6. Instrucciones obligatorias
+
+- El sistema se desarrollará completamente desde cero.
+- No asumir módulos, tablas ni funcionalidades existentes.
+- Utilizar la colección de Postman como fuente principal para la integración.
+- No inventar endpoints, parámetros ni funcionalidades de la API.
+- Identificar requisitos faltantes, riesgos e inconsistencias.
+- Aplicar buenas prácticas, principios SOLID y reutilización de componentes.
+- Evitar sobreingeniería y dependencias innecesarias.
+- Garantizar la integridad de las operaciones comerciales y tributarias.
+- No generar código todavía; primero presentar el plan técnico completo.
+- Optimizar el consumo de tokens mediante respuestas precisas, estructuradas y sin explicaciones redundantes.
+
+El resultado debe servir como documento maestro para desarrollar el sistema por etapas, garantizando que todas las funcionalidades comerciales y los escenarios de facturación electrónica identificados en Postman estén correctamente contemplados.

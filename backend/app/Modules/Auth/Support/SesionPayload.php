@@ -1,0 +1,64 @@
+<?php
+
+namespace App\Modules\Auth\Support;
+
+use App\Core\Tenancy\EmpresaContext;
+use App\Models\Empresa;
+use App\Models\User;
+use App\Modules\Seguridad\Support\CatalogoPermisos;
+
+/**
+ * Datos de sesión para el frontend: usuario, cuenta, empresas, empresa activa y permisos.
+ */
+final class SesionPayload
+{
+    public function __construct(
+        private readonly EmpresaContext $context,
+        private readonly CatalogoPermisos $catalogo,
+    ) {}
+
+    /** @return array<string, mixed> */
+    public function para(User $user): array
+    {
+        $empresas = $user->es_superadmin ? collect() : $user->empresasAccesibles()->get();
+        $activa = $empresas->firstWhere('id', $user->ultima_empresa_id) ?? $empresas->first();
+
+        // Persiste la empresa por defecto para que ResolveEmpresa la use si falta la cabecera.
+        if ($activa && $user->ultima_empresa_id !== $activa->id) {
+            $user->forceFill(['ultima_empresa_id' => $activa->id])->saveQuietly();
+        }
+
+        return [
+            'user' => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'es_superadmin' => $user->es_superadmin,
+            ],
+            'cuenta' => $user->cuenta?->only(['id', 'uuid', 'nombre', 'estado', 'trial_hasta']),
+            'empresas' => $empresas->map(fn (Empresa $e) => $e->only(['id', 'ruc', 'razon_social', 'nombre_comercial']))->values(),
+            'empresa_activa' => $activa ? $this->empresaActiva($user, $activa) : null,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function empresaActiva(User $user, Empresa $empresa): array
+    {
+        return $this->context->run($empresa, function (Empresa $empresa) use ($user): array {
+            $user->unsetRelation('roles')->unsetRelation('permissions');
+            $roles = $user->getRoleNames()->values();
+            $esAdmin = $roles->contains(fn (string $r) => $this->catalogo->esAdministrador($r));
+
+            return [
+                'id' => $empresa->id,
+                'ruc' => $empresa->ruc,
+                'razon_social' => $empresa->razon_social,
+                'nombre_comercial' => $empresa->nombre_comercial,
+                'entorno' => $empresa->entorno,
+                'integracion_estado' => $empresa->integracion()->value('estado'),
+                'roles' => $roles,
+                'permisos' => $esAdmin ? $this->catalogo->nombres() : $user->getAllPermissions()->pluck('name')->values(),
+            ];
+        });
+    }
+}
