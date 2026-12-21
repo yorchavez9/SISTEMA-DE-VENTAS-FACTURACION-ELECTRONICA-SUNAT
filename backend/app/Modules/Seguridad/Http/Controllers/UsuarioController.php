@@ -7,6 +7,7 @@ use App\Core\Tenancy\EmpresaContext;
 use App\Http\Controllers\Controller;
 use App\Models\Empresa;
 use App\Models\User;
+use App\Modules\Saas\Support\LimitesPlan;
 use App\Modules\Seguridad\Http\Requests\UsuarioRequest;
 use App\Modules\Seguridad\Http\Resources\UsuarioResource;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -23,7 +24,10 @@ use Spatie\Permission\Models\Role;
  */
 final class UsuarioController extends Controller
 {
-    public function __construct(private readonly EmpresaContext $context) {}
+    public function __construct(
+        private readonly EmpresaContext $context,
+        private readonly LimitesPlan $limites,
+    ) {}
 
     public function index(Request $request): AnonymousResourceCollection
     {
@@ -44,6 +48,9 @@ final class UsuarioController extends Controller
         $empresa = $this->empresa();
 
         $user = DB::transaction(function () use ($request, $empresa): User {
+            if ($request->validated('estado') === User::ESTADO_ACTIVO) {
+                $this->limites->exigirUsuario($empresa->cuenta);
+            }
             $user = new User($request->safe()->only(['name', 'email', 'password']));
             $user->cuenta_id = $empresa->cuenta_id;
             $user->estado = User::ESTADO_ACTIVO;
@@ -62,11 +69,15 @@ final class UsuarioController extends Controller
     {
         $user = $this->buscar($usuario);
         $this->protegerCambiosCriticos($request, $user);
+        $this->protegerIdentidad($request, $user);
 
         DB::transaction(function () use ($request, $user): void {
             $datos = $request->safe()->only(['name', 'email']);
             if ($request->filled('password')) {
                 $datos['password'] = $request->validated('password');
+            }
+            if ($request->validated('estado') === User::ESTADO_ACTIVO) {
+                $this->limites->exigirUsuario($this->empresa()->cuenta, $user);
             }
             $user->update($datos);
 
@@ -80,6 +91,35 @@ final class UsuarioController extends Controller
             ->log('Acceso de usuario actualizado');
 
         return new UsuarioResource($this->buscar($user->id));
+    }
+
+    /** Usuarios de la misma cuenta que aún no tienen acceso a la empresa activa. */
+    public function disponibles(): JsonResponse
+    {
+        $empresa = $this->empresa();
+
+        return response()->json(['data' => User::query()->deCuenta($empresa->cuenta_id)->where('estado', User::ESTADO_ACTIVO)
+            ->whereNotIn('id', $empresa->usuarios()->select('users.id'))
+            ->orderBy('name')->limit(200)->get(['id', 'name', 'email'])]);
+    }
+
+    /** Da acceso a un usuario existente de la cuenta, sin tocar sus datos ni su contraseña. */
+    public function darAcceso(Request $request): JsonResponse
+    {
+        $d = $request->validate(['usuario_id' => ['required', 'integer'], 'rol_id' => ['required', 'integer']]);
+        $empresa = $this->empresa();
+        $rol = $this->rol((int) $d['rol_id']);
+        $user = User::query()->deCuenta($empresa->cuenta_id)->where('estado', User::ESTADO_ACTIVO)->findOrFail($d['usuario_id']);
+
+        DB::transaction(function () use ($empresa, $user, $rol): void {
+            $this->limites->exigirUsuario($empresa->cuenta, $user);
+            abort_if($empresa->usuarios()->whereKey($user->id)->exists(), 422, 'El usuario ya tiene acceso a esta empresa.');
+            $empresa->usuarios()->attach($user->id, ['estado' => User::ESTADO_ACTIVO]);
+            $user->syncRoles([$rol]);
+        });
+        activity('usuarios')->performedOn($user)->event('created')->withProperties(['rol_id' => $rol->id])->log('Acceso a la empresa otorgado');
+
+        return (new UsuarioResource($this->buscar($user->id)))->response()->setStatusCode(201);
     }
 
     /**
@@ -128,6 +168,26 @@ final class UsuarioController extends Controller
     private function esPropietario(User $user): bool
     {
         return $user->id === $user->cuenta?->owner_user_id;
+    }
+
+    /**
+     * Correo y contraseña valen para todas las empresas del usuario: solo los cambia él mismo, el propietario
+     * de la cuenta, o el administrador de la única empresa a la que tiene acceso. De lo contrario, el
+     * administrador de una empresa podría entrar a otra con la cuenta de un compañero.
+     */
+    private function protegerIdentidad(UsuarioRequest $request, User $user): void
+    {
+        $cambia = $request->filled('password') || $user->name !== $request->validated('name') || $user->email !== $request->validated('email');
+        $actor = $request->user();
+        if (! $cambia || $actor->id === $user->id || $this->esPropietario($actor)) {
+            return;
+        }
+
+        if ($this->esPropietario($user) || $user->empresas()->where('empresas.id', '!=', $this->context->id())->exists()) {
+            throw ValidationException::withMessages([
+                'email' => 'Solo el usuario o el propietario de la cuenta pueden cambiar su nombre, correo o contraseña.',
+            ]);
+        }
     }
 
     /**

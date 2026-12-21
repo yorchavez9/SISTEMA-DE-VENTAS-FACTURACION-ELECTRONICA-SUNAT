@@ -172,6 +172,13 @@
 | I15 | Reversión liquidación: "5.º día" vs 7 días en RA/RC | Parametrizar plazos por tipo |
 | I16 | `GET /facturas/{id}` y `/guias-remision/{id}/pdf` llevan body raw | Ignorar |
 
+### 2.1.1 Comprobado contra la API real (2026-12-20)
+
+- **I18**: `PUT /empresa` no documenta `sol_user`/`sol_pass`. Falta confirmar con el proveedor cómo actualizar la clave SOL.
+- `GET /planes` confirma el formato `{estado, mensaje, datos}`; la falta de credenciales responde 401 con el mismo formato.
+- Hay límite de peticiones (`X-RateLimit-Limit: 30`; ventana sin confirmar) y cabeceras de cupo `X-Usage-Documents-Used|Limit`, `X-Usage-Percent`, `X-Usage-Warning`.
+- Planes de la API: `free` (30 comprobantes/mes, 1 sucursal), `pro` (500, 3 sucursales), `business` (ilimitado, 10 sucursales).
+
 ### 2.2 Requisitos faltantes en la API (confirmar con el proveedor)
 
 1. Ejemplos de **respuesta** (solo hay uno): forma de `datos` al crear (id, hash, qr, totales, sunat_status, códigos/observaciones SUNAT).
@@ -422,7 +429,7 @@ Pantalla **Configuración ▸ Facturación electrónica**, por pasos; hasta comp
 1. **Conexión API** — dos opciones:
    - *Ya tengo credenciales*: ingresa `URL base`, `api_key`, `api_secret` → validación anti-SSRF de la URL → `GET /empresa` con esas cabeceras → si el `ruc` devuelto ≠ RUC de la empresa, se rechaza → estado `verificada`.
    - *Registrarme en la API*: formulario de `POST /registro` (RUC, razón social, dirección, ubigeo, SOL, certificado .pfx + clave, régimen, entorno, client_id/secret) → guarda `api_key`/`api_secret` cifrados y muestra el secret una sola vez.
-2. **Datos SUNAT** — usuario/clave SOL, client_id/client_secret (GRE), entorno `beta|production` → `PUT /empresa`. Certificado → `POST /empresa/certificado`. No se persisten en el sistema; solo se marca `*_configurado` y la fecha de vencimiento del certificado (si la API la devuelve en `GET /empresa`).
+2. **Datos SUNAT** — client_id/client_secret (GRE), entorno `beta|production` → `PUT /empresa`. **Usuario/clave SOL solo se envían en `/registro`**: la colección no documenta cómo cambiarlos después (I18). Certificado → `POST /empresa/certificado`. No se persisten en el sistema; solo se marca `*_configurado` y la fecha de vencimiento del certificado (si la API la devuelve en `GET /empresa`).
 3. **Régimen tributario** — `tax_regime`, `nrus_categoria`, `igv_rate_override` → `PUT /empresa`; se muestra `tasa_igv_vigente`.
 4. **Datos de impresión** — logo (`POST /empresa/logo`), teléfonos, correos, mensaje de agradecimiento.
 5. **Agentes y SPOT** — ¿agente de retención? ¿agente de percepción? cuenta de detracciones del Banco de la Nación.
@@ -739,7 +746,11 @@ Valores sembrados en tablas globales (`detraccion_bienes`, `percepcion_regimenes
 | **F13 Liquidaciones y SIRE** (2 sem) | Liquidación de compra (04), SIRE RCE completo | F8 | Baja |
 | **F14 Endurecimiento** (1–2 sem) | Pruebas de carga/seguridad, contrato beta completo, documentación, capacitación, salida a producción | Todas | Crítica |
 
-**Estado:** F0 completada (2026-12-19). Pendiente de F0 para producción: Horizon/Redis y CI (se configuran con la infraestructura, §16).
+**Estado:** F1a completada (2026-12-20): empresa, asistente SUNAT/API, sucursales, almacenes, cajas y series. F1b completada (2026-12-20): planes SaaS, registro con prueba de 14 días, límites, suscripción manual, solo lectura al vencer, plataforma (superadmin), verificación de correo, recuperación de contraseña y tasas de detracción/percepción/retención (tabla única `tasas_tributarias` en lugar de `detraccion_bienes` y `percepcion_regimenes`).
+
+Pendiente de F1: selector de ubigeo y producto SUNAT (requieren credenciales de la API para conocer la respuesta), impersonación, 2FA, envío de correo real, y revisión por un contador de las tasas de detracción (las no acordadas en §11.1 están inactivas).
+
+F0 completada (2026-12-19). Pendiente de F0 para producción: Horizon/Redis y CI (se configuran con la infraestructura, §16).
 
 Camino crítico: F0 → F1 → F2 → F3 → F4 → F5 (MVP vendible: SaaS + POS + factura/boleta + caja + inventario). MVP estimado: 12–15 semanas con 2 devs. El cobro automático de suscripciones SaaS (pasarela de pago) queda para después del MVP; al inicio, el superadmin activa planes manualmente.
 

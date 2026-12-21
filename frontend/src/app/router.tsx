@@ -2,15 +2,25 @@ import { createBrowserRouter } from 'react-router'
 import { AppLayout } from './layout/AppLayout'
 import { RequireAuth, RequirePermiso } from '@/features/auth/guards'
 import { LoginPage } from '@/features/auth/LoginPage'
+import { OlvidePage, RestablecerPage } from '@/features/auth/PasswordPages'
+import { RegistroPage } from '@/features/auth/RegistroPage'
+import { MiCuentaPage } from '@/features/saas/MiCuentaPage'
+import { PlataformaPage } from '@/features/saas/PlataformaPage'
 import { DashboardPage } from '@/features/dashboard/DashboardPage'
 import { UsuariosPage } from '@/features/seguridad/usuarios/UsuariosPage'
 import { RolesPage } from '@/features/seguridad/roles/RolesPage'
 import { RolFormPage } from '@/features/seguridad/roles/RolFormPage'
 import { AuditoriaPage } from '@/features/auditoria/AuditoriaPage'
+import { EmpresaPage } from '@/features/empresa/EmpresaPage'
+import { FacturacionPage } from '@/features/empresa/FacturacionPage'
+import { OrganizacionPage } from '@/features/organizacion/OrganizacionPage'
 import { NotFoundPage } from '@/components/shared/NotFoundPage'
 
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
+  { path: '/registro', element: <RegistroPage /> },
+  { path: '/olvide', element: <OlvidePage /> },
+  { path: '/restablecer', element: <RestablecerPage /> },
   {
     element: <RequireAuth />,
     children: [
@@ -18,6 +28,32 @@ export const router = createBrowserRouter([
         element: <AppLayout />,
         children: [
           { index: true, element: <DashboardPage /> },
+          { path: 'cuenta', element: <MiCuentaPage /> },
+          { path: 'plataforma', element: <PlataformaPage /> },
+          {
+            path: 'configuracion/empresa',
+            element: (
+              <RequirePermiso permiso={'empresa.ver'}>
+                <EmpresaPage />
+              </RequirePermiso>
+            ),
+          },
+          {
+            path: 'configuracion/facturacion',
+            element: (
+              <RequirePermiso permiso={'empresa.integracion'}>
+                <FacturacionPage />
+              </RequirePermiso>
+            ),
+          },
+          {
+            path: 'configuracion/sucursales',
+            element: (
+              <RequirePermiso permiso={['sucursales.ver', 'series.ver']}>
+                <OrganizacionPage />
+              </RequirePermiso>
+            ),
+          },
           {
             path: 'configuracion/usuarios',
             element: (

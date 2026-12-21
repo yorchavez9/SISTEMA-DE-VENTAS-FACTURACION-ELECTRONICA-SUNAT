@@ -32,9 +32,24 @@ export interface EmpresaActiva extends EmpresaResumen {
   permisos: string[]
 }
 
+export type EstadoCuenta = 'trial' | 'activa' | 'vencida' | 'suspendida'
+
+/** Límite null = sin límite. */
+export interface PlanSaas {
+  id: number
+  nombre: string
+  descripcion: string | null
+  precio_mensual: string
+  precio_anual: string
+  max_empresas: number | null
+  max_usuarios: number | null
+  max_sucursales: number | null
+  max_comprobantes_mes: number | null
+}
+
 export interface Sesion {
-  user: { id: number; name: string; email: string; es_superadmin: boolean }
-  cuenta: { id: number; uuid: string; nombre: string; estado: string; trial_hasta: string | null } | null
+  user: { id: number; name: string; email: string; es_superadmin: boolean; es_propietario: boolean; correo_verificado: boolean }
+  cuenta: { id: number; uuid: string; nombre: string; estado: EstadoCuenta; vence: string | null } | null
   empresas: EmpresaResumen[]
   empresa_activa: EmpresaActiva | null
 }

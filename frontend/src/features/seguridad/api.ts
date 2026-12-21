@@ -55,5 +55,8 @@ export const seguridadApi = {
   crearUsuario: async (input: UsuarioInput, idempotencyKey: string) =>
     (await http.post<{ data: Usuario }>('/usuarios', input, { headers: { 'Idempotency-Key': idempotencyKey } })).data.data,
   actualizarUsuario: async (id: number, input: UsuarioInput) => (await http.put<{ data: Usuario }>(`/usuarios/${id}`, input)).data.data,
+  usuariosDisponibles: async () => (await http.get<{ data: Pick<Usuario, 'id' | 'name' | 'email'>[] }>('/usuarios/disponibles')).data.data,
+  darAcceso: async (usuario_id: number, rol_id: number) =>
+    (await http.post<{ data: Usuario }>('/usuarios/acceso', { usuario_id, rol_id })).data.data,
   quitarUsuario: async (id: number) => http.delete(`/usuarios/${id}`),
 }

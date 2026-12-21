@@ -34,8 +34,14 @@ final class SesionPayload
                 'name' => $user->name,
                 'email' => $user->email,
                 'es_superadmin' => $user->es_superadmin,
+                'es_propietario' => $user->cuenta !== null && $user->cuenta->owner_user_id === $user->id,
+                'correo_verificado' => $user->hasVerifiedEmail(),
             ],
-            'cuenta' => $user->cuenta?->only(['id', 'uuid', 'nombre', 'estado', 'trial_hasta']),
+            'cuenta' => $user->cuenta ? [
+                ...$user->cuenta->only(['id', 'uuid', 'nombre']),
+                'estado' => $user->cuenta->estadoEfectivo(),
+                'vence' => $user->cuenta->suscripcion?->fin->toDateString(),
+            ] : null,
             'empresas' => $empresas->map(fn (Empresa $e) => $e->only(['id', 'ruc', 'razon_social', 'nombre_comercial']))->values(),
             'empresa_activa' => $activa ? $this->empresaActiva($user, $activa) : null,
         ];

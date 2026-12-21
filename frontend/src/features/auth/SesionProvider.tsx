@@ -39,6 +39,7 @@ export function SesionProvider({ children }: { children: ReactNode }) {
       cargando: isPending,
       empresa: sesion?.empresa_activa ?? null,
       iniciarSesion: async (input) => aplicarSesion(await api.login(input)),
+      registrar: async (input) => aplicarSesion(await api.registrar(input)),
       cerrarSesion: async () => {
         try {
           await api.logout()

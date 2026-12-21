@@ -23,7 +23,7 @@ class EmpresaIntegracion extends Model
     protected $fillable = [
         'api_base_url', 'api_key', 'api_secret', 'estado', 'verificada_at', 'ultimo_error',
         'sol_configurado', 'certificado_configurado', 'cert_vence_at', 'gre_configurado',
-        'sire_habilitado', 'plan_api', 'uso_api', 'uso_api_at',
+        'sire_habilitado', 'plan_api', 'uso_api', 'uso_api_at', 'tasa_igv_vigente',
     ];
 
     protected $hidden = ['api_key', 'api_secret'];

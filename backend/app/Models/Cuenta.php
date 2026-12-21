@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
@@ -15,6 +16,14 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 class Cuenta extends Model
 {
     use HasFactory, HasUuids, SoftDeletes;
+
+    public const TRIAL = 'trial';
+
+    public const ACTIVA = 'activa';
+
+    public const VENCIDA = 'vencida';
+
+    public const SUSPENDIDA = 'suspendida';
 
     public const ESTADOS_CON_INGRESO = ['trial', 'activa', 'vencida'];
 
@@ -45,8 +54,33 @@ class Cuenta extends Model
         return $this->belongsTo(User::class, 'owner_user_id');
     }
 
+    public function suscripciones(): HasMany
+    {
+        return $this->hasMany(SuscripcionSaas::class);
+    }
+
+    public function suscripcion(): HasOne
+    {
+        return $this->hasOne(SuscripcionSaas::class)->where('estado', SuscripcionSaas::VIGENTE);
+    }
+
+    /** El vencimiento se calcula al consultar: no depende de una tarea programada. */
+    public function estadoEfectivo(): string
+    {
+        if (in_array($this->estado, [self::SUSPENDIDA, self::VENCIDA], true)) {
+            return $this->estado;
+        }
+
+        return $this->suscripcion?->fin->isBefore(today()) ? self::VENCIDA : $this->estado;
+    }
+
+    public function soloLectura(): bool
+    {
+        return $this->estadoEfectivo() === self::VENCIDA;
+    }
+
     /**
-     * Vencida = solo lectura (se controla en F1); suspendida = sin ingreso.
+     * Vencida = solo lectura (middleware vigente); suspendida = sin ingreso.
      */
     public function permiteIngreso(): bool
     {

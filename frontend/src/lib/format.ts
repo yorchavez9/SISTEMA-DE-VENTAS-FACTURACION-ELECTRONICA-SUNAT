@@ -7,3 +7,22 @@ export function formatFechaHora(valor: string | null | undefined): string {
 export function iniciales(nombre: string): string {
   return nombre.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('')
 }
+
+/** Fecha sin hora (AAAA-MM-DD), sin conversión de zona horaria. */
+export function formatFecha(valor: string | null | undefined): string {
+  return valor ? valor.slice(0, 10).split('-').reverse().join('/') : '—'
+}
+
+export function hoyLima(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date())
+}
+
+const soles = new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN' })
+
+export function formatMoneda(valor: string | number): string {
+  return soles.format(Number(valor))
+}
+
+export function formatLimite(valor: number | null): string {
+  return valor === null ? 'Ilimitado' : valor.toLocaleString('es-PE')
+}

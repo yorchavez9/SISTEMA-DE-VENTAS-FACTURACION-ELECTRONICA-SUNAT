@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router'
 import { useTheme } from 'next-themes'
-import { LogOutIcon, MoonIcon, SunIcon } from 'lucide-react'
+import { CreditCardIcon, LogOutIcon, MoonIcon, SunIcon } from 'lucide-react'
 import { useSesion } from '@/features/auth/sesion-context'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
@@ -41,6 +41,12 @@ export function UserMenu() {
           {empresa && <span className="text-muted-foreground truncate text-xs font-normal">Rol: {empresa.roles.join(', ')}</span>}
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        {sesion.user.es_propietario && (
+          <DropdownMenuItem onSelect={() => navigate('/cuenta')}>
+            <CreditCardIcon />
+            Mi cuenta y plan
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onSelect={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}>
           {resolvedTheme === 'dark' ? <SunIcon /> : <MoonIcon />}
           Tema {resolvedTheme === 'dark' ? 'claro' : 'oscuro'}

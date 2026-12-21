@@ -110,11 +110,12 @@ final class SunatApiClient
     {
         return Http::baseUrl($this->baseUrl)
             ->acceptJson()
-            ->withHeaders([
+            ->withHeaders(array_filter([
+                // Vacías solo en endpoints públicos (/registro, /credenciales/recuperar).
                 'X-Api-Key' => $this->apiKey,
                 'X-Api-Secret' => $this->apiSecret,
                 'X-Correlation-Id' => $correlationId,
-            ])
+            ]))
             ->timeout((int) config('services.sunat_api.timeout', 30))
             ->connectTimeout((int) config('services.sunat_api.connect_timeout', 5))
             ->withoutRedirecting();

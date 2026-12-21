@@ -7,6 +7,7 @@ use App\Models\Cuenta;
 use App\Models\Empresa;
 use App\Models\EmpresaIntegracion;
 use App\Models\User;
+use App\Modules\Organizacion\Actions\CrearOrganizacionInicial;
 use App\Modules\Seguridad\Actions\CrearRolesBase;
 use Illuminate\Support\Facades\DB;
 
@@ -18,6 +19,7 @@ final class CrearEmpresa
 {
     public function __construct(
         private readonly CrearRolesBase $crearRolesBase,
+        private readonly CrearOrganizacionInicial $organizacionInicial,
         private readonly EmpresaContext $context,
     ) {}
 
@@ -35,6 +37,7 @@ final class CrearEmpresa
 
             $this->context->run($empresa, function (Empresa $empresa) use ($administrador): void {
                 EmpresaIntegracion::create(['estado' => EmpresaIntegracion::ESTADO_SIN_CONFIGURAR]);
+                $this->organizacionInicial->ejecutar($empresa);
 
                 $empresa->usuarios()->attach($administrador->id, ['estado' => User::ESTADO_ACTIVO]);
                 $administrador->unsetRelation('roles');

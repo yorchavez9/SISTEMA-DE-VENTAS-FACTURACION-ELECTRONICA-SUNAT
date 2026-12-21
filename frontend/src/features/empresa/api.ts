@@ -1,0 +1,98 @@
+import { http } from '@/lib/http'
+
+export interface Empresa {
+  id: number
+  ruc: string
+  razon_social: string
+  nombre_comercial: string | null
+  direccion: string | null
+  ubigeo: string | null
+  departamento: string | null
+  provincia: string | null
+  distrito: string | null
+  telefono: string | null
+  email: string | null
+  mensaje_agradecimiento: string | null
+  es_agente_retencion: boolean
+  es_agente_percepcion: boolean
+  cuenta_detracciones: string | null
+  boleta_envio_default: 'individual' | 'resumen'
+  envio_diferido: boolean
+  tiene_logo: boolean
+}
+
+/** null = la API de facturación todavía no está conectada. */
+export type Sincronizacion = { ok: boolean; mensaje: string | null } | null
+
+export interface EmpresaRespuesta {
+  data: Empresa
+  sincronizacion: Sincronizacion
+}
+
+export interface Integracion {
+  estado: 'sin_configurar' | 'verificada' | 'error'
+  api_base_url: string | null
+  api_key: string | null
+  verificada_at: string | null
+  ultimo_error: string | null
+  sol_configurado: boolean
+  certificado_configurado: boolean
+  cert_vence_at: string | null
+  gre_configurado: boolean
+  plan_api: string | null
+  uso_api: Record<string, unknown> | null
+  uso_api_at: string | null
+  tasa_igv_vigente: number | null
+  entorno: 'beta' | 'production'
+  tax_regime: 'general' | 'rer' | 'mype' | 'rus'
+  nrus_categoria: '1' | '2' | null
+  igv_rate_override: number | null
+}
+
+export interface Credenciales {
+  api_key: string
+  api_secret: string
+}
+
+export interface IntegracionRespuesta {
+  data: Integracion
+  credenciales?: Credenciales
+  conexion?: { ok: boolean; mensaje: string }
+  sunat?: { disponible?: boolean } | null
+}
+
+export const empresaKeys = {
+  empresa: ['empresa'] as const,
+  integracion: ['integracion'] as const,
+}
+
+function formData(campos: Record<string, unknown>): FormData {
+  const fd = new FormData()
+  for (const [k, v] of Object.entries(campos)) {
+    if (v instanceof File) fd.append(k, v)
+    else if (v !== undefined && v !== null && v !== '') fd.append(k, String(v))
+  }
+  return fd
+}
+
+const BASE = '/empresa/integracion'
+
+export const empresaApi = {
+  obtener: async () => (await http.get<EmpresaRespuesta>('/empresa')).data.data,
+  actualizar: async (input: unknown) => (await http.put<EmpresaRespuesta>('/empresa', input)).data,
+  subirLogo: async (logo: File) => (await http.post<EmpresaRespuesta>('/empresa/logo', formData({ logo }))).data,
+  logo: async () => (await http.get<Blob>('/empresa/logo', { responseType: 'blob' })).data,
+
+  integracion: async () => (await http.get<IntegracionRespuesta>(BASE)).data.data,
+  conectar: async (input: unknown) => (await http.put<IntegracionRespuesta>(BASE, input)).data,
+  probar: async () => (await http.post<IntegracionRespuesta>(`${BASE}/probar`)).data,
+  registrar: async (input: Record<string, unknown>) => (await http.post<IntegracionRespuesta>(`${BASE}/registrar`, formData(input))).data,
+  sunat: async (input: unknown) => (await http.put<IntegracionRespuesta>(`${BASE}/sunat`, input)).data,
+  regimen: async (input: unknown) => (await http.put<IntegracionRespuesta>(`${BASE}/regimen`, input)).data,
+  certificado: async (input: Record<string, unknown>) => (await http.post<IntegracionRespuesta>(`${BASE}/certificado`, formData(input))).data,
+  regenerar: async () => (await http.post<IntegracionRespuesta>(`${BASE}/credenciales/regenerar`)).data,
+  solicitarRecuperacion: async (api_base_url: string) =>
+    (await http.post<{ message: string }>(`${BASE}/credenciales/recuperar`, { api_base_url })).data,
+  verificarRecuperacion: async (input: unknown) =>
+    (await http.post<IntegracionRespuesta>(`${BASE}/credenciales/recuperar/verificar`, input)).data,
+}

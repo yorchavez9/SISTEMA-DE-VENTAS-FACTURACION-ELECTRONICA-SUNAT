@@ -5,8 +5,10 @@ namespace Database\Seeders;
 use App\Core\Tenancy\EmpresaContext;
 use App\Models\Cuenta;
 use App\Models\Empresa;
+use App\Models\PlanSaas;
 use App\Models\User;
 use App\Modules\Empresas\Actions\CrearEmpresa;
+use App\Modules\Saas\Actions\AsignarSuscripcion;
 use Illuminate\Database\Seeder;
 
 /**
@@ -14,7 +16,7 @@ use Illuminate\Database\Seeder;
  */
 class DemoSeeder extends Seeder
 {
-    public function run(CrearEmpresa $crearEmpresa, EmpresaContext $context): void
+    public function run(CrearEmpresa $crearEmpresa, EmpresaContext $context, AsignarSuscripcion $asignar): void
     {
         User::updateOrCreate(['email' => 'superadmin@sistema.test'], [
             'name' => 'Superadmin Plataforma',
@@ -32,6 +34,7 @@ class DemoSeeder extends Seeder
         $owner->cuenta_id = $cuenta->id;
         $owner->save();
         $cuenta->update(['owner_user_id' => $owner->id]);
+        $asignar->pagada($cuenta, PlanSaas::where('slug', 'empresarial')->firstOrFail(), 'anual', today(), today()->addYear(), '0', 'Demo', $owner->id);
 
         $empresa = $crearEmpresa->ejecutar($cuenta, [
             'ruc' => '20161515648', 'razon_social' => 'EMPRESA EJEMPLOS SAC', 'nombre_comercial' => 'EJEMPLOS',

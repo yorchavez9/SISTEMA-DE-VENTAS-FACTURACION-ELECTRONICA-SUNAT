@@ -10,6 +10,7 @@ class DatabaseSeeder extends Seeder
     public function run(CatalogoPermisos $catalogo): void
     {
         $catalogo->sincronizar();
+        $this->call(PlataformaSeeder::class);
 
         if (app()->environment(['local', 'testing'])) {
             $this->call(DemoSeeder::class);

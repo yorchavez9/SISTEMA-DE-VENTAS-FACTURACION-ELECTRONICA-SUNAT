@@ -1,6 +1,6 @@
 import { NavLink, useLocation } from 'react-router'
 import { ReceiptTextIcon } from 'lucide-react'
-import { navegacion } from '@/app/navigation'
+import { navegacion, navegacionPlataforma } from '@/app/navigation'
 import { useSesion } from '@/features/auth/sesion-context'
 import { Badge } from '@/components/ui/badge'
 import {
@@ -16,10 +16,10 @@ import {
 } from '@/components/ui/sidebar'
 
 export function AppSidebar() {
-  const { puede, empresa } = useSesion()
+  const { puede, empresa, sesion } = useSesion()
   const { pathname } = useLocation()
 
-  const grupos = navegacion
+  const grupos = (sesion?.user.es_superadmin ? navegacionPlataforma : navegacion)
     .map((g) => ({ ...g, items: g.items.filter((i) => !i.permiso || puede(i.permiso)) }))
     .filter((g) => g.items.length > 0)
 

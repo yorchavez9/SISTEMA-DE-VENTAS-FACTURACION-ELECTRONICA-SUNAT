@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { MoreHorizontalIcon, PencilIcon, PlusIcon, UserMinusIcon } from 'lucide-react'
 import { seguridadApi, seguridadKeys, type Usuario } from '../api'
+import { DarAccesoDialog } from './DarAccesoDialog'
 import { UsuarioFormDialog } from './UsuarioFormDialog'
 import { Can } from '@/features/auth/guards'
 import { useSesion } from '@/features/auth/sesion-context'
@@ -19,6 +20,7 @@ export function UsuariosPage() {
   const queryClient = useQueryClient()
   const { sesion, puede } = useSesion()
   const miId = sesion?.user.id
+  const [darAcceso, setDarAcceso] = useState(false)
   const [aQuitar, setAQuitar] = useState<Usuario | null>(null)
   const [dialogo, setDialogo] = useState<{ abierto: boolean; usuario: Usuario | null }>({ abierto: false, usuario: null })
 
@@ -90,6 +92,9 @@ export function UsuariosPage() {
         descripcion="Personas con acceso a la empresa activa y su rol."
         acciones={
           <Can permiso="usuarios.crear">
+            <Button variant="outline" onClick={() => setDarAcceso(true)}>
+              Dar acceso a existente
+            </Button>
             <Button onClick={() => setDialogo({ abierto: true, usuario: null })}>
               <PlusIcon />
               Nuevo usuario
@@ -122,6 +127,7 @@ export function UsuariosPage() {
           }
         }}
       />
+      {darAcceso && <DarAccesoDialog onCerrar={() => setDarAcceso(false)} />}
       <UsuarioFormDialog
         abierto={dialogo.abierto}
         usuario={dialogo.usuario}

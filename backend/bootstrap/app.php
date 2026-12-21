@@ -1,5 +1,6 @@
 <?php
 
+use App\Core\Http\EnsureCuentaVigente;
 use App\Core\Http\EnsureSuperadmin;
 use App\Core\Http\EnsureUserIsActive;
 use App\Core\Idempotency\IdempotencyMiddleware;
@@ -28,6 +29,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'empresa' => ResolveEmpresa::class,
             'activo' => EnsureUserIsActive::class,
+            'vigente' => EnsureCuentaVigente::class,
             'superadmin' => EnsureSuperadmin::class,
             'idempotente' => IdempotencyMiddleware::class,
         ]);

@@ -45,4 +45,10 @@ final class SunatApiFactory
     {
         return new SunatApiClient($empresa->id, $this->urlGuard->validar($baseUrl), $apiKey, $apiSecret);
     }
+
+    /** Cliente sin credenciales para los endpoints públicos de la API. */
+    public function publico(Empresa $empresa, string $baseUrl): SunatApiClient
+    {
+        return $this->conCredenciales($empresa, $baseUrl, '', '');
+    }
 }

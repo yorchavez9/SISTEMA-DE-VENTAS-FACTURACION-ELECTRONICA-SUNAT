@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import type { LoginInput } from './api'
+import type { LoginInput, RegistroInput } from './api'
 import type { EmpresaActiva, Sesion } from '@/types/api'
 
 export interface SesionContextValue {
@@ -7,6 +7,7 @@ export interface SesionContextValue {
   cargando: boolean
   empresa: EmpresaActiva | null
   iniciarSesion: (input: LoginInput) => Promise<void>
+  registrar: (input: RegistroInput) => Promise<void>
   cerrarSesion: () => Promise<void>
   seleccionarEmpresa: (id: number) => Promise<void>
   puede: (permiso: string | string[]) => boolean

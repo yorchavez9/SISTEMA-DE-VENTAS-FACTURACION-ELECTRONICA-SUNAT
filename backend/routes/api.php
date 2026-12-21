@@ -2,6 +2,16 @@
 
 use App\Modules\Auditoria\Http\Controllers\AuditoriaController;
 use App\Modules\Auth\Http\Controllers\AuthController;
+use App\Modules\Auth\Http\Controllers\CuentaUsuarioController;
+use App\Modules\Empresas\Http\Controllers\EmpresaController;
+use App\Modules\Empresas\Http\Controllers\IntegracionController;
+use App\Modules\Organizacion\Http\Controllers\AlmacenController;
+use App\Modules\Organizacion\Http\Controllers\CajaController;
+use App\Modules\Organizacion\Http\Controllers\SerieController;
+use App\Modules\Organizacion\Http\Controllers\SucursalController;
+use App\Modules\Saas\Http\Controllers\CuentaController;
+use App\Modules\Saas\Http\Controllers\PlataformaController;
+use App\Modules\Saas\Http\Controllers\RegistroController;
 use App\Modules\Seguridad\Http\Controllers\PermisoController;
 use App\Modules\Seguridad\Http\Controllers\RolController;
 use App\Modules\Seguridad\Http\Controllers\UsuarioController;
@@ -15,14 +25,44 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('auth')->group(function () {
     Route::post('login', [AuthController::class, 'login'])->middleware('throttle:login');
 
+    Route::get('verificar-correo/{id}/{hash}', [CuentaUsuarioController::class, 'verificarCorreo'])
+        ->middleware(['signed:relative', 'throttle:login'])->whereNumber('id')->name('correo.verificar');
+    Route::post('olvide', [CuentaUsuarioController::class, 'olvide'])->middleware('throttle:correo');
+    Route::post('restablecer', [CuentaUsuarioController::class, 'restablecer'])->middleware('throttle:login');
+
     Route::middleware(['auth:sanctum', 'activo'])->group(function () {
+        Route::post('reenviar-verificacion', [CuentaUsuarioController::class, 'reenviarVerificacion'])->middleware('throttle:correo');
         Route::post('logout', [AuthController::class, 'logout']);
         Route::get('me', [AuthController::class, 'me']);
         Route::post('empresa-activa', [AuthController::class, 'cambiarEmpresa']);
     });
 });
 
-Route::middleware(['auth:sanctum', 'activo', 'empresa'])->group(function () {
+// Registro público
+Route::get('saas/planes', [RegistroController::class, 'planes']);
+Route::post('saas/registro', [RegistroController::class, 'registrar'])->middleware('throttle:registro');
+
+// Mi cuenta (propietario)
+Route::middleware(['auth:sanctum', 'activo', 'vigente'])->group(function () {
+    Route::get('cuenta', [CuentaController::class, 'show']);
+    Route::post('cuenta/empresas', [CuentaController::class, 'crearEmpresa']);
+});
+
+// Plataforma (superadmin)
+Route::prefix('admin')->middleware(['auth:sanctum', 'activo', 'superadmin'])->controller(PlataformaController::class)->group(function () {
+    Route::get('metricas', 'metricas');
+    Route::get('cuentas', 'cuentas');
+    Route::patch('cuentas/{id}/suspension', 'suspender')->whereNumber('id');
+    Route::post('cuentas/{id}/suscripcion', 'suscribir')->whereNumber('id');
+    Route::get('planes', 'planes');
+    Route::post('planes', 'guardarPlan');
+    Route::put('planes/{id}', 'guardarPlan')->whereNumber('id');
+    Route::get('tasas', 'tasas');
+    Route::post('tasas', 'guardarTasa');
+    Route::put('tasas/{id}', 'guardarTasa')->whereNumber('id');
+});
+
+Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(function () {
     // Seguridad
     Route::get('permisos', [PermisoController::class, 'index'])->middleware('can:roles.ver');
 
@@ -35,8 +75,48 @@ Route::middleware(['auth:sanctum', 'activo', 'empresa'])->group(function () {
     Route::get('usuarios', [UsuarioController::class, 'index'])->middleware('can:usuarios.ver');
     Route::get('usuarios/{usuario}', [UsuarioController::class, 'show'])->middleware('can:usuarios.ver')->whereNumber('usuario');
     Route::post('usuarios', [UsuarioController::class, 'store'])->middleware(['can:usuarios.crear', 'idempotente:opcional']);
+    Route::get('usuarios/disponibles', [UsuarioController::class, 'disponibles'])->middleware('can:usuarios.crear');
+    Route::post('usuarios/acceso', [UsuarioController::class, 'darAcceso'])->middleware('can:usuarios.crear');
     Route::put('usuarios/{usuario}', [UsuarioController::class, 'update'])->middleware('can:usuarios.editar')->whereNumber('usuario');
     Route::delete('usuarios/{usuario}', [UsuarioController::class, 'destroy'])->middleware('can:usuarios.eliminar')->whereNumber('usuario');
+
+    // Empresa y facturación electrónica
+    Route::get('empresa', [EmpresaController::class, 'show'])->middleware('can:empresa.ver');
+    Route::put('empresa', [EmpresaController::class, 'update'])->middleware('can:empresa.editar');
+    Route::get('empresa/logo', [EmpresaController::class, 'logo']);
+    Route::post('empresa/logo', [EmpresaController::class, 'subirLogo'])->middleware('can:empresa.editar');
+
+    Route::prefix('empresa/integracion')->middleware('can:empresa.integracion')->controller(IntegracionController::class)->group(function () {
+        Route::get('/', 'show');
+        // Llaman a la API externa: límite propio para no agotar el suyo.
+        Route::middleware('throttle:integracion')->group(function () {
+            Route::put('/', 'conectar');
+            Route::post('probar', 'probar');
+            Route::post('registrar', 'registrar');
+            Route::put('sunat', 'sunat');
+            Route::put('regimen', 'regimen');
+            Route::post('certificado', 'certificado');
+            Route::post('credenciales/regenerar', 'regenerar');
+            Route::post('credenciales/recuperar', 'solicitarRecuperacion');
+            Route::post('credenciales/recuperar/verificar', 'verificarRecuperacion');
+        });
+    });
+
+    // Organización
+    foreach (['sucursales' => SucursalController::class, 'almacenes' => AlmacenController::class, 'cajas' => CajaController::class] as $ruta => $controlador) {
+        Route::get($ruta, [$controlador, 'index'])->middleware('can:sucursales.ver');
+        Route::post($ruta, [$controlador, 'store'])->middleware('can:sucursales.crear');
+        Route::put($ruta.'/{id}', [$controlador, 'update'])->middleware('can:sucursales.editar')->whereNumber('id');
+        Route::delete($ruta.'/{id}', [$controlador, 'destroy'])->middleware('can:sucursales.eliminar')->whereNumber('id');
+    }
+    Route::get('series', [SerieController::class, 'index'])->middleware('can:series.ver');
+    Route::middleware('can:series.gestionar')->group(function () {
+        Route::post('series', [SerieController::class, 'store']);
+        Route::post('series/por-defecto', [SerieController::class, 'porDefecto']);
+        Route::post('series/sincronizar', [SerieController::class, 'sincronizar'])->middleware('throttle:integracion');
+        Route::patch('series/{id}/estado', [SerieController::class, 'cambiarEstado'])->whereNumber('id');
+        Route::delete('series/{id}', [SerieController::class, 'destroy'])->whereNumber('id');
+    });
 
     // Auditoría
     Route::get('auditoria', [AuditoriaController::class, 'actividades'])->middleware('can:auditoria.ver');

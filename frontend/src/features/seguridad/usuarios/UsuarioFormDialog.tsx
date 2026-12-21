@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Loader2Icon } from 'lucide-react'
 import { seguridadApi, seguridadKeys, type Usuario } from '../api'
+import { passwordSchema } from '@/features/auth/schemas'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
@@ -14,20 +15,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { aplicarErroresValidacion, mensajeError } from '@/lib/errors'
 import { nuevaIdempotencyKey } from '@/lib/http'
 
-const password = z
-  .string()
-  .min(8, 'Mínimo 8 caracteres.')
-  .regex(/[A-Za-z]/, 'Debe incluir letras.')
-  .regex(/\d/, 'Debe incluir números.')
-
 const base = z.object({
   name: z.string().trim().min(1, 'Ingrese el nombre.').max(120),
   email: z.email('Correo inválido.').max(150),
   rol_id: z.number({ error: 'Seleccione un rol.' }).int().positive('Seleccione un rol.'),
   estado: z.enum(['activo', 'inactivo']),
 })
-const schemaCrear = base.extend({ password })
-const schemaEditar = base.extend({ password: z.union([z.literal(''), password]) })
+const schemaCrear = base.extend({ password: passwordSchema })
+const schemaEditar = base.extend({ password: z.union([z.literal(''), passwordSchema]) })
 type FormValues = z.infer<typeof schemaEditar>
 
 interface Props {

@@ -22,7 +22,7 @@ class Empresa extends Model
         'ruc', 'razon_social', 'nombre_comercial', 'direccion', 'ubigeo', 'departamento', 'provincia',
         'distrito', 'telefono', 'email', 'tax_regime', 'nrus_categoria', 'igv_rate_override', 'entorno',
         'es_agente_retencion', 'es_agente_percepcion', 'cuenta_detracciones', 'boleta_envio_default',
-        'envio_diferido', 'moneda_base', 'logo_path', 'estado',
+        'envio_diferido', 'moneda_base', 'logo_path', 'mensaje_agradecimiento', 'estado',
     ];
 
     protected function casts(): array
