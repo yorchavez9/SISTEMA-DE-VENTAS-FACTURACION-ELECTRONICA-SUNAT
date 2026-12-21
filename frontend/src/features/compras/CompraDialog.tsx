@@ -6,6 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { z } from 'zod'
+import { PagarVariasDialog } from './PagarVariasDialog'
 import { comprasApi, comprasKeys, ESTADOS_RETENCION, EXCLUSIONES_RETENCION, TIPOS_COMPRA, type CompraDetalle, type Retencion } from './api'
 import { cajaKeys, METODOS, type Metodo } from '@/features/caja/api'
 import { inventarioKeys } from '@/features/inventario/api'
@@ -23,11 +24,13 @@ import { nuevaIdempotencyKey } from '@/lib/http'
 
 export function CompraDialog({ id, onCerrar }: { id: number; onCerrar: () => void }) {
   const { puede } = useSesion()
-  const [abierto, setAbierto] = useState<'pago' | 'anular' | null>(null)
+  const [abierto, setAbierto] = useState<'pago' | 'varias' | 'anular' | null>(null)
   const q = useQuery({ queryKey: comprasKeys.detalle(id), queryFn: () => comprasApi.ver(id), staleTime: 0 })
   const c = q.data
 
   if (c && abierto === 'pago') return <PagoDialog c={c} onCerrar={() => setAbierto(null)} />
+  if (c && abierto === 'varias')
+    return <PagarVariasDialog proveedor={{ id: c.tercero_id, nombre: c.proveedor_nombre }} inicial={c.id} onCerrar={() => setAbierto(null)} />
   if (c && abierto === 'anular') return <AnularDialog c={c} onCerrar={() => setAbierto(null)} />
 
   const conImportes = c?.total !== undefined
@@ -83,9 +86,14 @@ export function CompraDialog({ id, onCerrar }: { id: number; onCerrar: () => voi
                     </Button>
                   )}
                   {Number(c.saldo ?? 0) > 0 && puede('cuentas.pagar') && (
-                    <Button size="sm" onClick={() => setAbierto('pago')}>
-                      Registrar pago
-                    </Button>
+                    <>
+                      <Button size="sm" variant="outline" onClick={() => setAbierto('varias')}>
+                        Pagar con otras facturas
+                      </Button>
+                      <Button size="sm" onClick={() => setAbierto('pago')}>
+                        Registrar pago
+                      </Button>
+                    </>
                   )}
                 </div>
               )}

@@ -326,4 +326,46 @@ class RetencionesTest extends TestCase
         $this->llamar('POST', "compras/{$id}/anular", ['motivo' => 'Error de registro'])->assertOk();
         $this->assertSame(Retencion::ANULADO, $this->en(fn () => Retencion::query()->latest('id')->value('sunat_estado')));
     }
+
+    public function test_un_comprobante_de_retencion_para_varias_facturas(): void
+    {
+        $this->crearSerie();
+        $this->abrirCaja();
+        $a = $this->comprar(1180, '20');
+        $b = $this->comprar(944, '21');
+        $c = $this->comprar(500, '22'); // no supera S/ 700: no se le retiene
+        $otro = $this->en(fn () => Tercero::create(['tipo_doc' => '6', 'num_doc' => '20100070971', 'razon_social' => 'OTRO SAC', 'es_proveedor' => true, 'activo' => true]));
+        $deOtro = $this->comprar(800, '1', ['tercero_id' => $otro->id]);
+        $lote = fn (array $compras) => $this->llamar('POST', 'cuentas/pagar/pagos', ['metodo' => 'transferencia', 'compras' => $compras]);
+
+        $lote([['id' => $a, 'importe' => 1180], ['id' => $deOtro, 'importe' => 800]])->assertJsonValidationErrors(['compras.1.id' => 'mismo proveedor']);
+        $lote([['id' => $a, 'importe' => 1180.01]])->assertJsonValidationErrors('compras.0.importe');
+        $this->llamar('GET', "cuentas/pagar?tercero_id={$this->proveedor->id}")->assertJsonCount(3, 'data');
+
+        // Se entrega lo cancelado menos el 3 % en las dos que superan el umbral; la de S/ 500 se paga completa.
+        $lote([['id' => $a, 'importe' => 1180], ['id' => $b, 'importe' => 944], ['id' => $c, 'importe' => 500]])->assertCreated()
+            ->assertJsonPath('data.0.monto', '1144.60')->assertJsonPath('data.1.monto', '915.68')->assertJsonPath('data.2.monto', '500.00');
+
+        $this->assertCount(1, $this->recibidos, 'un solo comprobante de retención');
+        $documentos = $this->recibidos[0]['documentos'];
+        $this->assertSame(['F001-20', 'F001-21'], array_column($documentos, 'num_doc'));
+        $this->assertEquals([35.4, 28.32], array_column($documentos, 'imp_retenido'));
+        $this->assertEquals([1144.6, 915.68], array_column($documentos, 'imp_pagar'));
+        $this->assertEquals([[['moneda' => 'PEN', 'importe' => 944, 'fecha' => today()->toDateString()]]], [$documentos[1]['pagos']]);
+
+        $r = $this->en(fn () => Retencion::query()->firstOrFail());
+        $this->assertSame(['2124.00', '63.72', $a], [$r->importe, $r->monto, $r->compra_id]);
+        foreach ([$a, $b, $c] as $id) {
+            $this->llamar('GET', "compras/{$id}")->assertJsonPath('data.saldo', '0.00');
+        }
+        $this->llamar('GET', "compras/{$b}")->assertJsonPath('data.retenciones.0.numero', 'R001-1');
+        $this->llamar('GET', 'cuentas/pagar/retenciones?search=F001-21')->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.documentos.1.numero', 'F001-21')->assertJsonPath('data.0.documentos.1.monto', '28.32');
+        $this->llamar('POST', "compras/{$b}/anular", ['motivo' => 'Error'])->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'R001-1'));
+
+        // Revertida la retención, las dos facturas vuelven a deber lo retenido.
+        $this->en(fn () => $r->update(['sunat_estado' => Retencion::ANULADO]));
+        $this->llamar('GET', "compras/{$a}")->assertJsonPath('data.saldo', '35.40');
+        $this->llamar('GET', "compras/{$b}")->assertJsonPath('data.saldo', '28.32');
+    }
 }

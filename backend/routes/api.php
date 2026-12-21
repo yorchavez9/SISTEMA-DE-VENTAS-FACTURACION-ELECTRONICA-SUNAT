@@ -220,6 +220,7 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
         Route::get('/', 'index')->middleware('can:cuentas.ver');
         Route::get('resumen', 'resumen')->middleware('can:cuentas.ver');
         Route::post('{id}/pagos', 'pagar')->whereNumber('id')->middleware(['can:cuentas.pagar', 'idempotente']);
+        Route::post('pagos', 'pagarVarias')->middleware(['can:cuentas.pagar', 'idempotente']);
         Route::post('retenciones/{id}/reintentar', 'reintentar')->whereNumber('id')->middleware(['can:cuentas.pagar', 'throttle:integracion']);
         Route::get('retenciones', 'retenciones')->middleware('can:facturacion.retenciones');
         Route::post('retenciones/{id}/revertir', [ReversionController::class, 'retencion'])->whereNumber('id')->middleware(['can:facturacion.retenciones', 'throttle:integracion']);

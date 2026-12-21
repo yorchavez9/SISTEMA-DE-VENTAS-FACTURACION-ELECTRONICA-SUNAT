@@ -24,6 +24,7 @@ export interface Compra {
 }
 
 export interface CompraDetalle extends Compra {
+  tercero_id: number
   credito_fiscal: boolean
   gravadas?: string
   no_gravadas?: string
@@ -70,6 +71,8 @@ export interface Reversion {
 /** Fila de Facturación SUNAT > Retenciones. */
 export interface RetencionFila extends Retencion {
   compra: { id: number; numero: string; tipo_comprobante: string; proveedor_nombre: string; proveedor_num_doc: string; total: string } | null
+  /** Facturas que cubre: un comprobante puede agrupar varias del mismo proveedor. */
+  documentos: { compra_id: number; numero: string; importe: string; monto: string }[]
   usuario: string | null
 }
 
@@ -106,6 +109,7 @@ export interface ProductoCompra {
 
 export interface PorPagar {
   id: number
+  tercero_id: number
   numero: string
   tipo_comprobante: string
   proveedor_nombre: string
@@ -141,6 +145,9 @@ export const comprasApi = {
   resumen: async () => (await http.get<{ data: Omit<ResumenCuentas, 'clientes'> & { proveedores: number } }>('/cuentas/pagar/resumen')).data.data,
   pagar: async (id: number, input: { metodo: Metodo; monto: string; referencia: string | null; sin_retencion: string | null }, clave: string) => {
     await http.post(`/cuentas/pagar/${id}/pagos`, input, conClave(clave))
+  },
+  pagarVarias: async (input: { compras: { id: number; importe: string }[]; metodo: Metodo; referencia: string | null; sin_retencion: string | null }, clave: string) => {
+    await http.post('/cuentas/pagar/pagos', input, conClave(clave))
   },
   retenciones: async (params: ListParams) => (await http.get<Paginated<RetencionFila>>('/cuentas/pagar/retenciones', { params })).data,
   reintentarRetencion: async (id: number) => {

@@ -3,8 +3,12 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
-/** Comprobante de retención (tipo 20) emitido al pagar a un proveedor. */
+/**
+ * Comprobante de retención (tipo 20) emitido al pagar a un proveedor. Puede cubrir varias de sus facturas (documentos);
+ * compra_id es la primera, importe y monto son los totales.
+ */
 class Retencion extends ComprobanteTributario
 {
     protected $table = 'retenciones';
@@ -22,5 +26,10 @@ class Retencion extends ComprobanteTributario
     public function compra(): BelongsTo
     {
         return $this->belongsTo(Compra::class);
+    }
+
+    public function documentos(): HasMany
+    {
+        return $this->hasMany(RetencionDocumento::class)->orderBy('id');
     }
 }

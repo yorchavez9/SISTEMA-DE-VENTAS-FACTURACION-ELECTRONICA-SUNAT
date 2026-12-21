@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Core\Tenancy\BelongsToEmpresa;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 
@@ -49,9 +50,10 @@ class Compra extends Model
         return $this->belongsTo(User::class, 'user_id');
     }
 
-    public function retenciones(): HasMany
+    /** Comprobantes de retención que cubren esta factura (uno puede agrupar varias facturas). */
+    public function retenciones(): BelongsToMany
     {
-        return $this->hasMany(Retencion::class)->orderBy('id');
+        return $this->belongsToMany(Retencion::class, 'retencion_documentos')->withPivot(['importe', 'monto'])->orderBy('retenciones.id');
     }
 
     public function pagos(): HasMany

@@ -93,9 +93,13 @@ final class RegistrarCompra
             $compra = Compra::query()->with('items.producto')->lockForUpdate()->findOrFail($id);
             abort_unless($compra->estado === 'registrada', 422, 'Esta compra ya está anulada.');
             // Una retención que llegó a la API solo se deja sin efecto revirtiéndola ante SUNAT.
-            $emitida = $compra->retenciones()->where('sunat_estado', '!=', Retencion::ANULADO)->where(fn ($q) => $q->whereNotNull('api_id')->orWhereNotNull('enviado_at'))->first();
+            $vigentes = $compra->retenciones()->with('documentos:id,retencion_id,compra_id')->where('sunat_estado', '!=', Retencion::ANULADO)->get();
+            $emitida = $vigentes->first(fn (Retencion $r) => $r->api_id !== null || $r->enviado_at !== null);
             abort_if($emitida !== null, 422, "No se puede anular: tiene el comprobante de retención {$emitida?->numero}. Reviértalo antes en Facturación SUNAT > Retenciones.");
-            $compra->retenciones()->update(['sunat_estado' => Retencion::ANULADO]);
+            // Una retención aún no enviada que agrupa otras facturas también les rebaja la deuda: no se descarta en silencio.
+            abort_if($vigentes->contains(fn (Retencion $r) => $r->documentos->contains(fn ($d) => $d->compra_id !== $compra->id)), 422,
+                'No se puede anular: su retención pendiente de envío también cubre otras facturas. Espere a que se emita y reviértala.');
+            Retencion::query()->whereKey($vigentes->modelKeys())->update(['sunat_estado' => Retencion::ANULADO]);
 
             $bienes = $compra->items->filter(fn (CompraItem $i) => $i->producto->tipo === 'bien');
             $stocks = $this->kardex->bloquear($bienes->map(fn (CompraItem $i) => [$compra->almacen_id, $i->producto_id])->values()->all());

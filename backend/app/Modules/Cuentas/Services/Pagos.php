@@ -6,6 +6,7 @@ use App\Core\Tenancy\EmpresaContext;
 use App\Models\CajaMovimiento;
 use App\Models\Compra;
 use App\Models\Retencion;
+use App\Models\RetencionDocumento;
 use App\Models\TasaTributaria;
 use App\Models\Tercero;
 use App\Models\User;
@@ -35,7 +36,7 @@ final class Pagos
     {
         $compras = Compra::query()->select('compras.*')->where('estado', 'registrada')
             ->selectRaw("(select coalesce(sum(case when m.tipo = 'egreso' then m.monto else -m.monto end), 0) from caja_movimientos m where m.compra_id = compras.id)
-                + (select coalesce(sum(r.monto), 0) from retenciones r where r.compra_id = compras.id and r.sunat_estado <> ?) as pagado", [Retencion::ANULADO]);
+                + (select coalesce(sum(d.monto), 0) from retencion_documentos d join retenciones r on r.id = d.retencion_id where d.compra_id = compras.id and r.sunat_estado <> ?) as pagado", [Retencion::ANULADO]);
 
         // Medio céntimo de margen: SQLite suma con decimales binarios.
         return Compra::query()->fromSub($compras, 'compras')->whereRaw('total - pagado > 0.005');
@@ -62,7 +63,8 @@ final class Pagos
 
     public function saldo(Compra $c): BigDecimal
     {
-        $retenido = (string) $c->retenciones()->where('sunat_estado', '<>', Retencion::ANULADO)->sum('monto');
+        $retenido = (string) RetencionDocumento::query()->where('compra_id', $c->id)
+            ->whereHas('retencion', fn ($q) => $q->where('sunat_estado', '<>', Retencion::ANULADO))->sum('monto');
 
         return array_reduce($this->tesoreria->pagado($c), fn (BigDecimal $s, BigDecimal $m) => $s->minus($m), BigDecimal::of($c->total))
             ->minus($retenido)->toScale(2);
@@ -113,32 +115,95 @@ final class Pagos
     }
 
     /**
+     * Paga a la vez varias facturas de un mismo proveedor; las que llevan retención van en un solo comprobante.
+     *
+     * @param  list<array{id: int, importe: string}>  $items
+     * @return list<CajaMovimiento>
+     */
+    public function pagarVarias(array $items, string $metodo, ?string $referencia, User $user, ?string $exclusion = null): array
+    {
+        $retencion = null;
+        $movimientos = DB::transaction(function () use ($items, $metodo, $referencia, $user, $exclusion, &$retencion): array {
+            $compras = Compra::query()->whereKey(array_column($items, 'id'))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $proveedor = $compras->first()?->tercero_id;
+            $pagos = [];
+            foreach ($items as $i => $item) {
+                $c = $compras[$item['id']];
+                if ($c->tercero_id !== $proveedor) {
+                    throw ValidationException::withMessages(["compras.{$i}.id" => 'Todas las facturas deben ser del mismo proveedor.']);
+                }
+                abort_unless($c->estado === 'registrada', 422, "La compra {$c->numero} está anulada.");
+                $saldo = $this->saldo($c);
+                if ($saldo->isLessThan($item['importe'])) {
+                    throw ValidationException::withMessages(["compras.{$i}.importe" => "De {$c->numero} solo se debe S/ {$saldo}."]);
+                }
+                $pagos[] = [$c, BigDecimal::of($item['importe'])];
+            }
+            [$movimientos, $retencion] = $this->aplicarVarias($pagos, $metodo, $referencia, $user, 'metodo', $exclusion);
+
+            return $movimientos;
+        }, 3);
+        $this->despachar($retencion);
+
+        return $movimientos;
+    }
+
+    /**
      * Registra el pago dentro de la transacción de quien llama. Después de confirmarla, llame a despachar().
      *
      * @return array{0: CajaMovimiento, 1: Retencion|null}
      */
     public function aplicar(Compra $c, string $metodo, BigDecimal $importe, ?string $referencia, User $user, string $campo, ?string $exclusion): array
     {
-        $tasa = $exclusion === null ? $this->tasaRetencion($c) : null;
-        if ($exclusion !== null) {
-            activity('compras')->performedOn($c)->withProperties(['motivo' => $exclusion])
-                ->log("Pago de {$c->numero} sin retención: ".self::EXCLUSIONES[$exclusion]);
+        [$movimientos, $retencion] = $this->aplicarVarias([[$c, $importe]], $metodo, $referencia, $user, $campo, $exclusion);
+
+        return [$movimientos[0], $retencion];
+    }
+
+    /**
+     * Un movimiento de caja por factura. A las que corresponde retención se les entrega el importe menos lo retenido,
+     * y todas ellas van en un solo comprobante de retención.
+     *
+     * @param  list<array{0: Compra, 1: BigDecimal}>  $pagos  facturas del mismo proveedor y lo que se cancela de cada una
+     * @return array{0: list<CajaMovimiento>, 1: Retencion|null}
+     */
+    public function aplicarVarias(array $pagos, string $metodo, ?string $referencia, User $user, string $campo, ?string $exclusion): array
+    {
+        $movimientos = [];
+        $retenidas = [];
+        foreach ($pagos as [$c, $importe]) {
+            $tasa = $exclusion === null ? $this->tasaRetencion($c) : null;
+            if ($exclusion !== null) {
+                activity('compras')->performedOn($c)->withProperties(['motivo' => $exclusion])
+                    ->log("Pago de {$c->numero} sin retención: ".self::EXCLUSIONES[$exclusion]);
+            }
+            $monto = $tasa ? $importe->multipliedBy((string) $tasa->porcentaje)->dividedBy(100, 2, RoundingMode::HalfUp) : BigDecimal::zero();
+            $movimiento = $this->tesoreria->registrarPago($c, $metodo, $importe->minus($monto), $referencia, $user, $campo);
+            $movimientos[] = $movimiento;
+            if ($tasa) {
+                $retenidas[] = ['compra' => $c, 'movimiento' => $movimiento, 'importe' => $importe, 'monto' => $monto, 'tasa' => $tasa];
+            }
         }
-        if ($tasa === null) {
-            return [$this->tesoreria->registrarPago($c, $metodo, $importe, $referencia, $user, $campo), null];
+        if ($retenidas === []) {
+            return [$movimientos, null];
         }
 
-        $serie = SerieTributaria::exigir(TipoSerie::Retencion, $c->almacen()->value('sucursal_id'), $campo);
-        $monto = $importe->multipliedBy((string) $tasa->porcentaje)->dividedBy(100, 2, RoundingMode::HalfUp);
-        $movimiento = $this->tesoreria->registrarPago($c, $metodo, $importe->minus($monto), $referencia, $user, $campo);
-        $retencion = $c->retenciones()->create([
-            'caja_movimiento_id' => $movimiento->id, 'serie_id' => $serie->id, 'serie' => $serie->serie, 'fecha_emision' => today(),
-            'importe' => (string) $importe, 'porcentaje' => (string) $tasa->porcentaje, 'monto' => (string) $monto,
+        $primera = $retenidas[0];
+        $serie = SerieTributaria::exigir(TipoSerie::Retencion, $primera['compra']->almacen()->value('sucursal_id'), $campo);
+        $suma = fn (string $k) => (string) array_reduce($retenidas, fn (BigDecimal $s, array $r) => $s->plus($r[$k]), BigDecimal::zero()->toScale(2));
+        $retencion = Retencion::create([
+            'compra_id' => $primera['compra']->id, 'caja_movimiento_id' => $primera['movimiento']->id, 'serie_id' => $serie->id, 'serie' => $serie->serie,
+            'fecha_emision' => today(), 'importe' => $suma('importe'), 'porcentaje' => (string) $primera['tasa']->porcentaje, 'monto' => $suma('monto'),
             'sunat_estado' => Retencion::POR_ENVIAR, 'user_id' => $user->id,
         ]);
-        activity('compras')->performedOn($c)->log("Retención de S/ {$monto} al pagar {$c->numero}");
+        $retencion->documentos()->createMany(array_map(fn (array $r) => [
+            'compra_id' => $r['compra']->id, 'caja_movimiento_id' => $r['movimiento']->id, 'importe' => (string) $r['importe'], 'monto' => (string) $r['monto'],
+        ], $retenidas));
+        foreach ($retenidas as $r) {
+            activity('compras')->performedOn($r['compra'])->log("Retención de S/ {$r['monto']} al pagar {$r['compra']->numero}");
+        }
 
-        return [$movimiento, $retencion];
+        return [$movimientos, $retencion];
     }
 
     public function despachar(?Retencion $r): void

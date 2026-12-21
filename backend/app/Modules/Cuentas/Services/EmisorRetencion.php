@@ -5,6 +5,7 @@ namespace App\Modules\Cuentas\Services;
 use App\Integrations\SunatApi\Resources\RetencionApi;
 use App\Models\ComprobanteTributario;
 use App\Models\Retencion;
+use App\Models\RetencionDocumento;
 use App\Models\Tercero;
 use Brick\Math\BigDecimal;
 
@@ -41,12 +42,13 @@ final class EmisorRetencion extends EmisorComprobanteTributario
             'regimen' => '01',
             'tasa' => (float) $r->porcentaje,
             'proveedor' => ['tipo_doc' => $p->tipo_doc, 'num_doc' => $c->proveedor_num_doc, 'razon_social' => $c->proveedor_nombre],
-            'documentos' => [[
-                'tipo_doc' => $c->tipo_comprobante, 'num_doc' => $c->numero, 'fecha_emision' => $c->fecha_emision->toDateString(), 'moneda' => 'PEN',
-                'imp_total' => (float) $c->total, 'fecha_retencion' => $fecha, 'imp_retenido' => (float) $r->monto,
-                'imp_pagar' => BigDecimal::of($r->importe)->minus($r->monto)->toFloat(),
-                'pagos' => [['moneda' => 'PEN', 'importe' => (float) $r->importe, 'fecha' => $fecha]],
-            ]],
+            // Uno por factura, como el ejemplo «Crear retención múltiples documentos».
+            'documentos' => $r->documentos()->with('compra')->get()->map(fn (RetencionDocumento $d) => [
+                'tipo_doc' => $d->compra->tipo_comprobante, 'num_doc' => $d->compra->numero, 'fecha_emision' => $d->compra->fecha_emision->toDateString(), 'moneda' => 'PEN',
+                'imp_total' => (float) $d->compra->total, 'fecha_retencion' => $fecha, 'imp_retenido' => (float) $d->monto,
+                'imp_pagar' => BigDecimal::of($d->importe)->minus($d->monto)->toFloat(),
+                'pagos' => [['moneda' => 'PEN', 'importe' => (float) $d->importe, 'fecha' => $fecha]],
+            ])->all(),
         ];
     }
 }
