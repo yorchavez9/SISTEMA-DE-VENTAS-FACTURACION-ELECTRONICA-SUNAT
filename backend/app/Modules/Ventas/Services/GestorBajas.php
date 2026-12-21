@@ -10,6 +10,7 @@ use App\Models\Comprobante;
 use App\Models\Percepcion;
 use App\Models\ResumenDiario;
 use App\Models\User;
+use App\Modules\Caja\Services\Tesoreria;
 use App\Modules\Ventas\Jobs\ProcesarBaja;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
@@ -20,6 +21,7 @@ final class GestorBajas
     public function __construct(
         private readonly SunatApiFactory $factory,
         private readonly RegistrarVenta $ventas,
+        private readonly Tesoreria $tesoreria,
     ) {}
 
     public function api(): BajaApi
@@ -31,7 +33,7 @@ final class GestorBajas
     {
         $baja = DB::transaction(function () use ($comprobanteId, $motivo, $user): Baja {
             $c = Comprobante::query()->lockForUpdate()->findOrFail($comprobanteId);
-            abort_if(in_array($c->tipo_comprobante, [Comprobante::NOTA_CREDITO, Comprobante::NOTA_DEBITO], true), 422, 'La baja de notas de crédito o débito aún no está disponible.');
+            $this->exigirNotaAnulable($c);
             abort_if($c->notas()->where('estado', 'emitido')->exists(), 422, 'Este comprobante tiene notas de crédito o débito: ya no se puede dar de baja.');
             abort_if($c->percepciones()->where('sunat_estado', '!=', Percepcion::ANULADO)->exists(), 422,
                 'Esta factura ya tiene comprobantes de percepción por sus cobros: no se puede dar de baja.');
@@ -56,6 +58,23 @@ final class GestorBajas
         rescue(fn () => Bus::dispatch(new ProcesarBaja($baja->empresa_id, $baja->id)));
 
         return $baja->refresh();
+    }
+
+    /**
+     * Una nota de factura se anula por comunicación de baja (carpeta 09). Las de boletas irían por resumen diario,
+     * pero la API no documenta cómo incluirlas. Anular una nota de crédito que devolvió mercadería exigiría sacarla otra vez
+     * del stock, quizá ya vendida, después de que SUNAT acepte: no se permite.
+     */
+    private function exigirNotaAnulable(Comprobante $c): void
+    {
+        if (! in_array($c->tipo_comprobante, [Comprobante::NOTA_CREDITO, Comprobante::NOTA_DEBITO], true)) {
+            return;
+        }
+        abort_unless(str_starts_with($c->serie, 'F'), 422, 'La baja de notas de boletas aún no está disponible.');
+        if ($c->tipo_comprobante === Comprobante::NOTA_CREDITO) {
+            abort_if($c->movimientos()->exists(), 422, 'Esta nota devolvió mercadería al stock: no se puede dar de baja. Si la devolución no ocurrió, emita una nueva factura.');
+            abort_if($this->tesoreria->tieneCobros($c), 422, 'Ya se devolvió dinero por esta nota: no se puede dar de baja.');
+        }
     }
 
     /** @return bool true si hay que consultarla otra vez más tarde */

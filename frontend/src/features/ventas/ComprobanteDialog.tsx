@@ -112,6 +112,8 @@ function Detalle({ c }: { c: Comprobante }) {
   const esNota = c.tipo_comprobante === NOTA_CREDITO || c.tipo_comprobante === NOTA_DEBITO
   const notas = c.notas?.filter((n) => n.estado === 'emitido') ?? []
   const aceptado = c.estado === 'emitido' && c.sunat_estado === 'aceptado' && !esNota
+  // Las notas de facturas se dan de baja como la factura; el servidor explica si una no se puede.
+  const anulable = (aceptado && notas.length === 0) || (esNota && c.estado === 'emitido' && c.sunat_estado === 'aceptado' && c.numero.startsWith('F'))
   const acreditado = notas.filter((n) => n.tipo_comprobante === NOTA_CREDITO).reduce((s, n) => s + Number(n.total), 0)
   const porDevolver = cobradoPorMetodo(c)
   const icono = (k: string, otro: React.ReactNode) => (descargando === k ? <Loader2Icon className="animate-spin" /> : otro)
@@ -240,7 +242,7 @@ function Detalle({ c }: { c: Comprobante }) {
             }}
           />
         )}
-        {aceptado && notas.length === 0 && enPlazoDeBaja(c) && !(c.baja && resumenEnCurso(c.baja) && c.baja.estado !== 'sin_respuesta') && puede('facturacion.bajas') && (
+        {anulable && enPlazoDeBaja(c) && !(c.baja && resumenEnCurso(c.baja) && c.baja.estado !== 'sin_respuesta') && puede('facturacion.bajas') && (
           <Button size="sm" variant="destructive" onClick={() => setDandoBaja(true)}>
             Dar de baja
           </Button>

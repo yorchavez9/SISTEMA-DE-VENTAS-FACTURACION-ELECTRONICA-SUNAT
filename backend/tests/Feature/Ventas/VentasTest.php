@@ -864,6 +864,46 @@ class VentasTest extends TestCase
         $this->llamar('GET', "caja/turnos/{$turno}")->assertJsonPath('data.resumen.efectivo', '0.00');
     }
 
+    public function test_baja_de_notas_de_factura(): void
+    {
+        $this->abrirCaja();
+        $id = $this->aceptada(self::pagos(['yape' => 23.60]));
+        $this->seriesDeNotas();
+        $this->en(fn () => Serie::create(['sucursal_id' => $this->factura->sucursal_id, 'tipo_comprobante' => '08', 'serie' => 'FD01', 'correlativo_actual' => 0, 'activo' => true, 'api_serie_id' => 1]));
+
+        // Nota de débito ya cobrada: al aceptarse la baja sale de Cuentas por cobrar y el dinero se devuelve.
+        $nd = $this->llamar('POST', "ventas/comprobantes/{$id}/nota-debito", ['cod_motivo' => '01', 'des_motivo' => 'Intereses por mora',
+            'descripcion' => 'Interés', 'monto' => 11.80, 'fecha_vencimiento' => today()->toDateString()])->assertCreated()->json('data.id');
+        $this->procesar($nd);
+        $this->cobrar($nd, 11.80)->assertCreated();
+        $baja = $this->darDeBaja($nd)->assertCreated()->assertJsonPath('data.via', 'RA')->json('data.id');
+        $this->assertSame([['tipo_documento' => '08', 'serie' => 'FD01', 'correlativo' => '1', 'motivo' => 'Error en el cliente']], end($this->bajas)['detalles']);
+        $this->estadoBaja = 'aceptado';
+        $this->llamar('POST', "facturacion/bajas/{$baja}/consultar")->assertJsonPath('data.estado', 'aceptado');
+        $this->assertSame('anulado', $this->estado($nd));
+        $this->llamar('POST', "ventas/comprobantes/{$nd}/devolver")->assertOk();
+        $this->llamar('GET', 'cuentas/cobrar')->assertJsonCount(0, 'data');
+
+        // Nota de crédito que devolvió mercadería: no. Por descuento, sí, y vuelve a poder acreditarse.
+        $item = $this->llamar('GET', "ventas/comprobantes/{$id}")->json('data.items.0.id');
+        $devolucion = $this->acreditar($id, ['cod_motivo' => '07', 'items' => [['id' => $item, 'cantidad' => 1]]])->assertCreated()->json('data.id');
+        $this->procesar($devolucion);
+        $this->darDeBaja($devolucion)->assertUnprocessable()->assertJsonPath('message', fn ($m) => str_contains($m, 'mercadería'));
+        $descuento = $this->acreditar($id, ['cod_motivo' => '04', 'monto' => 5])->assertCreated()->json('data.id');
+        $this->procesar($descuento);
+        $this->llamar('GET', "ventas/comprobantes/{$id}/nota-credito")->assertJsonPath('data.saldo', '6.80');
+        $baja = $this->darDeBaja($descuento)->assertCreated()->json('data.id');
+        $this->llamar('POST', "facturacion/bajas/{$baja}/consultar")->assertJsonPath('data.estado', 'aceptado');
+        $this->llamar('GET', "ventas/comprobantes/{$id}/nota-credito")->assertJsonPath('data.saldo', '11.80');
+        $this->assertSame(9.0, $this->hay($this->producto));
+
+        // Las notas de boletas irían por resumen diario: aún no.
+        $boleta = $this->aceptada(['serie_id' => $this->boleta->id, 'envio_modo' => 'individual', ...self::pagos(['yape' => 23.60])]);
+        $nc = $this->acreditar($boleta, ['cod_motivo' => '04', 'monto' => 1])->assertCreated()->json('data.id');
+        $this->procesar($nc);
+        $this->darDeBaja($nc)->assertUnprocessable()->assertJsonPath('message', fn ($m) => str_contains($m, 'boletas'));
+    }
+
     public function test_baja_de_boleta_va_por_resumen_y_no_arrastra_las_pendientes(): void
     {
         $items = ['serie_id' => $this->boleta->id, 'envio_modo' => 'individual'];
