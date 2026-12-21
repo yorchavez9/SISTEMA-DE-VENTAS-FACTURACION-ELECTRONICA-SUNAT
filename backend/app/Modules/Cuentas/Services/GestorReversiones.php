@@ -122,7 +122,7 @@ final class GestorReversiones
             'identificador' => $e->dato('identifier') ?? $r->identificador,
             'estado' => $estado === ResumenDiario::RECHAZADO ? ResumenDiario::RECHAZADO : ResumenDiario::ENVIADO,
             'sunat_codigo' => $e->dato('codigo_sunat'),
-            'sunat_mensaje' => $e->dato('descripcion_sunat'),
+            'sunat_mensaje' => $e->dato('descripcion_sunat') ?: $this->sinDescripcion($e->dato('codigo_sunat')),
             'envio_error' => null,
         ]);
         if ($estado === ResumenDiario::ACEPTADO) {
@@ -133,5 +133,13 @@ final class GestorReversiones
                 activity('cuentas')->performedOn($d)->log("Reversión de {$d->numero} aceptada por SUNAT");
             }, 3);
         }
+    }
+
+    /** Los códigos 0100 a 0199 son fallas del sistema de SUNAT, no del documento: se puede volver a pedir. */
+    private function sinDescripcion(mixed $codigo): ?string
+    {
+        return is_numeric($codigo) && (int) $codigo >= 100 && (int) $codigo <= 199
+            ? "SUNAT no pudo procesar la solicitud (código {$codigo}). Vuelva a pedir la reversión."
+            : null;
     }
 }

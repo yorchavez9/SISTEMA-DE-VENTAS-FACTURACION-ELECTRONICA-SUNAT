@@ -11,14 +11,22 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { mensajeError } from '@/lib/errors'
-import { hoyLima } from '@/lib/format'
+import { formatMoneda, hoyLima } from '@/lib/format'
 import { nuevaIdempotencyKey } from '@/lib/http'
 
 const AFECTACIONES: Record<string, string> = { '10': 'Gravado con IGV', '20': 'Exonerado', '30': 'Inafecto' }
 
-export function NotaDebitoDialog({ c, onCerrar }: { c: Comprobante; onCerrar: () => void }) {
+/** Atraso de una cuenta por cobrar: propone la nota por mora (motivo 01). El importe lo decide el usuario. */
+export interface Mora {
+  dias: number
+  vencido: number
+}
+
+type Origen = Pick<Comprobante, 'id' | 'numero'>
+
+export function NotaDebitoDialog({ c, mora, onCerrar }: { c: Origen; mora?: Mora; onCerrar: () => void }) {
   const q = useQuery({ queryKey: [...ventasKeys.detalle(c.id), 'nota-debito'], queryFn: () => ventasApi.opcionesNotaDebito(c.id), staleTime: 0, gcTime: 0 })
-  if (q.data?.serie) return <Formulario c={c} o={q.data} onCerrar={onCerrar} />
+  if (q.data?.serie) return <Formulario c={c} o={q.data} mora={mora} onCerrar={onCerrar} />
   return (
     <Dialog open onOpenChange={(v) => !v && onCerrar()}>
       <DialogContent>
@@ -56,16 +64,17 @@ const schema = z.object({
 })
 type Valores = z.infer<typeof schema>
 
-function Formulario({ c, o, onCerrar }: { c: Comprobante; o: OpcionesNotaDebito; onCerrar: () => void }) {
+function Formulario({ c, o, mora, onCerrar }: { c: Origen; o: OpcionesNotaDebito; mora?: Mora; onCerrar: () => void }) {
   const navigate = useNavigate()
   const clave = useRef({ datos: '', valor: '' })
   const motivos = Object.entries(o.motivos)
+  const motivo = mora && o.motivos['01'] ? '01' : motivos[0][0]
   const form = useForm<Valores>({
     resolver: zodResolver(schema),
     defaultValues: {
-      cod_motivo: motivos[0][0],
-      des_motivo: motivos[0][1],
-      descripcion: '',
+      cod_motivo: motivo,
+      des_motivo: o.motivos[motivo],
+      descripcion: mora ? `Interés por ${mora.dias} días de atraso sobre ${formatMoneda(mora.vencido)} vencidos de ${c.numero}`.slice(0, 250) : '',
       monto: '',
       tip_afe_igv: o.afectaciones[0] ?? '10',
       fecha_vencimiento: hoyLima(),

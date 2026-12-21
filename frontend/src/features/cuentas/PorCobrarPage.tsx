@@ -25,6 +25,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { mensajeError } from '@/lib/errors'
 import { formatFecha, formatFechaHora, formatMoneda } from '@/lib/format'
+import { NotaDebitoDialog } from '@/features/ventas/NotaDebitoDialog'
 import { nuevaIdempotencyKey } from '@/lib/http'
 
 export function PorCobrarPage() {
@@ -127,12 +128,17 @@ export function PorCobrarPage() {
 
 function CuentaDialog({ id, onCerrar }: { id: number; onCerrar: () => void }) {
   const { puede } = useSesion()
-  const [cobrando, setCobrando] = useState(false)
+  const [abierto, setAbierto] = useState<'cobro' | 'mora' | null>(null)
   const q = useQuery({ queryKey: cuentasKeys.detalle(id), queryFn: () => cobrarApi.ver(id), staleTime: 0 })
   const c = q.data
   const notas = c?.notas.filter((n) => n.estado === 'emitido' && n.sunat_estado === 'aceptado') ?? []
+  const vencidas = c?.cuotas.filter((x) => x.dias_atraso > 0 && Number(x.saldo) > 0) ?? []
+  const mora = vencidas.length > 0 ? { dias: Math.max(...vencidas.map((x) => x.dias_atraso)), vencido: vencidas.reduce((s, x) => s + Number(x.saldo), 0) } : null
+  // La mora se carga con una nota de débito sobre la factura o boleta, no sobre otra nota.
+  const conMora = !!c && !!mora && c.estado === 'emitido' && ['01', '03'].includes(c.tipo_comprobante) && puede('ventas.crear')
 
-  if (c && cobrando) return <CobroCuenta c={c} onCerrar={() => setCobrando(false)} />
+  if (c && abierto === 'cobro') return <CobroCuenta c={c} onCerrar={() => setAbierto(null)} />
+  if (c && mora && abierto === 'mora') return <NotaDebitoDialog c={c} mora={mora} onCerrar={() => setAbierto(null)} />
 
   return (
     <Dialog open onOpenChange={(v) => !v && onCerrar()}>
@@ -158,7 +164,7 @@ function CuentaDialog({ id, onCerrar }: { id: number; onCerrar: () => void }) {
               <span>
                 Debe <strong className="text-xl tabular-nums">{formatMoneda(Math.max(Number(c.saldo), 0))}</strong> de {formatMoneda(c.total)}
               </span>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 {c.tercero_id && (
                   <Button size="sm" variant="outline" asChild>
                     <Link to={`/cuentas/cobrar/estado/${c.tercero_id}`} target="_blank">
@@ -171,8 +177,13 @@ function CuentaDialog({ id, onCerrar }: { id: number; onCerrar: () => void }) {
                     <Link to={`/ventas/comprobantes?ver=${c.id}`}>Ver comprobante</Link>
                   </Button>
                 )}
+                {conMora && (
+                  <Button size="sm" variant="outline" onClick={() => setAbierto('mora')}>
+                    Nota de débito por mora
+                  </Button>
+                )}
                 {c.estado === 'emitido' && Number(c.saldo) > 0 && puede('cuentas.cobrar') && (
-                  <Button size="sm" onClick={() => setCobrando(true)}>
+                  <Button size="sm" onClick={() => setAbierto('cobro')}>
                     Registrar cobro
                   </Button>
                 )}
