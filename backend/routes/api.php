@@ -9,6 +9,9 @@ use App\Modules\Catalogo\Http\Controllers\ProductoSunatController;
 use App\Modules\Empresas\Http\Controllers\ConsultaTokenController;
 use App\Modules\Empresas\Http\Controllers\EmpresaController;
 use App\Modules\Empresas\Http\Controllers\IntegracionController;
+use App\Modules\Importacion\Http\Controllers\ImportacionController;
+use App\Modules\Inventario\Http\Controllers\InventarioController;
+use App\Modules\Inventario\Http\Controllers\OperacionController;
 use App\Modules\Organizacion\Http\Controllers\AlmacenController;
 use App\Modules\Organizacion\Http\Controllers\CajaController;
 use App\Modules\Organizacion\Http\Controllers\SerieController;
@@ -122,6 +125,13 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
         Route::delete('{id}', 'destroy')->middleware('can:terceros.eliminar')->whereNumber('id');
     });
 
+    // Importación desde Excel (permisos del módulo importado, en el controlador)
+    Route::controller(ImportacionController::class)->prefix('importaciones/{recurso}')->middleware('throttle:importacion')
+        ->whereIn('recurso', array_keys(ImportacionController::IMPORTADORES))->group(function () {
+            Route::get('plantilla', 'plantilla');
+            Route::post('/', 'importar');
+        });
+
     // Productos y precios
     Route::controller(ProductoController::class)->prefix('productos')->group(function () {
         Route::get('/', 'index')->middleware('can:productos.ver');
@@ -143,6 +153,16 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
             Route::put('{id}', 'update')->middleware('can:productos.editar')->whereNumber('id');
             Route::delete('{id}', 'destroy')->middleware('can:productos.eliminar')->whereNumber('id');
         });
+
+    // Inventario
+    Route::prefix('inventario')->middleware('can:inventario.ver')->group(function () {
+        Route::get('almacenes', [InventarioController::class, 'almacenes']);
+        Route::get('stocks', [InventarioController::class, 'stocks']);
+        Route::get('kardex', [InventarioController::class, 'kardex']);
+        Route::get('operaciones', [OperacionController::class, 'index']);
+        Route::get('operaciones/{id}', [OperacionController::class, 'show'])->whereNumber('id');
+        Route::post('operaciones', [OperacionController::class, 'store'])->middleware('idempotente'); // permiso según el tipo
+    });
 
     // Organización
     foreach (['sucursales' => SucursalController::class, 'almacenes' => AlmacenController::class, 'cajas' => CajaController::class] as $ruta => $controlador) {

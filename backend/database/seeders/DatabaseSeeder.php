@@ -13,7 +13,7 @@ class DatabaseSeeder extends Seeder
         $this->call(PlataformaSeeder::class);
 
         if (app()->environment(['local', 'testing'])) {
-            $this->call([DemoSeeder::class, CatalogoDemoSeeder::class, TercerosDemoSeeder::class]);
+            $this->call([DemoSeeder::class, CatalogoDemoSeeder::class, TercerosDemoSeeder::class, InventarioDemoSeeder::class]);
         }
     }
 }

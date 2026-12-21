@@ -7,6 +7,8 @@ import { RegistroPage } from '@/features/auth/RegistroPage'
 import { MiCuentaPage } from '@/features/saas/MiCuentaPage'
 import { PlataformaPage } from '@/features/saas/PlataformaPage'
 import { ProductosPage } from '@/features/catalogo/ProductosPage'
+import { MovimientosPage } from '@/features/inventario/MovimientosPage'
+import { StockPage } from '@/features/inventario/StockPage'
 import { TercerosPage } from '@/features/terceros/TercerosPage'
 import { DashboardPage } from '@/features/dashboard/DashboardPage'
 import { UsuariosPage } from '@/features/seguridad/usuarios/UsuariosPage'
@@ -37,6 +39,22 @@ export const router = createBrowserRouter([
             element: (
               <RequirePermiso permiso="productos.ver">
                 <ProductosPage />
+              </RequirePermiso>
+            ),
+          },
+          {
+            path: 'inventario/stock',
+            element: (
+              <RequirePermiso permiso="inventario.ver">
+                <StockPage />
+              </RequirePermiso>
+            ),
+          },
+          {
+            path: 'inventario/movimientos',
+            element: (
+              <RequirePermiso permiso="inventario.ver">
+                <MovimientosPage />
               </RequirePermiso>
             ),
           },

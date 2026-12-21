@@ -47,6 +47,14 @@ export function DataTable<T>({
   const [sort, setSort] = useState<string | undefined>(defaultSort)
   const searchDebounced = useDebounce(search)
 
+  // Al cambiar un filtro se vuelve a la primera página.
+  const claveFiltros = JSON.stringify(filtros)
+  const [filtrosPrevios, setFiltrosPrevios] = useState(claveFiltros)
+  if (filtrosPrevios !== claveFiltros) {
+    setFiltrosPrevios(claveFiltros)
+    setPage(1)
+  }
+
   const params: ListParams = { page, per_page: perPage, search: searchDebounced || undefined, sort, ...filtros }
   const { data, isPending, isFetching, error } = useQuery({
     queryKey: [...queryKey, params],

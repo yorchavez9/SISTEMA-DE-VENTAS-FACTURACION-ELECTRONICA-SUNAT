@@ -8,6 +8,7 @@ import { PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react'
 import { catalogoApi, catalogoKeys, type Clasificacion, type Producto, type RecursoClasificacion } from './api'
 import { ProductoDialog } from './ProductoDialog'
 import { useSesion } from '@/features/auth/sesion-context'
+import { BotonImportar } from '@/features/importacion/ImportarDialog'
 import { CampoTexto } from '@/components/shared/Campos'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
@@ -152,10 +153,13 @@ function Productos() {
         buscador="Buscar por nombre o código…"
         toolbar={
           puede('productos.crear') && (
-            <Button className="ml-auto" onClick={() => setEdicion(null)} disabled={!opciones.data}>
-              <PlusIcon />
-              Nuevo
-            </Button>
+            <div className="ml-auto flex gap-2">
+              <BotonImportar recurso="productos" titulo="Importar productos" queryKey={catalogoKeys.todo} />
+              <Button onClick={() => setEdicion(null)} disabled={!opciones.data}>
+                <PlusIcon />
+                Nuevo
+              </Button>
+            </div>
           )
         }
       />

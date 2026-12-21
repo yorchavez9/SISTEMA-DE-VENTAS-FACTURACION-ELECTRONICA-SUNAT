@@ -6,12 +6,16 @@ use App\Core\Http\ListQuery;
 use App\Core\Tenancy\EmpresaContext;
 use App\Http\Controllers\Controller;
 use App\Models\Almacen;
+use App\Models\MovimientoInventario;
+use App\Models\OperacionInventario;
+use App\Models\Stock;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 final class AlmacenController extends Controller
 {
@@ -31,14 +35,21 @@ final class AlmacenController extends Controller
     public function update(Request $request, int $id): JsonResponse
     {
         $almacen = Almacen::findOrFail($id);
+        $datos = $this->validar($request, $almacen);
+        if (! $datos['activo'] && Stock::query()->where('almacen_id', $id)->where('cantidad', '>', 0)->exists()) {
+            throw ValidationException::withMessages(['activo' => 'El almacén tiene stock. Transfiéralo antes de desactivarlo.']);
+        }
 
-        return response()->json(['data' => $this->guardar($almacen, $this->validar($request, $almacen))]);
+        return response()->json(['data' => $this->guardar($almacen, $datos)]);
     }
 
-    // F3 agregará la comprobación de stock y movimientos.
     public function destroy(int $id): JsonResponse
     {
-        Almacen::findOrFail($id)->delete();
+        $almacen = Almacen::findOrFail($id);
+        abort_if(MovimientoInventario::query()->where('almacen_id', $id)->exists()
+            || OperacionInventario::query()->where('almacen_id', $id)->orWhere('almacen_destino_id', $id)->exists(),
+            422, 'El almacén tiene movimientos de inventario. Desactívelo en lugar de eliminarlo.');
+        $almacen->delete();
 
         return response()->json(['message' => 'Almacén eliminado.']);
     }

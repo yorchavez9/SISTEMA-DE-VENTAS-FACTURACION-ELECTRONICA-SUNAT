@@ -5,6 +5,7 @@ import { PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react'
 import { tercerosApi, tercerosKeys, TIPOS_DOC, type Tercero } from './api'
 import { TerceroDialog } from './TerceroDialog'
 import { useSesion } from '@/features/auth/sesion-context'
+import { BotonImportar } from '@/features/importacion/ImportarDialog'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -101,10 +102,13 @@ export function TercerosPage() {
         buscador="Buscar por nombre o documento…"
         toolbar={
           puede('terceros.crear') && (
-            <Button className="ml-auto" onClick={() => setEdicion(null)}>
-              <PlusIcon />
-              {rol === 'cliente' ? 'Nuevo cliente' : 'Nuevo proveedor'}
-            </Button>
+            <div className="ml-auto flex gap-2">
+              <BotonImportar recurso="terceros" titulo="Importar clientes y proveedores" queryKey={tercerosKeys.todo} />
+              <Button onClick={() => setEdicion(null)}>
+                <PlusIcon />
+                {rol === 'cliente' ? 'Nuevo cliente' : 'Nuevo proveedor'}
+              </Button>
+            </div>
           )
         }
       />

@@ -39,6 +39,16 @@ class Producto extends Model
         return $this->belongsTo(Marca::class);
     }
 
+    public function stocks(): HasMany
+    {
+        return $this->hasMany(Stock::class);
+    }
+
+    public function movimientos(): HasMany
+    {
+        return $this->hasMany(MovimientoInventario::class);
+    }
+
     public function precios(): HasMany
     {
         return $this->hasMany(ProductoPrecio::class)->orderBy('lista_precio_id')->orderBy('cantidad_minima');

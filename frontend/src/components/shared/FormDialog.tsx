@@ -6,6 +6,7 @@ import { Loader2Icon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { aplicarErroresValidacion, mensajeError } from '@/lib/errors'
+import { cn } from '@/lib/utils'
 
 interface Props<T extends FieldValues, R> {
   form: UseFormReturn<T>
@@ -15,11 +16,12 @@ interface Props<T extends FieldValues, R> {
   descripcion: string
   guardar: (valores: T) => Promise<R>
   onCerrar: () => void
+  className?: string
   children: ReactNode
 }
 
 /** Diálogo de alta/edición. Se monta al abrirse, por eso recibe solo onCerrar. */
-export function FormDialog<T extends FieldValues, R>({ form, queryKey, titulo, descripcion, guardar, onCerrar, children }: Props<T, R>) {
+export function FormDialog<T extends FieldValues, R>({ form, queryKey, titulo, descripcion, guardar, onCerrar, className, children }: Props<T, R>) {
   const queryClient = useQueryClient()
   const m = useMutation({
     mutationFn: guardar,
@@ -37,7 +39,7 @@ export function FormDialog<T extends FieldValues, R>({ form, queryKey, titulo, d
 
   return (
     <Dialog open onOpenChange={(v) => !v && !m.isPending && onCerrar()}>
-      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className={cn('max-h-[90svh] overflow-y-auto sm:max-w-lg', className)}>
         <DialogHeader>
           <DialogTitle>{titulo}</DialogTitle>
           <DialogDescription>{descripcion}</DialogDescription>
