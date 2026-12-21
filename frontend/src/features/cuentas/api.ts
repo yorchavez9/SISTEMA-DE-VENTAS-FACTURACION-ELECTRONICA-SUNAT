@@ -17,6 +17,7 @@ export interface PorCobrar {
 }
 
 export interface CuentaDetalle extends Omit<PorCobrar, 'fecha_vencimiento' | 'vencido'> {
+  tercero_id: number | null
   estado: 'emitido' | 'anulado'
   detraccion: Totales['detraccion']
   cuotas: { numero: number; monto: string; fecha_pago: string; saldo: string; dias_atraso: number }[]
@@ -39,12 +40,22 @@ export const cuentasKeys = {
   cobrar: ['cuentas', 'cobrar'] as const,
   resumen: ['cuentas', 'resumen'] as const,
   detalle: (id: number) => ['cuentas', 'detalle', id] as const,
+  estado: (terceroId: number) => ['cuentas', 'estado', terceroId] as const,
+}
+
+export interface EstadoCuenta {
+  fecha: string
+  empresa: { ruc: string; razon_social: string; nombre_comercial: string | null; direccion: string | null; telefono: string | null; email: string | null }
+  cliente: { id: number; tipo_doc: string; num_doc: string; razon_social: string; direccion: string | null; limite_credito: string | null }
+  resumen: ResumenCuentas
+  documentos: (Pick<PorCobrar, 'id' | 'numero' | 'tipo_comprobante' | 'fecha_emision' | 'total' | 'saldo'> & { abonado: string; cuotas: CuentaDetalle['cuotas'] })[]
 }
 
 export const cobrarApi = {
   listar: async (params: ListParams) => (await http.get<Paginated<PorCobrar>>('/cuentas/cobrar', { params })).data,
   resumen: async () => (await http.get<{ data: ResumenCuentas }>('/cuentas/cobrar/resumen')).data.data,
   ver: async (id: number) => (await http.get<{ data: CuentaDetalle }>(`/cuentas/cobrar/${id}`)).data.data,
+  estado: async (terceroId: number) => (await http.get<{ data: EstadoCuenta }>(`/cuentas/cobrar/estado/${terceroId}`)).data.data,
   cobrar: async (id: number, input: unknown, clave: string) => {
     await http.post(`/cuentas/cobrar/${id}/cobros`, input, { headers: { 'Idempotency-Key': clave } })
   },

@@ -152,6 +152,13 @@ function CuentaDialog({ id, onCerrar }: { id: number; onCerrar: () => void }) {
                 Debe <strong className="text-xl tabular-nums">{formatMoneda(Math.max(Number(c.saldo), 0))}</strong> de {formatMoneda(c.total)}
               </span>
               <div className="flex gap-2">
+                {c.tercero_id && (
+                  <Button size="sm" variant="outline" asChild>
+                    <Link to={`/cuentas/cobrar/estado/${c.tercero_id}`} target="_blank">
+                      Estado de cuenta
+                    </Link>
+                  </Button>
+                )}
                 {puede('ventas.ver') && (
                   <Button size="sm" variant="outline" asChild>
                     <Link to={`/ventas/comprobantes?ver=${c.id}`}>Ver comprobante</Link>

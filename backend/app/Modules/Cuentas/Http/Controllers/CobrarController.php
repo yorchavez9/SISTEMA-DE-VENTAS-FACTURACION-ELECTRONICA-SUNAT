@@ -3,9 +3,11 @@
 namespace App\Modules\Cuentas\Http\Controllers;
 
 use App\Core\Http\ListQuery;
+use App\Core\Tenancy\EmpresaContext;
 use App\Http\Controllers\Controller;
 use App\Models\CajaMovimiento;
 use App\Models\Comprobante;
+use App\Models\Tercero;
 use App\Modules\Cuentas\Services\Cobranzas;
 use Brick\Math\BigDecimal;
 use Illuminate\Http\JsonResponse;
@@ -49,10 +51,32 @@ final class CobrarController extends Controller
             ->with(['cobros.usuario:id,name', 'notas:id,afectado_id,numero,total,estado,sunat_estado'])->findOrFail($id);
 
         return response()->json(['data' => [
-            ...$c->only(['id', 'numero', 'tipo_comprobante', 'cliente_nombre', 'cliente_num_doc', 'total', 'estado', 'detraccion', 'cobros', 'notas']),
+            ...$c->only(['id', 'numero', 'tipo_comprobante', 'tercero_id', 'cliente_nombre', 'cliente_num_doc', 'total', 'estado', 'detraccion', 'cobros', 'notas']),
             'fecha_emision' => $c->fecha_emision->toDateString(),
             'saldo' => (string) $this->cobranzas->saldo($c)->toScale(2),
             'cuotas' => $this->cobranzas->cuotas($c),
+        ]]);
+    }
+
+    /** Estado de cuenta para imprimir: ventas al crédito con saldo, sus cuotas y lo abonado, a hoy. */
+    public function estado(int $terceroId, EmpresaContext $context): JsonResponse
+    {
+        $cliente = Tercero::query()->findOrFail($terceroId);
+        $documentos = $this->cobranzas->pendientes()->where('tercero_id', $terceroId)->orderBy('fecha_emision')->orderBy('id')->get()
+            ->map(fn (Comprobante $c) => [
+                ...$c->only(['id', 'numero', 'tipo_comprobante', 'total']),
+                'fecha_emision' => $c->fecha_emision->toDateString(),
+                'abonado' => (string) Cobranzas::soles($c->getAttribute('abonado')),
+                'saldo' => (string) Cobranzas::soles($c->getAttribute('por_cobrar'))->minus(Cobranzas::soles($c->getAttribute('abonado'))),
+                'cuotas' => array_values(array_filter($this->cobranzas->cuotas($c), fn (array $q) => BigDecimal::of($q['saldo'])->isPositive())),
+            ]);
+
+        return response()->json(['data' => [
+            'fecha' => today()->toDateString(),
+            'empresa' => $context->require()->only(['ruc', 'razon_social', 'nombre_comercial', 'direccion', 'telefono', 'email']),
+            'cliente' => $cliente->only(['id', 'tipo_doc', 'num_doc', 'razon_social', 'direccion', 'limite_credito']),
+            'resumen' => $this->cobranzas->resumen($terceroId),
+            'documentos' => $documentos,
         ]]);
     }
 

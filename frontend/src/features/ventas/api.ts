@@ -79,6 +79,8 @@ export interface Totales {
   total: string
   tasa_igv: string
   detraccion: { cod_bien: string; descripcion: string; porcentaje: string; monto: string; cta_banco: string | null } | null
+  /** El cliente la paga además del total. */
+  percepcion?: { cod_regimen: string; descripcion: string; porcentaje: string; base: string; monto: string } | null
 }
 
 export interface Comprobante extends Totales {

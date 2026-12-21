@@ -243,7 +243,8 @@ function Formulario({ opciones: o, correccion: c, cotizacion, conNota = false, n
 
   const calculable = schema.shape.items.safeParse(v.items).success && schema.shape.descuento_global.safeParse(v.descuento_global).success && v.almacen_id !== ''
   const { totales, alDia, porPagar, error: errorCalculo } = useCalculo(
-    calculable ? { ...entradaDe(v), tercero_id: null, observacion: null, forma_pago: 'contado', cuotas: [] } : null,
+    // El cliente decide la tasa de percepción (agente o no).
+    calculable ? { ...entradaDe(v), observacion: null, forma_pago: 'contado', cuotas: [] } : null,
   )
   // Con turno de caja abierto se indica cómo se cobró. Al corregir, solo si ya se había cobrado en caja o antes era al crédito.
   const cobrosPrevios = c ? cobradoPorMetodo(c) : []
@@ -500,7 +501,8 @@ function Formulario({ opciones: o, correccion: c, cotizacion, conNota = false, n
                   {v.cuotas.length > 0 && totales && (
                     <p className="text-muted-foreground text-xs">
                       Suman {formatMoneda(sumaCuotas)} de {formatMoneda(porPagar)}
-                      {totales.detraccion && ' (total menos detracción)'}.
+                      {totales.detraccion && ' (total menos detracción)'}
+                      {totales.percepcion && ' (total más percepción)'}.
                     </p>
                   )}
                   <FieldError errors={[errorDe(errores.cuotas)]} />

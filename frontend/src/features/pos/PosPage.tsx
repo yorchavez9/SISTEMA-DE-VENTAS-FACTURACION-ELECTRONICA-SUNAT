@@ -105,6 +105,7 @@ function Venta({ o, turno, conNota }: { o: OpcionesVenta; turno: Turno; conNota:
     almacen_id: almacenId,
     lista_precio_id: listaId,
     forma_pago: 'contado',
+    tercero_id: cliente?.id ?? null,
     items: lineas.map((l) => ({ producto_id: l.producto.id, cantidad: l.cantidad, precio_unitario: precioDe(l.producto, listaId, l.cantidad) })),
   }
   const { totales, alDia, porPagar, error } = useCalculo(validas ? venta : null)

@@ -248,6 +248,11 @@ final class EmisorSunat
                 'porcentaje' => (float) $d['porcentaje'], 'monto' => (float) $d['monto'],
             ];
         }
+        if ($p = $c->percepcion) {
+            $payload['percepcion'] = [
+                'tipo_operacion' => '2001', 'cod_regimen' => $p['cod_regimen'], 'porcentaje' => (float) $p['porcentaje'], 'base' => (float) $p['base'], 'monto' => (float) $p['monto'],
+            ];
+        }
         if ($c->envio_modo === 'resumen') {
             $payload['solo_registro'] = true;
         }

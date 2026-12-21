@@ -74,7 +74,7 @@ final class Cobranzas
         $notas = $c->notas()->get();
         $debe = $c->forma_pago === 'credito'
             ? self::soles($c->cuotas()->sum('monto'))
-            : BigDecimal::of($c->total)->minus($c->detraccion['monto'] ?? 0);
+            : BigDecimal::of($c->total)->minus($c->detraccion['monto'] ?? 0)->plus($c->percepcion['monto'] ?? 0);
 
         return $notas->reduce(fn (BigDecimal $s, Comprobante $n) => $s
             ->minus($n->estado === 'emitido' && $n->sunat_estado === Comprobante::ACEPTADO ? $n->total : 0)

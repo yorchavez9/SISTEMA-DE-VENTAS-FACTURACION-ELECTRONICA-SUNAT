@@ -65,13 +65,21 @@ final class PreparadorVenta
         [$productos, $items, $t, $tasa] = $this->lineas($d, $user, $cotizacion);
 
         $detraccion = $factura ? $this->detraccion($productos, BigDecimal::of($t['total']), $completa) : null;
+        $percepcion = $factura ? $this->percepcion($productos, $items, $d['tercero_id'] ?? null, $detraccion) : null;
+        if (! $factura && $this->context->require()->es_agente_percepcion && $productos->contains('sujeto_percepcion', true)) {
+            // La API documenta la percepción solo en facturas (y en el comprobante 40, aún no disponible).
+            $this->error('items', 'Hay productos sujetos a percepción: por ahora solo se venden con factura.');
+        }
+        if ($percepcion && $completa && $d['forma_pago'] === 'credito') {
+            $this->error('forma_pago', 'Por ahora las facturas con percepción solo se emiten al contado.');
+        }
         $cabecera = [
-            ...$this->importes($t), 'tasa_igv' => $tasa, 'detraccion' => $detraccion,
+            ...$this->importes($t), 'tasa_igv' => $tasa, 'detraccion' => $detraccion, 'percepcion' => $percepcion,
         ];
         $cuotas = [];
         $pagos = null;
         if ($completa) {
-            $porPagar = BigDecimal::of($t['total'])->minus($detraccion['monto'] ?? 0);
+            $porPagar = BigDecimal::of($t['total'])->minus($detraccion['monto'] ?? 0)->plus($percepcion['monto'] ?? 0);
             $cuotas = $this->cuotas($d, $porPagar);
             $pagos = $this->pagos($d, $porPagar);
             $cabecera += [
@@ -200,7 +208,10 @@ final class PreparadorVenta
             $this->error('serie_id', 'La tasa de IGV cambió desde esa venta. Anule la nota de venta y emita el comprobante directamente.');
         }
         $total = BigDecimal::of($nota->total);
-        $productos = Producto::query()->findMany($nota->items()->pluck('producto_id'));
+        $productos = Producto::query()->findMany($nota->items()->pluck('producto_id'))->keyBy('id');
+        if ($factura && $this->percepcion($productos, $nota->items()->get(['producto_id', 'total'])->toArray(), $d['tercero_id'] ?? null, null) !== null) {
+            $this->error('serie_id', 'Esta factura lleva percepción, y el cobro ya registrado no la incluye. Anule la nota de venta y emita la factura directamente.');
+        }
         if ($factura && $this->detraccion($productos, $total, false) !== null) {
             $this->error('serie_id', 'Esta factura lleva detracción, y el cobro ya registrado no la considera. Anule la nota de venta y emita la factura directamente.');
         }
@@ -250,7 +261,6 @@ final class PreparadorVenta
     private function items(array $d, Collection $productos, User $user, ?Cotizacion $cotizacion): array
     {
         $cotizados = $cotizacion?->items->keyBy('producto_id');
-        $empresa = $this->context->require();
         $rebaja = $user->can('ventas.descuento_extra');
         $items = [];
         $errores = [];
@@ -264,9 +274,6 @@ final class PreparadorVenta
 
             if ($p->tip_afe_igv === '40') {
                 $errores["items.{$i}.producto_id"] = 'Es un producto de exportación: ese tipo de venta aún no está disponible.';
-            }
-            if ($empresa->es_agente_percepcion && $p->sujeto_percepcion) {
-                $errores["items.{$i}.producto_id"] = 'Está sujeto a percepción, que aún no está disponible en ventas.';
             }
             if ($p->afecto_icbper && ! $cantidad->isEqualTo($cantidad->toScale(0, RoundingMode::Down))) {
                 $errores["items.{$i}.cantidad"] = 'Las bolsas se venden por unidades enteras.';
@@ -367,6 +374,43 @@ final class PreparadorVenta
             // El depósito se hace en soles enteros.
             'monto' => (string) $total->multipliedBy((string) $tasa->porcentaje)->dividedBy(100, 0, RoundingMode::HalfUp)->toScale(2),
             'cta_banco' => $cuenta,
+        ];
+    }
+
+    /**
+     * Percepción del IGV (§11.1): solo si la empresa es agente y hay productos sujetos. Régimen 03 (0.5 %) si el cliente
+     * también es agente; si no, 01 (2 %). Base: total con IGV de los productos sujetos.
+     * El régimen 02 (combustible) no se propone: el producto no indica si es combustible.
+     *
+     * @param  Collection<int, Producto>  $productos
+     * @param  array<int, array<string, mixed>>  $items  con producto_id y total
+     * @param  array<string, mixed>|null  $detraccion
+     * @return array{cod_regimen: string, descripcion: string, porcentaje: string, base: string, monto: string}|null
+     */
+    private function percepcion(Collection $productos, array $items, ?int $terceroId, ?array $detraccion): ?array
+    {
+        if (! $this->context->require()->es_agente_percepcion) {
+            return null;
+        }
+        $base = array_reduce($items, fn (BigDecimal $s, array $i) => ($productos[$i['producto_id']] ?? null)?->sujeto_percepcion ? $s->plus($i['total']) : $s, BigDecimal::zero());
+        if (! $base->isPositive()) {
+            return null;
+        }
+        if ($detraccion !== null) {
+            $this->error('items', 'Una factura no puede llevar detracción y percepción a la vez. Emita los productos con detracción en otra factura.');
+        }
+        $agente = $terceroId !== null && Tercero::query()->whereKey($terceroId)->value('es_agente_percepcion');
+        $tasa = TasaTributaria::query()->where('tipo', 'percepcion')->where('codigo', $agente ? '03' : '01')->where('activo', true)->first();
+        if ($tasa === null) {
+            $this->error('items', 'La tasa de percepción no está disponible. Avise al soporte del sistema.');
+        }
+        if ($base->isLessThanOrEqualTo((string) ($tasa->umbral ?? 0))) {
+            return null;
+        }
+
+        return [
+            'cod_regimen' => $tasa->codigo, 'descripcion' => $tasa->descripcion, 'porcentaje' => (string) $tasa->porcentaje, 'base' => (string) $base->toScale(2),
+            'monto' => (string) $base->multipliedBy((string) $tasa->porcentaje)->dividedBy(100, 2, RoundingMode::HalfUp),
         ];
     }
 

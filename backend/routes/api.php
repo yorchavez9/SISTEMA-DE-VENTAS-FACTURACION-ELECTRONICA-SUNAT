@@ -213,6 +213,7 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
         Route::middleware('can:cuentas.ver')->group(function () {
             Route::get('/', 'index');
             Route::get('resumen', 'resumen');
+            Route::get('estado/{terceroId}', 'estado')->whereNumber('terceroId');
             Route::get('{id}', 'show')->whereNumber('id');
         });
         Route::post('{id}/cobros', 'cobrar')->whereNumber('id')->middleware(['can:cuentas.cobrar', 'idempotente']);

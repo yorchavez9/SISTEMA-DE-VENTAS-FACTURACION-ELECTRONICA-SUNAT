@@ -28,6 +28,7 @@ import { CorregirVentaPage, NuevaVentaPage } from '@/features/ventas/NuevaVentaP
 import { ResumenesPage } from '@/features/ventas/ResumenesPage'
 import { TercerosPage } from '@/features/terceros/TercerosPage'
 import { DashboardPage } from '@/features/dashboard/DashboardPage'
+import { EstadoCuentaPage } from '@/features/cuentas/EstadoCuentaPage'
 import { ReportesComercialesPage } from '@/features/reportes/ReportesComercialesPage'
 import { ReportesTributariosPage } from '@/features/reportes/ReportesTributariosPage'
 import { UsuariosPage } from '@/features/seguridad/usuarios/UsuariosPage'
@@ -48,6 +49,14 @@ export const router = createBrowserRouter([
     element: <RequireAuth />,
     children: [
       // Sin menú, para imprimir
+      {
+        path: 'cuentas/cobrar/estado/:id',
+        element: (
+          <RequirePermiso permiso="cuentas.ver">
+            <EstadoCuentaPage />
+          </RequirePermiso>
+        ),
+      },
       {
         path: 'ventas/notas-venta/:id/imprimir',
         element: (

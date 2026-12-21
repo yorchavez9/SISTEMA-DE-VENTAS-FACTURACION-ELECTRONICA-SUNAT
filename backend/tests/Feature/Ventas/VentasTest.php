@@ -17,6 +17,7 @@ use App\Models\SuscripcionSaas;
 use App\Models\TasaTributaria;
 use App\Models\Tercero;
 use App\Models\User;
+use App\Modules\Cuentas\Services\Cobranzas;
 use App\Modules\Ventas\Jobs\EmitirComprobante;
 use App\Modules\Ventas\Jobs\ProcesarBaja;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -416,6 +417,46 @@ class VentasTest extends TestCase
         $mezcla = $items(1001);
         $mezcla['items'][] = ['producto_id' => $this->producto->id, 'cantidad' => 1, 'precio_unitario' => 10];
         $this->vender($mezcla)->assertJsonValidationErrors('items');
+    }
+
+    public function test_percepcion_en_facturas_de_un_agente(): void
+    {
+        foreach ([['01', 2], ['03', 0.5]] as [$codigo, $porcentaje]) {
+            TasaTributaria::create(['tipo' => 'percepcion', 'codigo' => $codigo, 'descripcion' => "Régimen {$codigo}", 'porcentaje' => $porcentaje, 'activo' => true]);
+        }
+        $sujeto = $this->producto('PS', ['sujeto_percepcion' => true]);
+        $this->stock($sujeto, 10);
+        $items = ['items' => [
+            ['producto_id' => $sujeto->id, 'cantidad' => 2, 'precio_unitario' => 118],      // 236.00 sujeto
+            ['producto_id' => $this->producto->id, 'cantidad' => 1, 'precio_unitario' => 11.80], // no sujeto
+        ]];
+
+        // La empresa todavía no es agente: no hay percepción.
+        $this->vender($items)->assertCreated()->assertJsonPath('data.percepcion', null);
+        $this->empresa->update(['es_agente_percepcion' => true]);
+
+        // Vista previa y venta: 2 % sobre 236.00; el cliente paga 247.80 + 4.72.
+        $this->llamar('POST', 'ventas/calcular', ['serie_id' => $this->factura->id, 'almacen_id' => $this->almacen, 'forma_pago' => 'contado', 'tercero_id' => $this->cliente->id, ...$items])
+            ->assertOk()->assertJsonPath('data.percepcion.monto', '4.72')->assertJsonPath('data.percepcion.base', '236.00');
+        $this->abrirCaja();
+        $this->vender([...$items, ...self::pagos(['efectivo' => 247.80])])->assertJsonValidationErrors('pagos');
+        $id = $this->vender([...$items, ...self::pagos(['efectivo' => 252.52])])->assertCreated()
+            ->assertJsonPath('data.percepcion.cod_regimen', '01')->assertJsonPath('data.total', '247.80')->json('data.id');
+        $this->assertEquals(['tipo_operacion' => '2001', 'cod_regimen' => '01', 'porcentaje' => 2, 'base' => 236, 'monto' => 4.72], end($this->recibidos)['percepcion']);
+        $this->assertSame('0.00', (string) $this->en(fn () => app(Cobranzas::class)->saldo(Comprobante::findOrFail($id))->toScale(2)));
+
+        // Cliente agente de percepción: 0.5 %. Al crédito todavía no.
+        $this->en(fn () => $this->cliente->update(['es_agente_percepcion' => true]));
+        $this->vender([...$items, ...self::pagos(['efectivo' => 248.98])])->assertCreated()->assertJsonPath('data.percepcion.monto', '1.18');
+        $this->vender([...$items, 'forma_pago' => 'credito', 'cuotas' => [['monto' => 248.98, 'fecha_pago' => today()->addDays(30)->toDateString()]]])->assertJsonValidationErrors('forma_pago');
+
+        // Boletas y notas de venta no la aplican: los productos sujetos solo se venden con factura. Tampoco va junto con detracción.
+        $this->vender(['serie_id' => $this->boleta->id, 'tercero_id' => null, 'items' => [$items['items'][0]], ...self::pagos(['efectivo' => 236])])->assertJsonValidationErrors(['items' => 'solo se venden con factura']);
+        $this->llamar('POST', 'ventas/notas-venta', ['almacen_id' => $this->almacen, 'forma_pago' => 'contado', 'items' => [$items['items'][0]], ...self::pagos(['efectivo' => 236])])->assertJsonValidationErrors('items');
+        $tasa = TasaTributaria::create(['tipo' => 'detraccion', 'codigo' => '998', 'descripcion' => 'Prueba', 'porcentaje' => 12, 'umbral' => 0, 'activo' => true]);
+        $this->empresa->update(['cuenta_detracciones' => '00-123-456789']);
+        $s = $this->producto('S1', ['tipo' => 'servicio', 'unidad' => 'ZZ', 'detraccion_tasa_id' => $tasa->id, 'sujeto_percepcion' => true]);
+        $this->vender(['items' => [['producto_id' => $s->id, 'cantidad' => 1, 'precio_unitario' => 1000]]])->assertJsonValidationErrors(['items' => 'detracción y percepción']);
     }
 
     public function test_vendedor_no_rebaja_ni_ve_costos(): void
@@ -887,9 +928,18 @@ class VentasTest extends TestCase
         $this->assertSame(['por_vencer' => '0.00', '1_30' => '13.60', '31_60' => '6.00', 'mas_60' => '0.00'], $resumen()['tramos']);
         $this->llamar('GET', 'cuentas/cobrar?estado=vencido&search=CLIENTE')->assertJsonCount(1, 'data')->assertJsonPath('data.0.saldo', '19.60')->assertJsonPath('data.0.vencido', '19.60');
         $this->llamar('GET', "cuentas/cobrar/{$id}")->assertJsonPath('data.cuotas.0.saldo', '6.00')->assertJsonPath('data.cuotas.0.dias_atraso', 35)
-            ->assertJsonPath('data.cuotas.1.saldo', '13.60')->assertJsonPath('data.cobros.0.monto', '4.00');
+            ->assertJsonPath('data.cuotas.1.saldo', '13.60')->assertJsonPath('data.cobros.0.monto', '4.00')->assertJsonPath('data.tercero_id', $this->cliente->id);
+
+        // Estado de cuenta: solo cuotas con saldo, y lo abonado.
+        $this->llamar('GET', "cuentas/cobrar/estado/{$this->cliente->id}")->assertOk()
+            ->assertJsonPath('data.cliente.razon_social', 'CLIENTE SAC')->assertJsonPath('data.empresa.ruc', '20100000001')
+            ->assertJsonPath('data.resumen.total', '19.60')->assertJsonCount(1, 'data.documentos')
+            ->assertJsonPath('data.documentos.0.abonado', '4.00')->assertJsonPath('data.documentos.0.saldo', '19.60')
+            ->assertJsonCount(2, 'data.documentos.0.cuotas')->assertJsonPath('data.documentos.0.cuotas.0.dias_atraso', 35);
+        $this->llamar('GET', "cuentas/cobrar/estado/{$this->cliente->id}", [], $this->crearUsuarioConRol($this->empresa, 'Almacenero', 'al@test.pe'))->assertForbidden();
 
         $this->cobrar($id, 19.60)->assertCreated();
+        $this->llamar('GET', "cuentas/cobrar/estado/{$this->cliente->id}")->assertJsonCount(0, 'data.documentos')->assertJsonPath('data.resumen.total', '0.00');
         $this->assertSame(0, $resumen()['documentos']);
         $this->cobrar($id, 1)->assertJsonValidationErrors('monto');
 
