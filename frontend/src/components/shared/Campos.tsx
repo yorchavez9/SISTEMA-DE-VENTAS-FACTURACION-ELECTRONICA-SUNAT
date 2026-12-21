@@ -51,7 +51,8 @@ export function CampoSelect<T extends FieldValues>({
   className,
   opciones,
   disabled,
-}: Base<T> & { opciones: Opcion[]; disabled?: boolean }) {
+  alCambiar,
+}: Base<T> & { opciones: Opcion[]; disabled?: boolean; alCambiar?: (valor: string) => void }) {
   return (
     <Controller
       control={control}
@@ -59,7 +60,11 @@ export function CampoSelect<T extends FieldValues>({
       render={({ field, fieldState }) => (
         <Field data-invalid={fieldState.invalid} className={className}>
           <FieldLabel htmlFor={name}>{label}</FieldLabel>
-          <Select value={field.value ?? ''} onValueChange={field.onChange} disabled={disabled}>
+          <Select value={field.value ?? ''} onValueChange={(v) => {
+              field.onChange(v)
+              alCambiar?.(v)
+            }}
+            disabled={disabled}>
             <SelectTrigger id={name} className="w-full" aria-invalid={fieldState.invalid}>
               <SelectValue placeholder="Seleccione" />
             </SelectTrigger>

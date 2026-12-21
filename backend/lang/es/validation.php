@@ -47,6 +47,11 @@ return [
         'direccion' => 'dirección', 'telefono' => 'teléfono', 'num_doc' => 'número de documento', 'tipo_doc' => 'tipo de documento',
         'limite_credito' => 'límite de crédito', 'dias_credito' => 'días de crédito', 'plan_id' => 'plan', 'rol_id' => 'rol', 'sucursal_id' => 'sucursal',
         'cod_local' => 'código de establecimiento', 'tipo_comprobante' => 'tipo de comprobante', 'codigo' => 'código',
+        'sku' => 'código interno', 'codigo_barras' => 'código de barras', 'categoria_id' => 'categoría', 'marca_id' => 'marca',
+        'cod_producto_sunat' => 'código de producto SUNAT', 'tip_afe_igv' => 'afectación al IGV', 'tip_sis_isc' => 'sistema de ISC',
+        'porcentaje_isc' => 'porcentaje de ISC', 'detraccion_tasa_id' => 'detracción', 'precio_venta' => 'precio de venta',
+        'precio_compra' => 'precio de compra', 'stock_minimo' => 'stock mínimo', 'precios.*.lista_precio_id' => 'lista',
+        'precios.*.cantidad_minima' => 'cantidad mínima', 'precios.*.precio' => 'precio',
         'descripcion' => 'descripción', 'contrasena_certificado' => 'contraseña del certificado', 'nrus_categoria' => 'categoría',
     ],
 ];

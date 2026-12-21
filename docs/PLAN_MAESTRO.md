@@ -750,7 +750,7 @@ Valores sembrados en tablas globales (`detraccion_bienes`, `percepcion_regimenes
 
 Pendiente de F1: selector de ubigeo y producto SUNAT (requieren credenciales de la API para conocer la respuesta), impersonación, 2FA, envío de correo real, y revisión por un contador de las tasas de detracción (las no acordadas en §11.1 están inactivas).
 
-F2a (2026-12-20): clientes y proveedores, y consulta DNI/RUC con **apisperu.com** (decisión del usuario; reemplaza a la API de facturación para esta función). Token por empresa, cifrado, en `empresa_integraciones.consulta_token`; el proveedor lo exige en la URL, por lo que la URL nunca se registra. Pendiente de F2: productos, categorías, unidades, precios e importación Excel.
+F2a (2026-12-20): clientes y proveedores, y consulta DNI/RUC con **apisperu.com** (decisión del usuario; reemplaza a la API de facturación para esta función). Token por empresa, cifrado, en `empresa_integraciones.consulta_token`; el proveedor lo exige en la URL, por lo que la URL nunca se registra. F2b (2026-12-20): productos y servicios, categorías (sin árbol), marcas y listas de precio por cantidad. Las unidades son una lista fija del Cat.03 en código (`CatalogosSunat`), sin tabla. Pendiente de F2: importación Excel. Aplazados hasta tener un caso de uso: lotes/vencimientos (§19, pregunta 1), precios por presentación y categorías anidadas.
 
 F0 completada (2026-12-19). Pendiente de F0 para producción: Horizon/Redis y CI (se configuran con la infraestructura, §16).
 

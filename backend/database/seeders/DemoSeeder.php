@@ -16,6 +16,11 @@ use Illuminate\Database\Seeder;
  */
 class DemoSeeder extends Seeder
 {
+    public const CUENTA = 'demo@sistema.test';
+
+    /** Empresa que recibe los datos de demostración. */
+    public const RUC = '20161515648';
+
     public function run(CrearEmpresa $crearEmpresa, EmpresaContext $context, AsignarSuscripcion $asignar): void
     {
         User::updateOrCreate(['email' => 'superadmin@sistema.test'], [
@@ -24,11 +29,11 @@ class DemoSeeder extends Seeder
             'estado' => User::ESTADO_ACTIVO,
         ])->forceFill(['es_superadmin' => true])->save();
 
-        if (Cuenta::where('email', 'demo@sistema.test')->exists()) {
+        if (Cuenta::where('email', self::CUENTA)->exists()) {
             return;
         }
 
-        $cuenta = Cuenta::create(['nombre' => 'Cuenta Demo', 'email' => 'demo@sistema.test', 'estado' => 'activa']);
+        $cuenta = Cuenta::create(['nombre' => 'Cuenta Demo', 'email' => self::CUENTA, 'estado' => 'activa']);
 
         $owner = new User(['name' => 'Administrador Demo', 'email' => 'admin@demo.test', 'password' => 'Password123', 'estado' => User::ESTADO_ACTIVO]);
         $owner->cuenta_id = $cuenta->id;
@@ -37,7 +42,7 @@ class DemoSeeder extends Seeder
         $asignar->pagada($cuenta, PlanSaas::where('slug', 'empresarial')->firstOrFail(), 'anual', today(), today()->addYear(), '0', 'Demo', $owner->id);
 
         $empresa = $crearEmpresa->ejecutar($cuenta, [
-            'ruc' => '20161515648', 'razon_social' => 'EMPRESA EJEMPLOS SAC', 'nombre_comercial' => 'EJEMPLOS',
+            'ruc' => self::RUC, 'razon_social' => 'EMPRESA EJEMPLOS SAC', 'nombre_comercial' => 'EJEMPLOS',
             'direccion' => 'AV. PRINCIPAL 123', 'ubigeo' => '150101', 'departamento' => 'LIMA',
             'provincia' => 'LIMA', 'distrito' => 'LIMA', 'entorno' => 'beta',
         ], $owner);

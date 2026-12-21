@@ -6,6 +6,7 @@ import { OlvidePage, RestablecerPage } from '@/features/auth/PasswordPages'
 import { RegistroPage } from '@/features/auth/RegistroPage'
 import { MiCuentaPage } from '@/features/saas/MiCuentaPage'
 import { PlataformaPage } from '@/features/saas/PlataformaPage'
+import { ProductosPage } from '@/features/catalogo/ProductosPage'
 import { TercerosPage } from '@/features/terceros/TercerosPage'
 import { DashboardPage } from '@/features/dashboard/DashboardPage'
 import { UsuariosPage } from '@/features/seguridad/usuarios/UsuariosPage'
@@ -31,6 +32,14 @@ export const router = createBrowserRouter([
           { index: true, element: <DashboardPage /> },
           { path: 'cuenta', element: <MiCuentaPage /> },
           { path: 'plataforma', element: <PlataformaPage /> },
+          {
+            path: 'inventario/productos',
+            element: (
+              <RequirePermiso permiso="productos.ver">
+                <ProductosPage />
+              </RequirePermiso>
+            ),
+          },
           {
             path: 'terceros',
             element: (

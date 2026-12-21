@@ -3,6 +3,8 @@
 use App\Modules\Auditoria\Http\Controllers\AuditoriaController;
 use App\Modules\Auth\Http\Controllers\AuthController;
 use App\Modules\Auth\Http\Controllers\CuentaUsuarioController;
+use App\Modules\Catalogo\Http\Controllers\ClasificacionController;
+use App\Modules\Catalogo\Http\Controllers\ProductoController;
 use App\Modules\Empresas\Http\Controllers\ConsultaTokenController;
 use App\Modules\Empresas\Http\Controllers\EmpresaController;
 use App\Modules\Empresas\Http\Controllers\IntegracionController;
@@ -118,6 +120,22 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
         Route::put('{id}', 'update')->middleware('can:terceros.editar')->whereNumber('id');
         Route::delete('{id}', 'destroy')->middleware('can:terceros.eliminar')->whereNumber('id');
     });
+
+    // Productos y precios
+    Route::controller(ProductoController::class)->prefix('productos')->group(function () {
+        Route::get('/', 'index')->middleware('can:productos.ver');
+        Route::get('opciones', 'opciones')->middleware('can:productos.ver');
+        Route::post('/', 'store')->middleware('can:productos.crear');
+        Route::put('{id}', 'update')->middleware('can:productos.editar')->whereNumber('id');
+        Route::delete('{id}', 'destroy')->middleware('can:productos.eliminar')->whereNumber('id');
+    });
+    Route::controller(ClasificacionController::class)->prefix('{recurso}')
+        ->whereIn('recurso', array_keys(ClasificacionController::MODELOS))->group(function () {
+            Route::get('/', 'index')->middleware('can:productos.ver');
+            Route::post('/', 'store')->middleware('can:productos.crear');
+            Route::put('{id}', 'update')->middleware('can:productos.editar')->whereNumber('id');
+            Route::delete('{id}', 'destroy')->middleware('can:productos.eliminar')->whereNumber('id');
+        });
 
     // Organización
     foreach (['sucursales' => SucursalController::class, 'almacenes' => AlmacenController::class, 'cajas' => CajaController::class] as $ruta => $controlador) {

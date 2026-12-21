@@ -70,7 +70,7 @@ export const navegacion: NavGroup[] = [
     titulo: 'Inventario',
     icono: BoxesIcon,
     items: [
-      { titulo: 'Productos', ruta: '/inventario/productos', permiso: 'productos.ver', fase: 'F2' },
+      { titulo: 'Productos', ruta: '/inventario/productos', permiso: 'productos.ver' },
       { titulo: 'Stock y kardex', ruta: '/inventario/stock', permiso: 'inventario.ver', fase: 'F3' },
       { titulo: 'Ajustes y transferencias', ruta: '/inventario/movimientos', permiso: ['inventario.ajustar', 'inventario.transferir'], fase: 'F3' },
     ],
