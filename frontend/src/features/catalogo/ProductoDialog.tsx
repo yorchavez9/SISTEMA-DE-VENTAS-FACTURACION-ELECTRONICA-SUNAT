@@ -4,6 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { PlusIcon, Trash2Icon } from 'lucide-react'
 import { catalogoApi, catalogoKeys, type Nombrado, type OpcionesProducto, type Producto } from './api'
+import { CampoProductoSunat } from './CampoProductoSunat'
 import { useSesion } from '@/features/auth/sesion-context'
 import { CampoCheck, CampoSelect, CampoTexto } from '@/components/shared/Campos'
 import { FormDialog } from '@/components/shared/FormDialog'
@@ -155,8 +156,8 @@ export function ProductoDialog({ producto: p, opciones: o, onCerrar }: { product
       </div>
 
       <Titulo>Impuestos y SUNAT</Titulo>
+      <CampoProductoSunat control={control} name="cod_producto_sunat" className="sm:col-span-2" />
       <CampoSelect control={control} name="tip_afe_igv" label="Afectación al IGV" opciones={o.afectaciones} />
-      <CampoTexto control={control} name="cod_producto_sunat" label="Código de producto SUNAT" inputMode="numeric" maxLength={8} />
       <CampoSelect control={control} name="tip_sis_isc" label="ISC" opciones={[{ value: NINGUNO, label: 'No afecto' }, ...o.sistemas_isc]} />
       {isc !== NINGUNO && <CampoTexto control={control} name="porcentaje_isc" label="Porcentaje de ISC" inputMode="decimal" />}
       <CampoSelect

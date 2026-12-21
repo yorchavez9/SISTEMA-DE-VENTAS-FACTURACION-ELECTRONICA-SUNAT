@@ -5,6 +5,7 @@ use App\Modules\Auth\Http\Controllers\AuthController;
 use App\Modules\Auth\Http\Controllers\CuentaUsuarioController;
 use App\Modules\Catalogo\Http\Controllers\ClasificacionController;
 use App\Modules\Catalogo\Http\Controllers\ProductoController;
+use App\Modules\Catalogo\Http\Controllers\ProductoSunatController;
 use App\Modules\Empresas\Http\Controllers\ConsultaTokenController;
 use App\Modules\Empresas\Http\Controllers\EmpresaController;
 use App\Modules\Empresas\Http\Controllers\IntegracionController;
@@ -129,6 +130,12 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
         Route::put('{id}', 'update')->middleware('can:productos.editar')->whereNumber('id');
         Route::delete('{id}', 'destroy')->middleware('can:productos.eliminar')->whereNumber('id');
     });
+    // Llama a la API de facturación (con caché)
+    Route::controller(ProductoSunatController::class)->prefix('catalogos/producto-sunat')
+        ->middleware(['can:productos.ver', 'throttle:catalogo'])->group(function () {
+            Route::get('/', 'index');
+            Route::get('{codigo}', 'show')->where('codigo', '[0-9]{8}');
+        });
     Route::controller(ClasificacionController::class)->prefix('{recurso}')
         ->whereIn('recurso', array_keys(ClasificacionController::MODELOS))->group(function () {
             Route::get('/', 'index')->middleware('can:productos.ver');

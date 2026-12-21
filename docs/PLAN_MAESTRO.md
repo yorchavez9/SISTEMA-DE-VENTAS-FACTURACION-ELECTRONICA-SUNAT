@@ -748,7 +748,9 @@ Valores sembrados en tablas globales (`detraccion_bienes`, `percepcion_regimenes
 
 **Estado:** F1a completada (2026-12-20): empresa, asistente SUNAT/API, sucursales, almacenes, cajas y series. F1b completada (2026-12-20): planes SaaS, registro con prueba de 14 días, límites, suscripción manual, solo lectura al vencer, plataforma (superadmin), verificación de correo, recuperación de contraseña y tasas de detracción/percepción/retención (tabla única `tasas_tributarias` en lugar de `detraccion_bienes` y `percepcion_regimenes`).
 
-Pendiente de F1: selector de ubigeo y producto SUNAT (requieren credenciales de la API para conocer la respuesta), impersonación, 2FA, envío de correo real, y revisión por un contador de las tasas de detracción (las no acordadas en §11.1 están inactivas).
+Producto SUNAT (2026-12-20): buscador en el formulario de producto. Respuesta real verificada: `GET /catalogos/producto-sunat?q=` → `{estado, total, pagina, por_pagina: 20, datos: [{codigo, descripcion, clase}]}` (mínimo 2 caracteres, 422 si no); `/{codigo}` → `{estado, valido, datos: {codigo, descripcion, jerarquia}}` o 404. No se usa paginación: el parámetro no está documentado. Caché de 7 días compartida entre empresas.
+
+Pendiente de F1: selector de ubigeo, impersonación, 2FA, envío de correo real, y revisión por un contador de las tasas de detracción (las no acordadas en §11.1 están inactivas).
 
 F2a (2026-12-20): clientes y proveedores, y consulta DNI/RUC con **apisperu.com** (decisión del usuario; reemplaza a la API de facturación para esta función). Token por empresa, cifrado, en `empresa_integraciones.consulta_token`; el proveedor lo exige en la URL, por lo que la URL nunca se registra. F2b (2026-12-20): productos y servicios, categorías (sin árbol), marcas y listas de precio por cantidad. Las unidades son una lista fija del Cat.03 en código (`CatalogosSunat`), sin tabla. Pendiente de F2: importación Excel. Aplazados hasta tener un caso de uso: lotes/vencimientos (§19, pregunta 1), precios por presentación y categorías anidadas.
 

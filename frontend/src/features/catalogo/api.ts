@@ -49,6 +49,11 @@ export interface OpcionesProducto {
   detracciones: { id: number; codigo: string; descripcion: string; porcentaje: string; activo: boolean }[]
 }
 
+export interface ProductoSunat {
+  codigo: string
+  descripcion: string
+}
+
 /** Todo bajo una clave: cambiar una categoría también refresca productos y opciones. */
 export const catalogoKeys = {
   todo: ['catalogo'] as const,
@@ -67,6 +72,9 @@ export const catalogoApi = {
   opciones: async () => (await http.get<{ data: OpcionesProducto }>('/productos/opciones')).data.data,
   clasificacion: (recurso: RecursoClasificacion) => async (params: ListParams) =>
     (await http.get<Paginated<Clasificacion>>(`/${recurso}`, { params })).data,
+  buscarSunat: async (q: string) =>
+    (await http.get<{ data: ProductoSunat[]; total: number }>('/catalogos/producto-sunat', { params: { q } })).data,
+  productoSunat: async (codigo: string) => (await http.get<{ data: ProductoSunat }>(`/catalogos/producto-sunat/${codigo}`)).data.data,
   guardar,
   eliminar: async (ruta: string, id: number) => {
     await http.delete(`/${ruta}/${id}`)
