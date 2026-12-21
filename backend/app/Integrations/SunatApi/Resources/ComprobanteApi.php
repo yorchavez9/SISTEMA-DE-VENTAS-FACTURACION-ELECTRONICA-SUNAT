@@ -35,6 +35,22 @@ final class ComprobanteApi
         return $this->client->post("{$this->ruta($c)}/{$c->api_id}/enviar", [], $c);
     }
 
+    /**
+     * Corrige uno no aceptado; la API lo reenvía a SUNAT por su cuenta.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public function corregir(Comprobante $c, array $payload): SunatApiResponse
+    {
+        return $this->client->put("{$this->ruta($c)}/{$c->api_id}", $payload, $c);
+    }
+
+    /** Solo existe para boletas no aceptadas. */
+    public function eliminar(Comprobante $c): SunatApiResponse
+    {
+        return $this->client->delete("{$this->ruta($c)}/{$c->api_id}", $c);
+    }
+
     /** @param 'pdf'|'xml'|'cdr' $archivo */
     public function archivo(Comprobante $c, string $archivo, ?string $formato = null): SunatApiResponse
     {

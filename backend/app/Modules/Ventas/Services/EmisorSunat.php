@@ -2,6 +2,7 @@
 
 namespace App\Modules\Ventas\Services;
 
+use App\Integrations\SunatApi\Exceptions\ApiFacturacionException;
 use App\Integrations\SunatApi\Resources\ComprobanteApi;
 use App\Integrations\SunatApi\ResultadoApi;
 use App\Integrations\SunatApi\SunatApiFactory;
@@ -32,6 +33,10 @@ final class EmisorSunat
             return $this->sinRespuesta($c); // recién creado: su estado se consulta después
         }
 
+        if ($c->sunat_estado === Comprobante::POR_ENVIAR) {
+            return $this->corregir($api, $c); // ya existe en la API: se corrigió aquí después de un rechazo
+        }
+
         $r = $api->ver($c);
         if ($r->ok()) {
             $this->guardar($c, $r->datos ?? []);
@@ -53,9 +58,68 @@ final class EmisorSunat
         $r = $this->api()->enviar($c);
         if ($r->ok()) {
             $c->update(['sunat_estado' => Comprobante::ENVIADO, 'envio_error' => null]);
+        } else {
+            $c->update(['envio_error' => mb_substr($r->mensajeError(), 0, 500)]);
         }
 
         return $r;
+    }
+
+    /** Saca de la API uno que SUNAT no aceptó, para poder anularlo aquí. Falla si allí ya sigue su curso. */
+    public function retirar(Comprobante $c): void
+    {
+        $api = $this->api();
+        $boleta = $c->tipo_comprobante === Comprobante::BOLETA;
+        $v = $api->ver($c);
+        if ($boleta && $v->resultado === ResultadoApi::NoEncontrado) {
+            return; // un intento anterior ya la eliminó
+        }
+        $estado = ApiFacturacionException::exigir($v)->dato('sunat.estado');
+        abort_unless($estado === Comprobante::RECHAZADO || ($boleta && $estado === Comprobante::PENDIENTE), 422,
+            "No se puede anular: en la API figura como {$estado}. Actualice su estado.");
+        if ($boleta) {
+            ApiFacturacionException::exigir($api->eliminar($c));
+        }
+    }
+
+    /** @return bool true si hay que volver a intentarlo o consultarlo más tarde */
+    private function corregir(ComprobanteApi $api, Comprobante $c): bool
+    {
+        $v = $api->ver($c);
+        if (! $v->ok()) {
+            $this->fallo($c, $v);
+
+            return $c->sunat_estado === Comprobante::POR_ENVIAR;
+        }
+        if (in_array($v->dato('sunat.estado'), [Comprobante::ENVIADO, Comprobante::ACEPTADO], true)) {
+            // Una corrección anterior llegó aunque se perdiera la respuesta.
+            if ($this->coincide($c, $v->datos)) {
+                $this->guardar($c, $v->datos);
+
+                return $this->sinRespuesta($c);
+            }
+            $c->update(['sunat_estado' => Comprobante::ERROR, 'envio_error' => 'En la API ya está enviado o aceptado con otros datos: no se puede corregir.']);
+
+            return false;
+        }
+
+        $payload = array_diff_key($this->payload($c), array_flip(['serie', 'correlativo', 'fecha_emision', 'solo_registro', 'enviar_automatico']));
+        $r = $api->corregir($c, $payload);
+        if (! $r->ok()) {
+            $this->fallo($c, $r);
+
+            return $c->sunat_estado === Comprobante::POR_ENVIAR;
+        }
+        $c->update(['sunat_estado' => Comprobante::ENVIADO, 'envio_error' => null]);
+
+        return true;
+    }
+
+    /** @param array<string, mixed> $fila */
+    private function coincide(Comprobante $c, array $fila): bool
+    {
+        return (string) data_get($fila, 'cliente.num_doc') === $c->cliente_num_doc
+            && abs((float) data_get($fila, 'totales.total') - (float) $c->total) < 0.011;
     }
 
     /** Crea el comprobante en la API, o adopta el que ya exista con el mismo número. */
@@ -88,10 +152,7 @@ final class EmisorSunat
     /** @param array<string, mixed> $fila */
     private function adoptar(Comprobante $c, array $fila): bool
     {
-        $mismo = (string) data_get($fila, 'cliente.num_doc') === $c->cliente_num_doc
-            && abs((float) data_get($fila, 'totales.total') - (float) $c->total) < 0.011
-            && is_numeric($fila['id'] ?? null);
-        if (! $mismo) {
+        if (! $this->coincide($c, $fila) || ! is_numeric($fila['id'] ?? null)) {
             $c->update(['sunat_estado' => Comprobante::ERROR,
                 'envio_error' => "El número {$c->numero} ya existe en la API con otros datos. Sincronice las series, anule esta venta y emítala de nuevo."]);
 

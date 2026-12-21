@@ -1,9 +1,11 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { DownloadIcon, FileTextIcon, Loader2Icon, SendIcon } from 'lucide-react'
+import { DownloadIcon, FileTextIcon, Loader2Icon, PencilIcon, SendIcon } from 'lucide-react'
 import { toast } from 'sonner'
-import { enCurso, ESTADOS_SUNAT, resumenEnCurso, TIPOS_COMPROBANTE, ventasApi, ventasKeys, type Comprobante } from './api'
+import { abrirPdf, cobradoPorMetodo, corregible, enCurso, ESTADOS_SUNAT, FACTURA, guardarArchivo, resumenEnCurso, TIPOS_COMPROBANTE, ventasApi, ventasKeys, type Comprobante } from './api'
 import { ResumenTotales } from './ResumenTotales'
+import { cajaKeys, METODOS } from '@/features/caja/api'
 import { useSesion } from '@/features/auth/sesion-context'
 import { inventarioKeys } from '@/features/inventario/api'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
@@ -64,15 +66,10 @@ function Detalle({ c }: { c: Comprobante }) {
   })
 
   const verPdf = async (formato: string) => {
-    // La pestaña se abre antes de esperar: después el navegador la bloquearía.
-    const pestana = window.open('', '_blank')
     setDescargando(formato)
     try {
-      const url = URL.createObjectURL(await ventasApi.archivo(c.id, 'pdf', formato))
-      if (pestana) pestana.location.href = url
-      setTimeout(() => URL.revokeObjectURL(url), 60_000)
+      await abrirPdf(c.id, formato)
     } catch (e) {
-      pestana?.close()
       toast.error(mensajeError(e))
     } finally {
       setDescargando(null)
@@ -82,12 +79,7 @@ function Detalle({ c }: { c: Comprobante }) {
   const descargar = async (archivo: 'xml' | 'cdr') => {
     setDescargando(archivo)
     try {
-      const url = URL.createObjectURL(await ventasApi.archivo(c.id, archivo))
-      const a = document.createElement('a')
-      a.href = url
-      a.download = archivo === 'cdr' ? `R-${c.numero}.zip` : `${c.numero}.xml`
-      a.click()
-      setTimeout(() => URL.revokeObjectURL(url), 1000)
+      guardarArchivo(await ventasApi.archivo(c.id, archivo), archivo === 'cdr' ? `R-${c.numero}.zip` : `${c.numero}.xml`)
     } catch (e) {
       toast.error(mensajeError(e))
     } finally {
@@ -95,8 +87,11 @@ function Detalle({ c }: { c: Comprobante }) {
     }
   }
 
+  // Una boleta enviada en resumen no tiene XML ni CDR propios: son los del resumen.
+  const deResumen = c.envio_modo === 'resumen' || !!c.resumen
   const diferencia = c.api_total !== null && Number(c.api_total) !== Number(c.total)
   const enviable = c.estado === 'emitido' && c.sunat_estado !== 'aceptado' && c.sunat_estado !== 'anulado' && !(c.sunat_estado === 'pendiente' && c.resumen && resumenEnCurso(c.resumen))
+  const boletaEnEspera = enviable && c.tipo_comprobante !== FACTURA && c.sunat_estado === 'pendiente' && c.envio_modo !== 'individual'
   const icono = (k: string, otro: React.ReactNode) => (descargando === k ? <Loader2Icon className="animate-spin" /> : otro)
 
   return (
@@ -140,12 +135,14 @@ function Detalle({ c }: { c: Comprobante }) {
             <Button size="sm" variant="outline" disabled={!!descargando} onClick={() => verPdf('ticket-80')}>
               {icono('ticket-80', <FileTextIcon />)} Ticket 80 mm
             </Button>
-            <Button size="sm" variant="outline" disabled={!!descargando} onClick={() => descargar('xml')}>
-              {icono('xml', <DownloadIcon />)} XML
-            </Button>
           </>
         )}
-        {c.sunat_estado === 'aceptado' && (
+        {c.api_id !== null && !deResumen && (
+          <Button size="sm" variant="outline" disabled={!!descargando} onClick={() => descargar('xml')}>
+            {icono('xml', <DownloadIcon />)} XML
+          </Button>
+        )}
+        {c.sunat_estado === 'aceptado' && !deResumen && (
           <Button size="sm" variant="outline" disabled={!!descargando} onClick={() => descargar('cdr')}>
             {icono('cdr', <DownloadIcon />)} CDR
           </Button>
@@ -156,7 +153,15 @@ function Detalle({ c }: { c: Comprobante }) {
             {enCurso(c) ? 'Actualizar estado' : c.sunat_estado === 'pendiente' ? 'Enviar a SUNAT' : 'Reintentar envío'}
           </Button>
         )}
-        {c.sunat_estado === 'error' && c.api_id === null && puede('ventas.anular') && (
+        {corregible(c) && puede('ventas.corregir') && puede('ventas.crear') && (
+          <Button size="sm" variant="outline" asChild>
+            <Link to={`/ventas/comprobantes/${c.id}/corregir`}>
+              <PencilIcon />
+              Corregir
+            </Link>
+          </Button>
+        )}
+        {(corregible(c) || boletaEnEspera) && puede('ventas.anular') && (
           <ConfirmDialog
             trigger={
               <Button size="sm" variant="destructive">
@@ -164,7 +169,7 @@ function Detalle({ c }: { c: Comprobante }) {
               </Button>
             }
             titulo={`¿Anular ${c.numero}?`}
-            descripcion="No llegó a SUNAT. Se devolverá el stock y el número quedará sin usar. Esta acción no se puede deshacer."
+            descripcion="SUNAT no lo aceptó. Se devolverá el stock, lo cobrado saldrá de su caja y el número quedará sin usar. Esta acción no se puede deshacer."
             textoConfirmar="Anular"
             destructivo
             onConfirmar={async () => {
@@ -172,6 +177,7 @@ function Detalle({ c }: { c: Comprobante }) {
                 await ventasApi.anular(c.id)
                 toast.success('Venta anulada.')
                 queryClient.invalidateQueries({ queryKey: inventarioKeys.todo })
+                queryClient.invalidateQueries({ queryKey: cajaKeys.todo })
               } catch (e) {
                 toast.error(mensajeError(e))
               }
@@ -218,6 +224,12 @@ function Detalle({ c }: { c: Comprobante }) {
       <div className="grid items-start gap-4 sm:grid-cols-2">
         <div>
           <p className="font-medium">{c.forma_pago === 'credito' ? 'Al crédito' : 'Al contado'}</p>
+          {cobradoPorMetodo(c).map((p) => (
+            <p key={p.metodo} className="text-muted-foreground tabular-nums">
+              {METODOS[p.metodo]}: {formatMoneda(p.monto)}
+              {p.referencia && ` · op. ${p.referencia}`}
+            </p>
+          ))}
           {c.cuotas?.map((q) => (
             <p key={q.id} className="text-muted-foreground tabular-nums">
               Cuota {q.numero}: {formatMoneda(q.monto)} · vence {formatFecha(q.fecha_pago)}

@@ -80,9 +80,8 @@ final class ConfiguracionFacturacion
         if ($uso->ok()) {
             $integracion->update(['uso_api' => $uso->datos, 'uso_api_at' => now()]);
         }
-        $sunat = $api->estadoSunat();
 
-        return ['conexion' => ['ok' => true, 'mensaje' => 'Conexión correcta.'], 'sunat' => $sunat->ok() ? $sunat->datos : null];
+        return ['conexion' => ['ok' => true, 'mensaje' => 'Conexión correcta.'], 'sunat' => $api->estadoSunat()];
     }
 
     /**

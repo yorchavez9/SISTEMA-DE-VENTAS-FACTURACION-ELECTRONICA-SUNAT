@@ -3,6 +3,7 @@
 use App\Modules\Auditoria\Http\Controllers\AuditoriaController;
 use App\Modules\Auth\Http\Controllers\AuthController;
 use App\Modules\Auth\Http\Controllers\CuentaUsuarioController;
+use App\Modules\Caja\Http\Controllers\TurnoController;
 use App\Modules\Catalogo\Http\Controllers\ClasificacionController;
 use App\Modules\Catalogo\Http\Controllers\ProductoController;
 use App\Modules\Catalogo\Http\Controllers\ProductoSunatController;
@@ -24,6 +25,7 @@ use App\Modules\Seguridad\Http\Controllers\RolController;
 use App\Modules\Seguridad\Http\Controllers\UsuarioController;
 use App\Modules\Terceros\Http\Controllers\TerceroController;
 use App\Modules\Ventas\Http\Controllers\ComprobanteController;
+use App\Modules\Ventas\Http\Controllers\MonitorController;
 use App\Modules\Ventas\Http\Controllers\ResumenController;
 use Illuminate\Support\Facades\Route;
 
@@ -166,6 +168,19 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
         Route::post('operaciones', [OperacionController::class, 'store'])->middleware('idempotente'); // permiso según el tipo
     });
 
+    // Caja
+    Route::controller(TurnoController::class)->prefix('caja')->group(function () {
+        Route::middleware('can:caja.ver')->group(function () {
+            Route::get('actual', 'actual');
+            Route::get('turnos', 'index');
+            Route::get('turnos/{id}', 'show')->whereNumber('id');
+            Route::get('turnos/{id}/movimientos', 'movimientos')->whereNumber('id');
+        });
+        Route::post('turnos', 'abrir')->middleware('can:caja.abrir');
+        Route::post('turnos/{id}/cerrar', 'cerrar')->middleware('can:caja.cerrar')->whereNumber('id');
+        Route::post('movimientos', 'registrar')->middleware(['can:caja.movimientos', 'idempotente']);
+    });
+
     // Ventas
     Route::controller(ComprobanteController::class)->prefix('ventas')->group(function () {
         Route::middleware('can:ventas.crear')->group(function () {
@@ -178,11 +193,17 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
         Route::prefix('comprobantes/{id}')->whereNumber('id')->group(function () {
             Route::get('/', 'show')->middleware('can:ventas.ver');
             Route::get('{archivo}', 'archivo')->middleware(['can:ventas.ver', 'throttle:consulta'])->whereIn('archivo', ['pdf', 'xml', 'cdr']);
+            Route::put('/', 'corregir')->middleware('can:ventas.corregir');
             Route::post('enviar', 'enviar')->middleware(['can:facturacion.enviar', 'throttle:integracion']);
             Route::post('anular', 'anular')->middleware('can:ventas.anular');
         });
     });
 
+    Route::controller(MonitorController::class)->prefix('facturacion/monitor')->group(function () {
+        Route::get('/', 'index')->middleware('can:facturacion.ver');
+        Route::get('api', 'api')->middleware('can:facturacion.ver');
+        Route::post('reenviar', 'reenviar')->middleware(['can:facturacion.enviar', 'throttle:integracion']);
+    });
     Route::controller(ResumenController::class)->prefix('facturacion/resumenes')->middleware('can:facturacion.resumenes')->group(function () {
         Route::get('/', 'index');
         Route::get('pendientes', 'pendientes');

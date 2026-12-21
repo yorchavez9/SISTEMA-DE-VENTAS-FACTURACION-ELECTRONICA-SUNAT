@@ -1,0 +1,176 @@
+<?php
+
+namespace App\Modules\Caja\Services;
+
+use App\Models\Caja;
+use App\Models\CajaMovimiento;
+use App\Models\CajaTurno;
+use App\Models\Comprobante;
+use App\Models\User;
+use Brick\Math\BigDecimal;
+use Brick\Math\RoundingMode;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/** Turnos de caja y todo el dinero que entra o sale en ellos. */
+final class Tesoreria
+{
+    public function turnoAbierto(User $user, bool $bloquear = false): ?CajaTurno
+    {
+        return CajaTurno::query()->where('usuario_abierto_id', $user->id)->when($bloquear, fn ($q) => $q->lockForUpdate())->first();
+    }
+
+    public function abrir(int $cajaId, string $monto, User $user): CajaTurno
+    {
+        $caja = Caja::query()->where('activo', true)->findOrFail($cajaId);
+        try {
+            $turno = CajaTurno::create([
+                'caja_id' => $caja->id, 'caja_abierta_id' => $caja->id, 'user_id' => $user->id, 'usuario_abierto_id' => $user->id,
+                'abierto_at' => now(), 'monto_apertura' => $monto,
+            ]);
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages(['caja_id' => $this->turnoAbierto($user) !== null
+                ? 'Ya tiene un turno abierto.' : 'Esa caja ya tiene un turno abierto por otro usuario.']);
+        }
+        activity('caja')->performedOn($turno)->withProperties(['monto_apertura' => $monto])->log("Apertura de {$caja->nombre}");
+
+        return $turno->refresh();
+    }
+
+    public function cerrar(int $turnoId, string $declarado, ?string $observacion, User $user): CajaTurno
+    {
+        return DB::transaction(function () use ($turnoId, $declarado, $observacion, $user): CajaTurno {
+            $turno = CajaTurno::query()->with('caja')->lockForUpdate()->findOrFail($turnoId);
+            abort_if($turno->cerrado_at !== null, 422, 'Este turno ya está cerrado.');
+            abort_unless($turno->user_id === $user->id || $user->can('caja.cerrar_ajeno'), 403, 'Solo puede cerrar su propio turno.');
+
+            $esperado = $this->efectivo($turno);
+            $diferencia = BigDecimal::of($declarado)->minus($esperado);
+            if (! $diferencia->isZero() && blank($observacion)) {
+                throw ValidationException::withMessages(['observacion' => 'Explique la diferencia de S/ '.$diferencia->toScale(2).'.']);
+            }
+            $turno->update([
+                'cerrado_at' => now(), 'cerrado_por' => $user->id, 'monto_esperado' => (string) $esperado, 'monto_declarado' => $declarado,
+                'diferencia' => (string) $diferencia, 'observacion' => $observacion, 'caja_abierta_id' => null, 'usuario_abierto_id' => null,
+            ]);
+            activity('caja')->performedOn($turno)->withProperties($turno->only(['monto_esperado', 'monto_declarado', 'diferencia', 'observacion']))
+                ->log("Cierre de {$turno->caja->nombre}");
+
+            return $turno;
+        }, 3);
+    }
+
+    /** @param array{tipo: string, metodo: string, monto: string, concepto: string, referencia?: string|null} $datos */
+    public function registrarManual(array $datos, User $user): CajaMovimiento
+    {
+        return DB::transaction(function () use ($datos, $user): CajaMovimiento {
+            $turno = $this->exigirTurno($user, true);
+            if ($datos['tipo'] === 'egreso' && $datos['metodo'] === CajaMovimiento::EFECTIVO) {
+                $this->exigirEfectivo($turno, BigDecimal::of($datos['monto']), 'monto');
+            }
+
+            return $turno->movimientos()->create([...$datos, 'origen' => 'manual', 'user_id' => $user->id]);
+        }, 3);
+    }
+
+    /**
+     * Deja lo cobrado por un comprobante igual a $pagos: registra solo la diferencia por medio de pago.
+     * Al anular se pasa [] y se devuelve todo. Debe llamarse dentro de una transacción.
+     *
+     * @param  list<array{metodo: string, monto: string, referencia: string|null}>  $pagos
+     */
+    public function ajustarCobro(Comprobante $c, array $pagos, string $origen, User $user): void
+    {
+        [$turno, $diferencias] = $this->planear($c, $pagos, $user, true);
+        $referencias = array_column($pagos, 'referencia', 'metodo');
+        foreach ($diferencias as $metodo => $monto) {
+            $turno->movimientos()->create([
+                'tipo' => $monto->isPositive() ? 'ingreso' : 'egreso', 'origen' => $origen, 'metodo' => $metodo, 'monto' => (string) $monto->abs(),
+                'concepto' => ['venta' => 'Venta', 'correccion' => 'Corrección de', 'anulacion' => 'Anulación de'][$origen]." {$c->numero}",
+                'referencia' => $referencias[$metodo] ?? null, 'comprobante_id' => $c->id, 'user_id' => $user->id,
+            ]);
+        }
+    }
+
+    /** Falla si no se podría devolver lo cobrado. Sirve para comprobarlo antes de llamar a la API. */
+    public function exigirDevolucionPosible(Comprobante $c, User $user): void
+    {
+        $this->planear($c, [], $user, false);
+    }
+
+    public function tieneCobros(Comprobante $c): bool
+    {
+        return $this->cobrado($c) !== [];
+    }
+
+    /**
+     * @return array{metodos: array<string, array{ingresos: string, egresos: string}>, efectivo: string}
+     */
+    public function resumen(CajaTurno $turno): array
+    {
+        $metodos = [];
+        foreach ($turno->movimientos()->toBase()->selectRaw('metodo, tipo, sum(monto) as monto')->groupBy('metodo', 'tipo')->get() as $f) {
+            $metodos[$f->metodo] ??= ['ingresos' => '0.00', 'egresos' => '0.00'];
+            $metodos[$f->metodo][$f->tipo.'s'] = (string) BigDecimal::of((string) $f->monto)->toScale(2, RoundingMode::HalfUp);
+        }
+
+        return ['metodos' => $metodos, 'efectivo' => (string) $this->efectivo($turno)];
+    }
+
+    /** Lo que debería haber en el cajón. */
+    private function efectivo(CajaTurno $turno): BigDecimal
+    {
+        $suma = $turno->movimientos()->where('metodo', CajaMovimiento::EFECTIVO)
+            ->selectRaw("sum(case when tipo = 'ingreso' then monto else -monto end) as neto")->toBase()->value('neto');
+
+        return BigDecimal::of((string) ($suma ?? 0))->toScale(2, RoundingMode::HalfUp)->plus($turno->monto_apertura);
+    }
+
+    /**
+     * @param  list<array{metodo: string, monto: string, referencia: string|null}>  $pagos
+     * @return array{0: CajaTurno|null, 1: array<string, BigDecimal>} turno null solo si no hay nada que mover
+     */
+    private function planear(Comprobante $c, array $pagos, User $user, bool $bloquear): array
+    {
+        $diferencias = array_map(fn (BigDecimal $m) => $m->negated(), $this->cobrado($c));
+        foreach ($pagos as $p) {
+            $diferencias[$p['metodo']] = ($diferencias[$p['metodo']] ?? BigDecimal::zero())->plus($p['monto']);
+        }
+        $diferencias = array_filter($diferencias, fn (BigDecimal $m) => ! $m->isZero());
+        if ($diferencias === []) {
+            return [null, []];
+        }
+        $turno = $this->exigirTurno($user, $bloquear);
+        $efectivo = $diferencias[CajaMovimiento::EFECTIVO] ?? null;
+        if ($efectivo?->isNegative()) {
+            $this->exigirEfectivo($turno, $efectivo->abs(), 'pagos');
+        }
+
+        return [$turno, $diferencias];
+    }
+
+    /** @return array<string, BigDecimal> neto cobrado por medio de pago, sin los que quedaron en cero */
+    private function cobrado(Comprobante $c): array
+    {
+        $neto = [];
+        foreach ($c->cobros()->get() as $m) {
+            $neto[$m->metodo] = ($neto[$m->metodo] ?? BigDecimal::zero())->plus($m->tipo === 'ingreso' ? $m->monto : '-'.$m->monto);
+        }
+
+        return array_filter($neto, fn (BigDecimal $m) => ! $m->isZero());
+    }
+
+    private function exigirTurno(User $user, bool $bloquear): CajaTurno
+    {
+        return $this->turnoAbierto($user, $bloquear) ?? throw ValidationException::withMessages(['pagos' => 'Abra un turno de caja para mover dinero.']);
+    }
+
+    private function exigirEfectivo(CajaTurno $turno, BigDecimal $sale, string $campo): void
+    {
+        $hay = $this->efectivo($turno);
+        if ($hay->isLessThan($sale)) {
+            throw ValidationException::withMessages([$campo => "En su caja solo hay S/ {$hay} en efectivo."]);
+        }
+    }
+}

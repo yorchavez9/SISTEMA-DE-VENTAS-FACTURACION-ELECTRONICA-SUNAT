@@ -61,7 +61,11 @@ export const TIPOS: Record<TipoOperacion, { titulo: string; permiso: string; ayu
 }
 
 /** Motivos del kardex que no son operaciones de inventario. */
-export const MOTIVOS: Record<string, string> = { venta: 'Venta', anulacion_venta: 'Anulación de venta' }
+export const MOTIVOS: Record<string, string> = {
+  venta: 'Venta',
+  correccion_venta: 'Corrección de venta',
+  anulacion_venta: 'Anulación de venta',
+}
 
 export const inventarioKeys = {
   todo: ['inventario'] as const,

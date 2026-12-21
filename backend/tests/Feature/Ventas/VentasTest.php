@@ -4,6 +4,7 @@ namespace Tests\Feature\Ventas;
 
 use App\Core\Tenancy\EmpresaContext;
 use App\Models\Almacen;
+use App\Models\Caja;
 use App\Models\Comprobante;
 use App\Models\Empresa;
 use App\Models\EmpresaIntegracion;
@@ -56,8 +57,16 @@ class VentasTest extends TestCase
     /** @var list<array<string, mixed>> resúmenes pedidos a la API */
     private array $resumenes = [];
 
-    /** @var array<string, mixed> respuesta de /resumenes/{id}/estado (su formato real aún no se conoce) */
-    private array $estadoResumen = [];
+    /** @var array<int, list<array<string, mixed>>> documentos de cada resumen de la API */
+    private array $documentos = [];
+
+    private int $maximoPorResumen = 500;
+
+    /** Si SUNAT rechaza lo que se le envía. */
+    private bool $sunatRechaza = false;
+
+    /** @var list<array<string, mixed>> cuerpos recibidos al corregir */
+    private array $correcciones = [];
 
     protected function setUp(): void
     {
@@ -156,14 +165,22 @@ class VentasTest extends TestCase
 
                 return Http::response(['estado' => 'exito', 'datos' => $this->enApi[$id]], 201);
             }
+            if ($ruta === '/sunat/estado') {
+                return Http::response(['estado' => 'exito', 'sunat' => ['disponible' => false, 'circuit' => 'open', 'fallas' => 5, 'entorno' => 'beta']]);
+            }
+            if ($ruta === '/suscripcion/uso') {
+                return Http::response(['estado' => 'exito', 'datos' => ['usage' => ['documents_month' => ['current' => 18, 'limit' => 30, 'unlimited' => false]]]]);
+            }
             if ($ruta === '/resumenes') { // toma todas las boletas pendientes de la fecha
                 $this->resumenes[] = $r->data();
                 if ($this->falla === 'rechaza') {
                     return Http::response(['estado' => 'error', 'mensaje' => 'Sin certificado'], 422);
                 }
+                $docs = [];
                 foreach ($this->enApi as &$b) {
-                    if ($b['sunat']['estado'] === 'pendiente' && $b['fecha'] === $r['fecha_resumen']) {
+                    if ($b['sunat']['estado'] === 'pendiente' && $b['fecha'] === $r['fecha_resumen'] && count($docs) < $this->maximoPorResumen) {
                         $b['sunat']['estado'] = 'enviado';
+                        $docs[] = ['id' => $b['id'], 'estado_sunat' => 'pendiente'];
                     }
                 }
                 unset($b);
@@ -172,10 +189,16 @@ class VentasTest extends TestCase
                     throw new ConnectionException('timeout');
                 }
 
-                return Http::response(['estado' => 'exito', 'datos' => ['id' => 900]], 201);
+                $id = 899 + count($this->resumenes);
+                $this->documentos[$id] = $docs;
+
+                return Http::response(['estado' => 'exito', 'datos' => ['id_resumen' => $id, 'identifier' => "RC-{$id}", 'estado_sunat' => 'enviado', 'documentos' => $docs]], 201);
             }
-            if (str_ends_with($ruta, '/estado')) {
-                return Http::response(['estado' => 'exito', 'datos' => $this->estadoResumen]);
+            if (preg_match('#/resumenes/(\d+)/estado$#', $ruta, $m)) {
+                return Http::response(['estado' => 'exito', 'datos' => [
+                    'id_resumen' => (int) $m[1], 'identifier' => "RC-{$m[1]}", 'estado_sunat' => 'aceptado', 'codigo_sunat' => '0', 'descripcion_sunat' => 'Resumen aceptado',
+                    'documentos' => array_map(fn ($d) => [...$d, 'estado_sunat' => 'aceptado'], $this->documentos[(int) $m[1]]),
+                ]]);
             }
             if ($r->method() === 'POST' && preg_match('#/(\d+)/enviar$#', $ruta, $m)) {
                 $this->enApi[(int) $m[1]]['sunat']['estado'] = 'enviado';
@@ -187,7 +210,30 @@ class VentasTest extends TestCase
             }
             if (preg_match('#/(\d+)$#', $ruta, $m)) {
                 $c = &$this->enApi[(int) $m[1]];
-                if ($c['sunat']['estado'] === 'enviado') {
+                if ($c === null) {
+                    return Http::response(['estado' => 'error', 'mensaje' => 'Recurso no encontrado.'], 404);
+                }
+                if ($r->method() === 'DELETE') {
+                    unset($this->enApi[(int) $m[1]]);
+
+                    return Http::response(['estado' => 'exito']);
+                }
+                if ($r->method() === 'PUT') {
+                    $d = $r->data();
+                    $this->correcciones[] = $d;
+                    $c['cliente'] = $d['cliente'];
+                    $c['totales']['total'] = round(array_sum(array_map(fn ($i) => $i['cantidad'] * $i['precio_unitario'], $d['items'])), 2);
+                    $c['sunat'] = ['estado' => 'enviado'];
+                    if ($this->falla === 'pierde') {
+                        $this->falla = null;
+                        throw new ConnectionException('timeout');
+                    }
+
+                    return Http::response(['estado' => 'exito', 'datos' => $c]);
+                }
+                if ($c['sunat']['estado'] === 'enviado' && $this->sunatRechaza) {
+                    $c['sunat'] = ['estado' => 'rechazado', 'codigo' => '2017', 'descripcion' => 'RUC del receptor inválido'];
+                } elseif ($c['sunat']['estado'] === 'enviado') {
                     $c['sunat'] = ['estado' => 'aceptado', 'codigo' => '0', 'descripcion' => 'Ha sido aceptada', 'notas' => [], 'hash_cpe' => 'HASH='];
                 }
 
@@ -349,7 +395,7 @@ class VentasTest extends TestCase
         $this->vender(['items' => [$item]], $vendedor)->assertCreated();
 
         $fila = $this->llamar('GET', "ventas/productos?almacen_id={$this->almacen}", [], $vendedor)->assertOk()->json('data.0');
-        $this->assertEqualsCanonicalizing(['id', 'sku', 'nombre', 'unidad', 'precio_venta', 'precios', 'stock'], array_keys($fila));
+        $this->assertEqualsCanonicalizing(['id', 'sku', 'codigo_barras', 'nombre', 'unidad', 'precio_venta', 'precios', 'stock'], array_keys($fila));
         $this->assertSame(9.0, (float) $fila['stock']);
     }
 
@@ -370,6 +416,240 @@ class VentasTest extends TestCase
         $this->en(fn () => EmpresaIntegracion::query()->firstOrFail()->update(['estado' => 'error']));
         $this->vender()->assertUnprocessable();
         $this->assertSame(0, Comprobante::withoutGlobalScopes()->count());
+    }
+
+    private function rechazada(array $extra = []): int
+    {
+        $this->sunatRechaza = true;
+        $id = $this->vender($extra)->assertCreated()->json('data.id');
+        $this->assertSame('rechazado', $this->procesar($id)->sunat_estado);
+        $this->sunatRechaza = false;
+
+        return $id;
+    }
+
+    private function correccion(array $items, array $extra = []): array
+    {
+        return ['tercero_id' => $this->cliente->id, 'forma_pago' => 'contado', 'items' => $items, ...$extra];
+    }
+
+    public function test_corrige_una_rechazada_y_mueve_solo_la_diferencia_de_stock(): void
+    {
+        $otro = $this->producto('P2');
+        $this->stock($otro, 5);
+        $id = $this->rechazada();
+        $this->llamar('PUT', "ventas/comprobantes/{$id}", $this->correccion([['producto_id' => $this->producto->id, 'cantidad' => 99, 'precio_unitario' => 11.80]]))
+            ->assertJsonValidationErrors('items.0.cantidad');
+        $this->assertSame(8.0, $this->hay($this->producto));
+
+        $nuevo = $this->en(fn () => Tercero::create(['tipo_doc' => '6', 'num_doc' => '20131312955', 'razon_social' => 'OTRO SAC', 'es_cliente' => true, 'activo' => true]));
+        $this->llamar('PUT', "ventas/comprobantes/{$id}", $this->correccion([
+            ['producto_id' => $this->producto->id, 'cantidad' => 1, 'precio_unitario' => 11.80],
+            ['producto_id' => $otro->id, 'cantidad' => 3, 'precio_unitario' => 10],
+        ], ['tercero_id' => $nuevo->id]))->assertOk()->assertJsonPath('data.numero', 'F001-6')->assertJsonPath('data.total', '41.80')
+            ->assertJsonPath('data.sunat_estado', 'enviado')->assertJsonPath('data.cliente_num_doc', '20131312955')->assertJsonCount(2, 'data.items');
+
+        $this->assertSame([9.0, 2.0], [$this->hay($this->producto), $this->hay($otro)]);
+        $this->assertCount(1, $this->recibidos);
+        $this->assertArrayNotHasKey('correlativo', $this->correcciones[0]);
+        $c = $this->procesar($id);
+        $this->assertSame(['aceptado', '41.80'], [$c->sunat_estado, $c->api_total]);
+        $this->llamar('PUT', "ventas/comprobantes/{$id}", $this->correccion([['producto_id' => $otro->id, 'cantidad' => 1, 'precio_unitario' => 10]]))->assertUnprocessable();
+    }
+
+    public function test_correccion_con_respuesta_perdida_no_se_repite(): void
+    {
+        $id = $this->rechazada();
+        $this->falla = 'pierde';
+        $this->llamar('PUT', "ventas/comprobantes/{$id}", $this->correccion([['producto_id' => $this->producto->id, 'cantidad' => 3, 'precio_unitario' => 11.80]]))
+            ->assertOk()->assertJsonPath('data.sunat_estado', 'por_enviar');
+        $this->assertSame('aceptado', $this->procesar($id)->sunat_estado);
+        $this->assertCount(1, $this->correcciones);
+        $this->assertSame(7.0, $this->hay($this->producto));
+    }
+
+    public function test_corrige_una_que_no_llego_a_la_api_y_luego_la_anula(): void
+    {
+        $this->falla = 'rechaza';
+        $id = $this->vender()->json('data.id');
+        $this->llamar('PUT', "ventas/comprobantes/{$id}", $this->correccion([['producto_id' => $this->producto->id, 'cantidad' => 5, 'precio_unitario' => 11.80]]))
+            ->assertOk()->assertJsonPath('data.sunat_estado', 'error');
+        $this->assertSame([6, 6], array_column($this->recibidos, 'correlativo'));
+        $this->assertSame(5.0, $this->hay($this->producto));
+
+        $this->llamar('POST', "ventas/comprobantes/{$id}/anular")->assertOk();
+        $this->assertSame(10.0, $this->hay($this->producto));
+        $this->assertSame('5.000000', Stock::withoutGlobalScopes()->where('producto_id', $this->producto->id)->firstOrFail()->costo_promedio);
+    }
+
+    public function test_anula_rechazadas_y_boletas_sin_enviar_pero_no_lo_que_sigue_su_curso(): void
+    {
+        $factura = $this->rechazada();
+        $this->llamar('POST', "ventas/comprobantes/{$factura}/anular")->assertOk()->assertJsonPath('data.sunat_estado', 'anulado');
+
+        $boleta = $this->boletaResumen();
+        $this->assertCount(2, $this->enApi);
+        $this->llamar('POST', "ventas/comprobantes/{$boleta}/anular")->assertOk();
+        $this->assertCount(1, $this->enApi, 'la boleta se elimina de la API y no entrará en un resumen');
+        $this->assertSame(10.0, $this->hay($this->producto));
+
+        $aceptada = $this->rechazada();
+        $apiId = $this->en(fn () => (int) Comprobante::findOrFail($aceptada)->api_id);
+        $this->enApi[$apiId]['sunat']['estado'] = 'aceptado'; // cambió fuera del sistema
+        $this->llamar('POST', "ventas/comprobantes/{$aceptada}/anular")->assertUnprocessable();
+        $this->assertSame(8.0, $this->hay($this->producto));
+    }
+
+    public function test_monitor_resume_lo_no_aceptado_y_reenvia_lo_pendiente(): void
+    {
+        $rechazada = $this->rechazada();
+        $aceptada = $this->vender()->json('data.id');
+        $this->procesar($aceptada);
+        $deResumen = $this->boletaResumen();
+        $this->empresa->update(['envio_diferido' => true]);
+        $diferida = $this->vender(['items' => [['producto_id' => $this->producto->id, 'cantidad' => 1, 'precio_unitario' => 11.80]]])->json('data.id');
+
+        $this->llamar('GET', 'facturacion/monitor')->assertOk()->assertJsonPath('data.conteos', ['pendiente' => 2, 'rechazado' => 1])
+            ->assertJsonPath('data.por_reenviar', 1)->assertJsonPath('data.mas_antiguo', today()->toDateString())->assertJsonPath('data.cola_detenida', false);
+        $this->llamar('GET', 'ventas/comprobantes?sin_aceptar=1')->assertJsonCount(3, 'data');
+
+        $this->llamar('POST', 'facturacion/monitor/reenviar')->assertOk()->assertJsonPath('data.cantidad', 1);
+        $this->assertSame(['enviado', 'pendiente', 'rechazado'], array_map($this->estado(...), [$diferida, $deResumen, $rechazada]));
+        $this->assertSame('aceptado', $this->procesar($diferida)->sunat_estado);
+
+        $this->llamar('GET', 'facturacion/monitor/api')->assertOk()->assertJsonPath('data.sunat.disponible', false)->assertJsonPath('data.documentos_mes.current', 18);
+    }
+
+    public function test_monitor_avisa_si_la_cola_esta_detenida(): void
+    {
+        config(['queue.default' => 'database']);
+        $id = $this->vender()->assertCreated()->json('data.id');
+        $this->assertSame('por_enviar', $this->estado($id));
+        $this->llamar('GET', 'facturacion/monitor')->assertJsonPath('data.cola_detenida', false);
+        $this->travel(6)->minutes();
+        $this->llamar('GET', 'facturacion/monitor')->assertJsonPath('data.cola_detenida', true);
+
+        $vendedor = $this->crearUsuarioConRol($this->empresa, 'Vendedor');
+        $this->llamar('GET', 'facturacion/monitor', [], $vendedor)->assertForbidden();
+        $this->llamar('POST', 'facturacion/monitor/reenviar', [], $vendedor)->assertForbidden();
+    }
+
+    public function test_descuento_global_se_envia_repartido_en_las_lineas(): void
+    {
+        $this->vender(['descuento_global' => ['tipo' => 'porcentaje', 'valor' => 10]])->assertCreated()
+            ->assertJsonPath('data.descuentos', '2.00')->assertJsonPath('data.gravadas', '18.00')->assertJsonPath('data.igv', '3.24')->assertJsonPath('data.total', '21.24');
+        $this->assertEquals([['cod_tipo' => '00', 'monto' => 2]], $this->recibidos[0]['items'][0]['descuentos']);
+
+        $this->vender(['descuento_global' => ['tipo' => 'monto', 'valor' => 23.60]])->assertJsonValidationErrors('descuento_global.valor');
+        $this->vender(['descuento_global' => ['tipo' => 'monto']])->assertJsonValidationErrors('descuento_global.valor');
+        $vendedor = $this->crearUsuarioConRol($this->empresa, 'Vendedor');
+        $this->vender(['descuento_global' => ['tipo' => 'monto', 'valor' => 1]], $vendedor)->assertJsonValidationErrors('descuento_global.valor');
+    }
+
+    private function abrirCaja(float $monto = 0, ?User $user = null): int
+    {
+        return $this->llamar('POST', 'caja/turnos', ['caja_id' => $this->en(fn () => Caja::query()->value('id')), 'monto_apertura' => $monto], $user)
+            ->assertCreated()->json('data.id');
+    }
+
+    /** @param array<string, float> $montos */
+    private static function pagos(array $montos): array
+    {
+        return ['pagos' => array_map(fn ($m, $v) => ['metodo' => $m, 'monto' => $v], array_keys($montos), $montos)];
+    }
+
+    public function test_turno_de_caja_con_varios_medios_de_pago_y_arqueo(): void
+    {
+        $turno = $this->abrirCaja(100);
+        $this->vender()->assertJsonValidationErrors('pagos'); // con la caja abierta hay que decir cómo se cobró
+        $this->vender(self::pagos(['efectivo' => 20]))->assertJsonValidationErrors('pagos');
+        $this->vender([...self::pagos(['efectivo' => 23.60]), 'forma_pago' => 'credito', 'cuotas' => [['monto' => 23.60, 'fecha_pago' => today()->addMonth()->toDateString()]]])
+            ->assertJsonValidationErrors('pagos');
+        $this->assertSame(10.0, $this->hay($this->producto));
+
+        $id = $this->vender(self::pagos(['efectivo' => 13.60, 'yape' => 10]))->assertCreated()->json('data.id');
+        $this->llamar('GET', "ventas/comprobantes/{$id}")->assertJsonCount(2, 'data.cobros');
+        $this->llamar('GET', 'ventas/opciones')->assertJsonPath('data.turno.id', $turno);
+
+        $mover = fn (string $tipo, float $monto, ?string $clave = null) => $this->llamar('POST', 'caja/movimientos',
+            ['tipo' => $tipo, 'metodo' => 'efectivo', 'monto' => $monto, 'concepto' => 'Movilidad'], null, $clave);
+        $mover('egreso', 113.61)->assertJsonValidationErrors('monto');
+        $mover('egreso', 13.60, 'misma')->assertCreated();
+        $mover('egreso', 13.60, 'misma')->assertCreated(); // doble clic: no se repite
+        $mover('ingreso', 5)->assertCreated();
+
+        $this->llamar('GET', "caja/turnos/{$turno}")->assertOk()->assertJsonPath('data.resumen.efectivo', '105.00')
+            ->assertJsonPath('data.resumen.metodos.yape', ['ingresos' => '10.00', 'egresos' => '0.00']);
+        $this->llamar('GET', "caja/turnos/{$turno}/movimientos")->assertJsonCount(4, 'data');
+
+        $cerrar = fn (array $d) => $this->llamar('POST', "caja/turnos/{$turno}/cerrar", $d);
+        $cerrar(['monto_declarado' => 104])->assertJsonValidationErrors('observacion');
+        $cerrar(['monto_declarado' => 104, 'observacion' => 'Faltó sencillo'])->assertOk()->assertJsonPath('data.diferencia', '-1.00')->assertJsonPath('data.monto_esperado', '105.00');
+        $cerrar(['monto_declarado' => 104, 'observacion' => 'x'])->assertUnprocessable();
+        $mover('ingreso', 1)->assertUnprocessable();
+        $this->assertDatabaseHas('activity_log', ['log_name' => 'caja', 'description' => 'Cierre de Caja 1']);
+
+        $this->vender(self::pagos(['efectivo' => 23.60]))->assertJsonValidationErrors('pagos'); // sin turno no se cobra
+        $this->assertSame(8.0, $this->hay($this->producto));
+        $this->vender()->assertCreated(); // la venta normal sigue funcionando sin caja
+    }
+
+    public function test_un_turno_abierto_por_caja_y_por_usuario(): void
+    {
+        $cajero = $this->crearUsuarioConRol($this->empresa, 'Cajero');
+        $turno = $this->abrirCaja(50);
+        $caja = $this->en(fn () => Caja::query()->firstOrFail());
+        $this->llamar('POST', 'caja/turnos', ['caja_id' => $caja->id, 'monto_apertura' => 0], $cajero)->assertJsonValidationErrors(['caja_id' => 'otro usuario']);
+        $otra = $this->en(fn () => Caja::create(['sucursal_id' => $caja->sucursal_id, 'nombre' => 'Caja 2']));
+        $this->llamar('POST', 'caja/turnos', ['caja_id' => $otra->id, 'monto_apertura' => 0])->assertJsonValidationErrors(['caja_id' => 'Ya tiene']);
+
+        $this->llamar('POST', "caja/turnos/{$turno}/cerrar", ['monto_declarado' => 50], $cajero)->assertForbidden();
+        $suyo = $this->llamar('POST', 'caja/turnos', ['caja_id' => $otra->id, 'monto_apertura' => 0], $cajero)->assertCreated()->json('data.id');
+        $this->llamar('GET', 'caja/actual', [], $cajero)->assertJsonPath('data.turno.id', $suyo)->assertJsonPath('data.cajas.0.ocupada_por', $this->owner->name);
+        $this->llamar('POST', "caja/turnos/{$suyo}/cerrar", ['monto_declarado' => 0])->assertOk(); // el administrador sí
+
+        $this->llamar('DELETE', "cajas/{$caja->id}")->assertUnprocessable();
+        $this->llamar('PUT', "cajas/{$caja->id}", ['sucursal_id' => $caja->sucursal_id, 'nombre' => 'Caja 1', 'activo' => false])->assertUnprocessable();
+        $vendedor = $this->crearUsuarioConRol($this->empresa, 'Vendedor', 'v@test.pe');
+        $this->llamar('POST', 'caja/turnos', ['caja_id' => $otra->id, 'monto_apertura' => 0], $vendedor)->assertForbidden();
+
+        ['empresa' => $ajena, 'owner' => $otro] = $this->crearEscenario('20100000002');
+        $this->actingAs($otro)->getJson("/api/caja/turnos/{$turno}", $this->headersEmpresa($ajena))->assertNotFound();
+        $this->actingAs($otro)->postJson('/api/caja/turnos', ['caja_id' => $otra->id, 'monto_apertura' => 0], $this->headersEmpresa($ajena))->assertJsonValidationErrors('caja_id');
+    }
+
+    public function test_corregir_y_anular_ajustan_lo_cobrado(): void
+    {
+        $turno = $this->abrirCaja();
+        $efectivo = fn () => $this->llamar('GET', "caja/turnos/{$turno}")->json('data.resumen.efectivo');
+        $this->sunatRechaza = true;
+        $id = $this->vender(self::pagos(['efectivo' => 13.60, 'tarjeta' => 10]))->assertCreated()->json('data.id');
+        $this->procesar($id);
+        $this->assertSame('rechazado', $this->estado($id));
+
+        $corregida = ['tercero_id' => $this->cliente->id, 'forma_pago' => 'contado', 'items' => [['producto_id' => $this->producto->id, 'cantidad' => 1, 'precio_unitario' => 11.80]]];
+        $this->llamar('PUT', "ventas/comprobantes/{$id}", $corregida)->assertJsonValidationErrors('pagos');
+        $this->llamar('PUT', "ventas/comprobantes/{$id}", [...$corregida, ...self::pagos(['efectivo' => 1.80, 'tarjeta' => 10])])->assertOk();
+        $this->assertSame('1.80', $efectivo());
+        $this->procesar($id);
+        $this->assertSame('rechazado', $this->estado($id));
+
+        // Sin efectivo suficiente no se anula, ni aquí ni en la API.
+        $this->llamar('POST', 'caja/movimientos', ['tipo' => 'egreso', 'metodo' => 'efectivo', 'monto' => 1, 'concepto' => 'Taxi'])->assertCreated();
+        $this->llamar('POST', "ventas/comprobantes/{$id}/anular")->assertJsonValidationErrors('pagos');
+        $this->assertSame('rechazado', $this->estado($id));
+        $this->llamar('POST', 'caja/movimientos', ['tipo' => 'ingreso', 'metodo' => 'efectivo', 'monto' => 1, 'concepto' => 'Sencillo'])->assertCreated();
+        $this->llamar('POST', "ventas/comprobantes/{$id}/anular")->assertOk();
+        $this->assertSame('0.00', $efectivo());
+        $this->assertSame(10.0, $this->hay($this->producto));
+        $this->llamar('GET', "caja/turnos/{$turno}")->assertJsonPath('data.resumen.metodos.tarjeta', ['ingresos' => '10.00', 'egresos' => '10.00']);
+    }
+
+    public function test_corregir_requiere_permiso(): void
+    {
+        $id = $this->rechazada();
+        $vendedor = $this->crearUsuarioConRol($this->empresa, 'Vendedor');
+        $this->llamar('PUT', "ventas/comprobantes/{$id}", $this->correccion([]), $vendedor)->assertForbidden();
     }
 
     private function boletaResumen(array $extra = []): int
@@ -402,10 +682,24 @@ class VentasTest extends TestCase
         $this->llamar('POST', 'facturacion/resumenes', ['fecha' => today()->toDateString()])->assertUnprocessable();
         $this->llamar('POST', "ventas/comprobantes/{$a}/enviar")->assertUnprocessable();
 
-        // La respuesta del estado no trae nada reconocible: deciden las boletas.
         $this->llamar('POST', "facturacion/resumenes/{$id}/consultar")->assertOk()->assertJsonPath('data.estado', 'aceptado')
-            ->assertJsonPath('data.boletas.0.sunat_estado', 'aceptado')->assertJsonCount(2, 'data.boletas');
+            ->assertJsonPath('data.identificador', 'RC-900')->assertJsonPath('data.sunat_mensaje', 'Resumen aceptado')
+            ->assertJsonPath('data.boletas.0.sunat_estado', 'aceptado')->assertJsonPath('data.boletas.1.sunat_estado', 'aceptado')->assertJsonCount(2, 'data.boletas');
+        Http::assertNotSent(fn (Request $r) => preg_match('#/boletas/10[01]$#', $r->url()) === 1); // no se consulta boleta por boleta
         $this->assertCount(1, $this->resumenes);
+    }
+
+    public function test_boletas_que_no_entran_van_en_otro_resumen(): void
+    {
+        $this->maximoPorResumen = 2;
+        foreach (range(1, 3) as $_) {
+            $this->boletaResumen();
+        }
+        $this->llamar('POST', 'facturacion/resumenes', ['fecha' => today()->toDateString()])->assertCreated()
+            ->assertJsonPath('data.cantidad', 2)->assertJsonPath('data.total', '23.60');
+        $this->assertCount(2, $this->resumenes);
+        $this->llamar('GET', 'facturacion/resumenes')->assertJsonPath('data.0.cantidad', 1)->assertJsonPath('data.0.total', '11.80')->assertJsonCount(2, 'data');
+        $this->llamar('GET', 'facturacion/resumenes/pendientes')->assertJsonCount(0, 'data');
     }
 
     public function test_resumen_sin_respuesta_no_se_repite_y_se_resuelve_por_las_boletas(): void

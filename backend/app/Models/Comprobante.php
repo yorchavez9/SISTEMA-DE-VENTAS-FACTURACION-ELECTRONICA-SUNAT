@@ -83,6 +83,12 @@ class Comprobante extends Model
         return $this->belongsTo(User::class, 'user_id');
     }
 
+    /** Movimientos de caja: lo cobrado y lo devuelto. */
+    public function cobros(): HasMany
+    {
+        return $this->hasMany(CajaMovimiento::class)->orderBy('id');
+    }
+
     public function movimientos(): MorphMany
     {
         return $this->morphMany(MovimientoInventario::class, 'documento')->orderBy('id');

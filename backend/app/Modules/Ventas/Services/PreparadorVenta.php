@@ -4,6 +4,7 @@ namespace App\Modules\Ventas\Services;
 
 use App\Core\Tenancy\EmpresaContext;
 use App\Models\Almacen;
+use App\Models\CajaMovimiento;
 use App\Models\Comprobante;
 use App\Models\EmpresaIntegracion;
 use App\Models\Producto;
@@ -12,6 +13,7 @@ use App\Models\TasaTributaria;
 use App\Models\Tercero;
 use App\Models\User;
 use App\Modules\Ventas\Support\CalculadoraComprobante;
+use App\Modules\Ventas\Support\RepartidorDescuento;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Illuminate\Database\Eloquent\Collection;
@@ -25,7 +27,7 @@ final class PreparadorVenta
 {
     private const CONSUMIDOR_FINAL = ['cliente_tipo_doc' => '0', 'cliente_num_doc' => '99999999', 'cliente_nombre' => 'CONSUMIDOR FINAL', 'cliente_direccion' => null];
 
-    public function __construct(private readonly EmpresaContext $context, private readonly CalculadoraComprobante $calculadora) {}
+    public function __construct(private readonly EmpresaContext $context, private readonly CalculadoraComprobante $calculadora, private readonly RepartidorDescuento $repartidor) {}
 
     /** Tasa que aplicará la API al emitir. */
     public function tasaIgv(): string
@@ -36,7 +38,7 @@ final class PreparadorVenta
     /**
      * @param  array<string, mixed>  $entrada
      * @param  bool  $completa  false en la vista previa: aún pueden faltar cliente y cuotas
-     * @return array{serie: Serie, cabecera: array<string, mixed>, items: list<array<string, mixed>>, cuotas: list<array<string, mixed>>, controla_stock: list<bool>}
+     * @return array{serie: Serie, cabecera: array<string, mixed>, items: list<array<string, mixed>>, cuotas: list<array<string, mixed>>, pagos: list<array{metodo: string, monto: string, referencia: string|null}>|null, controla_stock: list<bool>}
      */
     public function preparar(array $entrada, User $user, bool $completa = true): array
     {
@@ -55,6 +57,15 @@ final class PreparadorVenta
         $items = $this->items($d, $productos, $user);
         $tasa = $this->tasaIgv();
         $calculo = $this->calcular($items, $tasa);
+        if ($global = $d['descuento_global'] ?? null) {
+            try {
+                $descuentos = $this->repartidor->repartir($items, $tasa, $global['tipo'], (string) $global['valor']);
+            } catch (InvalidArgumentException $e) {
+                $this->error('descuento_global.valor', $e->getMessage());
+            }
+            $items = array_map(fn (array $i, string $descuento) => [...$i, 'descuento' => $descuento], $items, $descuentos);
+            $calculo = $this->calcular($items, $tasa);
+        }
         foreach ($calculo['lineas'] as $i => $linea) {
             $items[$i] = [...$items[$i], ...$linea];
         }
@@ -69,8 +80,11 @@ final class PreparadorVenta
             'tasa_igv' => $tasa, 'detraccion' => $detraccion,
         ];
         $cuotas = [];
+        $pagos = null;
         if ($completa) {
-            $cuotas = $this->cuotas($d, BigDecimal::of($t['total'])->minus($detraccion['monto'] ?? 0));
+            $porPagar = BigDecimal::of($t['total'])->minus($detraccion['monto'] ?? 0);
+            $cuotas = $this->cuotas($d, $porPagar);
+            $pagos = $this->pagos($d, $porPagar);
             $cabecera += [
                 ...$this->cliente($d['tercero_id'] ?? null, $factura, BigDecimal::of($t['total'])),
                 'almacen_id' => $d['almacen_id'], 'sucursal_id' => $serie->sucursal_id, 'tipo_comprobante' => $tipo,
@@ -80,7 +94,7 @@ final class PreparadorVenta
         }
 
         return [
-            'serie' => $serie, 'cabecera' => $cabecera, 'items' => $items, 'cuotas' => $cuotas,
+            'serie' => $serie, 'cabecera' => $cabecera, 'items' => $items, 'cuotas' => $cuotas, 'pagos' => $pagos,
             'controla_stock' => array_map(fn (array $i) => $productos[$i['producto_id']]->tipo === 'bien', $items),
         ];
     }
@@ -105,6 +119,13 @@ final class PreparadorVenta
             'cuotas' => ['nullable', 'array', 'list', 'max:60'],
             'cuotas.*.monto' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:999999999'],
             'cuotas.*.fecha_pago' => ['required', 'date_format:Y-m-d', 'after:today'],
+            'pagos' => ['nullable', 'array', 'list', 'max:'.count(CajaMovimiento::METODOS)],
+            'pagos.*.metodo' => ['required', 'distinct', Rule::in(CajaMovimiento::METODOS)],
+            'pagos.*.monto' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:999999999'],
+            'pagos.*.referencia' => ['nullable', 'string', 'max:50'],
+            'descuento_global' => ['nullable', 'array:tipo,valor'],
+            'descuento_global.tipo' => ['required_with:descuento_global', Rule::in(['porcentaje', 'monto'])],
+            'descuento_global.valor' => ['required_with:descuento_global', 'numeric', 'decimal:0,2', 'gt:0', 'max:999999999'],
             'items' => ['required', 'array', 'list', 'min:1', 'max:200'],
             'items.*.producto_id' => ['required', 'integer', 'distinct', $propio('productos')->where('activo', true)],
             'items.*.cantidad' => ['required', 'numeric', 'decimal:0,6', 'gt:0', 'max:999999999'],
@@ -124,6 +145,9 @@ final class PreparadorVenta
         $rebaja = $user->can('ventas.descuento_extra');
         $items = [];
         $errores = [];
+        if (! $rebaja && ! empty($d['descuento_global'])) {
+            $errores['descuento_global.valor'] = 'No tiene permiso para dar descuentos.';
+        }
         foreach ($d['items'] as $i => $x) {
             $p = $productos[$x['producto_id']];
             $cantidad = BigDecimal::of((string) $x['cantidad']);
@@ -271,6 +295,29 @@ final class PreparadorVenta
         usort($cuotas, fn ($a, $b) => $a['fecha_pago'] <=> $b['fecha_pago']);
 
         return array_map(fn (array $c, int $i) => ['numero' => $i + 1, 'monto' => (string) $c['monto'], 'fecha_pago' => $c['fecha_pago']], $cuotas, array_keys($cuotas));
+    }
+
+    /**
+     * Cómo se cobró una venta al contado, sin contar el vuelto. null = no se indicó.
+     *
+     * @param  array<string, mixed>  $d
+     * @return list<array{metodo: string, monto: string, referencia: string|null}>|null
+     */
+    private function pagos(array $d, BigDecimal $porPagar): ?array
+    {
+        $pagos = $d['pagos'] ?? [];
+        if ($pagos === []) {
+            return $d['forma_pago'] === 'credito' ? [] : null;
+        }
+        if ($d['forma_pago'] === 'credito') {
+            $this->error('pagos', 'Una venta al crédito no se cobra al emitirla.');
+        }
+        $suma = array_reduce($pagos, fn (BigDecimal $s, array $p) => $s->plus((string) $p['monto']), BigDecimal::zero());
+        if (! $suma->isEqualTo($porPagar)) {
+            $this->error('pagos', "Los pagos deben sumar S/ {$porPagar->toScale(2)}; suman S/ {$suma->toScale(2)}.");
+        }
+
+        return array_map(fn (array $p) => ['metodo' => $p['metodo'], 'monto' => (string) $p['monto'], 'referencia' => $p['referencia'] ?? null], $pagos);
     }
 
     private function error(string $campo, string $mensaje): never

@@ -104,7 +104,9 @@ export function BuscadorProductoVenta({ almacenId, excluir, onElegir }: { almace
   )
 }
 
-export function BuscadorCliente({ id, cliente, vacio, onElegir }: { id: string; cliente: Tercero | null; vacio: string; onElegir: (t: Tercero) => void }) {
+export type ClienteVenta = Pick<Tercero, 'id' | 'tipo_doc' | 'num_doc' | 'razon_social'> & { dias_credito?: number }
+
+export function BuscadorCliente({ id, cliente, vacio, onElegir }: { id: string; cliente: ClienteVenta | null; vacio: string; onElegir: (t: Tercero) => void }) {
   return (
     <Buscador
       trigger={

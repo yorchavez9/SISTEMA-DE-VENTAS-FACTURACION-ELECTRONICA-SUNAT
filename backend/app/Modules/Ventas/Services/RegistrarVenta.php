@@ -8,10 +8,12 @@ use App\Models\EmpresaIntegracion;
 use App\Models\MovimientoInventario;
 use App\Models\Serie;
 use App\Models\User;
+use App\Modules\Caja\Services\Tesoreria;
 use App\Modules\Inventario\Services\Kardex;
 use App\Modules\Saas\Support\LimitesPlan;
 use App\Modules\Ventas\Jobs\EmitirComprobante;
 use Brick\Math\BigDecimal;
+use Brick\Math\RoundingMode;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -24,6 +26,8 @@ final class RegistrarVenta
         private readonly PreparadorVenta $preparador,
         private readonly Kardex $kardex,
         private readonly LimitesPlan $limites,
+        private readonly EmisorSunat $emisor,
+        private readonly Tesoreria $tesoreria,
     ) {}
 
     /** @param array<string, mixed> $entrada */
@@ -35,6 +39,16 @@ final class RegistrarVenta
             'Conecte la API de facturación en Configuración > Facturación electrónica antes de emitir.');
         if ($venta['serie']->api_serie_id === null) {
             throw ValidationException::withMessages(['serie_id' => 'La serie no está sincronizada con la API. Sincronícela en Sucursales y series.']);
+        }
+
+        // Con la caja abierta, toda venta al contado se registra en ella; si no, el arqueo no cuadraría.
+        if ($turno = $this->tesoreria->turnoAbierto($user)) {
+            if ($venta['pagos'] === null) {
+                throw ValidationException::withMessages(['pagos' => 'Indique cómo se cobró la venta.']);
+            }
+            if ($venta['pagos'] !== [] && $turno->caja()->value('sucursal_id') !== $venta['serie']->sucursal_id) {
+                throw ValidationException::withMessages(['serie_id' => 'La serie debe ser de la misma sucursal que su caja abierta.']);
+            }
         }
 
         $comprobante = DB::transaction(function () use ($empresa, $venta, $user): Comprobante {
@@ -52,7 +66,8 @@ final class RegistrarVenta
             ]);
             $c->items()->createMany($venta['items']);
             $c->cuotas()->createMany($venta['cuotas']);
-            $this->descontarStock($c, $venta, $user);
+            $this->ajustarStock($c, $venta, 'venta', $user);
+            $this->tesoreria->ajustarCobro($c, $venta['pagos'] ?? [], 'venta', $user);
 
             return $c;
         }, 3);
@@ -63,45 +78,125 @@ final class RegistrarVenta
         return $comprobante->refresh();
     }
 
-    /** Solo para comprobantes que la API nunca aceptó: SUNAT no los conoce. Devuelve el stock. */
+    /**
+     * Reemplaza cliente, productos y pago de uno que SUNAT no aceptó. Conserva número, fecha, serie y almacén.
+     *
+     * @param  array<string, mixed>  $entrada
+     */
+    public function corregir(int $id, array $entrada, User $user): Comprobante
+    {
+        $previo = Comprobante::findOrFail($id);
+        $this->exigirCorregible($previo);
+        $venta = $this->preparador->preparar([...$entrada, 'serie_id' => $previo->serie_id, 'almacen_id' => $previo->almacen_id, 'envio_modo' => null], $user);
+
+        $porCobrar = $this->tesoreria->tieneCobros($previo) || ($previo->forma_pago === 'credito' && $this->tesoreria->turnoAbierto($user) !== null);
+        if ($venta['pagos'] === null && $porCobrar) {
+            throw ValidationException::withMessages(['pagos' => 'Indique cómo se cobró la venta.']);
+        }
+
+        $c = DB::transaction(function () use ($id, $venta, $user): Comprobante {
+            $c = Comprobante::query()->lockForUpdate()->findOrFail($id);
+            $this->exigirCorregible($c);
+            $antes = $c->only(['cliente_num_doc', 'total']);
+            $c->update([
+                ...$venta['cabecera'],
+                // Al corregir, la API reenvía el comprobante por separado, aunque antes fuera en un resumen.
+                'envio_modo' => $c->envio_modo === 'resumen' && $c->api_id !== null ? 'individual' : $c->envio_modo,
+                'resumen_id' => null, 'sunat_estado' => Comprobante::POR_ENVIAR, 'sunat_codigo' => null, 'sunat_mensaje' => null,
+                'sunat_notas' => null, 'hash_cpe' => null, 'api_total' => null, 'envio_error' => null,
+            ]);
+            $c->items()->delete();
+            $c->cuotas()->delete();
+            $c->items()->createMany($venta['items']);
+            $c->cuotas()->createMany($venta['cuotas']);
+            $this->ajustarStock($c, $venta, 'correccion_venta', $user);
+            $this->tesoreria->ajustarCobro($c, $venta['pagos'] ?? [], 'correccion', $user);
+            activity('ventas')->performedOn($c)->withProperties(['antes' => $antes, 'ahora' => $c->only(array_keys($antes))])->log("Corrección de {$c->numero}");
+
+            return $c;
+        }, 3);
+        rescue(fn () => Bus::dispatch(new EmitirComprobante($c->empresa_id, $c->id)));
+
+        return $c->refresh();
+    }
+
+    /** Solo para comprobantes que SUNAT no aceptó: los aceptados necesitan nota de crédito o baja. Devuelve el stock y lo cobrado. */
     public function anular(int $id, User $user): Comprobante
     {
+        $previo = Comprobante::findOrFail($id);
+        $this->exigirAnulable($previo);
+        $this->tesoreria->exigirDevolucionPosible($previo, $user);
+        if ($previo->api_id !== null) {
+            $this->emisor->retirar($previo);
+        }
+
         return DB::transaction(function () use ($id, $user): Comprobante {
             $c = Comprobante::query()->lockForUpdate()->findOrFail($id);
-            abort_unless($c->estado === 'emitido' && $c->sunat_estado === Comprobante::ERROR && $c->api_id === null, 422,
-                'Solo se puede anular aquí un comprobante con error que no llegó a la API.');
-
-            $salidas = $c->movimientos()->get();
-            $stocks = $this->kardex->bloquear($salidas->map(fn (MovimientoInventario $m) => [$m->almacen_id, $m->producto_id])->all());
-            foreach ($salidas as $m) {
-                $this->kardex->mover($stocks["{$m->almacen_id}-{$m->producto_id}"], BigDecimal::of($m->cantidad), 'anulacion_venta', $c, $user->id,
-                    $m->costo_unitario === null ? null : BigDecimal::of($m->costo_unitario));
-            }
-            $c->update(['estado' => 'anulado', 'sunat_estado' => Comprobante::ANULADO]);
-            activity('ventas')->performedOn($c)->log("Anulación de {$c->numero} (no llegó a SUNAT)");
+            $this->exigirAnulable($c);
+            $this->ajustarStock($c, ['items' => [], 'controla_stock' => []], 'anulacion_venta', $user);
+            $this->tesoreria->ajustarCobro($c, [], 'anulacion', $user);
+            $c->update(['estado' => 'anulado', 'sunat_estado' => Comprobante::ANULADO, 'resumen_id' => null]);
+            activity('ventas')->performedOn($c)->log("Anulación de {$c->numero} (no aceptado por SUNAT)");
 
             return $c;
         }, 3);
     }
 
-    /** @param array{items: list<array<string, mixed>>, controla_stock: list<bool>} $venta */
-    private function descontarStock(Comprobante $c, array $venta, User $user): void
+    private function exigirCorregible(Comprobante $c): void
     {
-        $items = array_filter($venta['items'], fn (int $i) => $venta['controla_stock'][$i], ARRAY_FILTER_USE_KEY);
-        $stocks = $this->kardex->bloquear(array_values(array_map(fn (array $i) => [$c->almacen_id, $i['producto_id']], $items)));
+        abort_unless($c->estado === 'emitido' && in_array($c->sunat_estado, [Comprobante::ERROR, Comprobante::RECHAZADO], true), 422,
+            'Solo se corrige un comprobante con error o rechazado por SUNAT.');
+    }
+
+    private function exigirAnulable(Comprobante $c): void
+    {
+        $boletaPendiente = $c->sunat_estado === Comprobante::PENDIENTE
+            && ResumenBoletas::pendientes(Comprobante::query())->whereKey($c->id)->exists();
+        abort_unless($c->estado === 'emitido' && ($boletaPendiente || in_array($c->sunat_estado, [Comprobante::ERROR, Comprobante::RECHAZADO], true)), 422,
+            'Solo se puede anular aquí un comprobante con error, rechazado o una boleta aún sin enviar.');
+    }
+
+    /**
+     * Mueve la diferencia entre lo que ya salió por este comprobante y lo que debe salir ahora.
+     *
+     * @param  array{items: list<array<string, mixed>>, controla_stock: list<bool>}  $venta
+     */
+    private function ajustarStock(Comprobante $c, array $venta, string $motivo, User $user): void
+    {
+        /** @var array<int, array{indice: int|null, sale: BigDecimal, costo: BigDecimal|null}> $cambios por producto */
+        $cambios = [];
+        foreach ($c->movimientos()->get()->groupBy('producto_id') as $producto => $movimientos) {
+            $neto = fn (string $campo) => $movimientos->reduce(fn (BigDecimal $s, MovimientoInventario $m) => $m->tipo === 'salida'
+                ? $s->plus($m->{$campo}) : $s->minus($m->{$campo}), BigDecimal::zero());
+            $salio = $neto('cantidad');
+            $conCosto = $salio->isPositive() && $movimientos->every(fn (MovimientoInventario $m) => $m->costo_total !== null);
+            $cambios[$producto] = [
+                'indice' => null, 'sale' => $salio->negated(),
+                'costo' => $conCosto ? $neto('costo_total')->dividedBy($salio, 6, RoundingMode::HalfUp) : null, // vuelve al costo con que salió
+            ];
+        }
+        foreach ($venta['items'] as $i => $item) {
+            if ($venta['controla_stock'][$i]) {
+                $previo = $cambios[$item['producto_id']] ?? ['sale' => BigDecimal::zero(), 'costo' => null];
+                $cambios[$item['producto_id']] = ['indice' => $i, 'sale' => $previo['sale']->plus($item['cantidad']), 'costo' => $previo['costo']];
+            }
+        }
+        $cambios = array_filter($cambios, fn (array $x) => ! $x['sale']->isZero());
+        $stocks = $this->kardex->bloquear(array_map(fn (int $p) => [$c->almacen_id, $p], array_keys($cambios)));
 
         $errores = [];
-        foreach ($items as $i => $item) {
-            $hay = BigDecimal::of($stocks["{$c->almacen_id}-{$item['producto_id']}"]->cantidad);
-            if ($hay->isLessThan($item['cantidad'])) {
-                $errores["items.{$i}.cantidad"] = 'Stock insuficiente: hay '.Kardex::legible($hay).'.';
+        foreach ($cambios as $producto => $x) {
+            $hay = BigDecimal::of($stocks["{$c->almacen_id}-{$producto}"]->cantidad);
+            if ($hay->isLessThan($x['sale'])) {
+                $errores["items.{$x['indice']}.cantidad"] = 'Stock insuficiente: hay '.Kardex::legible($hay).'.';
             }
         }
         if ($errores !== []) {
             throw ValidationException::withMessages($errores);
         }
-        foreach ($items as $item) {
-            $this->kardex->mover($stocks["{$c->almacen_id}-{$item['producto_id']}"], BigDecimal::of($item['cantidad'])->negated(), 'venta', $c, $user->id);
+        foreach ($cambios as $producto => $x) {
+            $this->kardex->mover($stocks["{$c->almacen_id}-{$producto}"], $x['sale']->negated(), $motivo, $c, $user->id,
+                $x['sale']->isNegative() ? $x['costo'] : null);
         }
     }
 }

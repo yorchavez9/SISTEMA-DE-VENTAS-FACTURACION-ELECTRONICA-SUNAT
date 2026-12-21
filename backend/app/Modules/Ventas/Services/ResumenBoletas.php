@@ -83,6 +83,9 @@ final class ResumenBoletas
             if ($e->ok()) {
                 $this->guardar($r, $e);
             }
+            if ($r->estado === ResumenDiario::ENVIADO) {
+                return true; // SUNAT aún lo procesa
+            }
         }
 
         return $this->actualizarBoletas($r);
@@ -107,8 +110,8 @@ final class ResumenBoletas
         $r->update(['estado' => ResumenDiario::SIN_RESPUESTA]);
         $e = $this->api()->crear($r);
         if ($e->ok()) {
-            $r->update(['estado' => ResumenDiario::ENVIADO, 'api_id' => is_numeric($e->dato('id')) ? (int) $e->dato('id') : null, 'envio_error' => null]);
             $this->guardar($r, $e);
+            $this->reenviarExcluidas($r, $e);
 
             return;
         }
@@ -118,19 +121,47 @@ final class ResumenBoletas
         ]);
     }
 
-    /** El formato de la respuesta no está documentado: se espera el mismo bloque "sunat" de facturas y boletas, y si falta deciden las boletas. */
+    /** Formato comprobado en beta (plan §2.1.2): distinto del de facturas y boletas. */
     private function guardar(ResumenDiario $r, SunatApiResponse $e): void
     {
-        $estado = $e->dato('sunat.estado');
-        $texto = fn (mixed $v) => is_scalar($v) ? (string) $v : null;
+        $estado = $e->dato('estado_sunat');
         $r->update([
+            'api_id' => is_numeric($e->dato('id_resumen')) ? (int) $e->dato('id_resumen') : $r->api_id,
+            'identificador' => $e->dato('identifier') ?? $r->identificador,
             'estado' => in_array($estado, [ResumenDiario::ACEPTADO, ResumenDiario::RECHAZADO], true) ? $estado : ResumenDiario::ENVIADO,
-            'sunat_codigo' => $texto($e->dato('sunat.codigo')) ?? $r->sunat_codigo,
-            'sunat_mensaje' => $texto($e->dato('sunat.descripcion')) ?? $r->sunat_mensaje,
+            'sunat_codigo' => $e->dato('codigo_sunat'),
+            'sunat_mensaje' => $e->dato('descripcion_sunat'),
+            'envio_error' => null,
         ]);
+        foreach ($this->documentos($e) as $apiId => $sunat) {
+            if (in_array($sunat, [Comprobante::ENVIADO, Comprobante::ACEPTADO, Comprobante::RECHAZADO], true)) {
+                $r->boletas()->where('api_id', $apiId)->whereIn('sunat_estado', [Comprobante::PENDIENTE, Comprobante::ENVIADO])->update([
+                    'sunat_estado' => $sunat, 'sunat_codigo' => $r->sunat_codigo, 'sunat_mensaje' => $r->sunat_mensaje,
+                ]);
+            }
+        }
     }
 
-    /** El estado de cada boleta se lee de la propia boleta, que es un formato comprobado. */
+    /** Las boletas que no entraron en este resumen van en otro. */
+    private function reenviarExcluidas(ResumenDiario $r, SunatApiResponse $e): void
+    {
+        $incluidas = array_keys($this->documentos($e));
+        if ($incluidas === [] || $r->boletas()->whereIn('api_id', $incluidas)->doesntExist()
+            || $r->boletas()->whereNotIn('api_id', $incluidas)->update(['resumen_id' => null]) === 0) {
+            return;
+        }
+        $r->update(['cantidad' => $r->boletas()->count(), 'total' => $r->boletas()->sum('total')]);
+        $this->generar($r->fecha_resumen->toDateString(), $r->user_id);
+    }
+
+    /** @return array<int, string|null> id de la boleta en la API => estado en SUNAT */
+    private function documentos(SunatApiResponse $e): array
+    {
+        return collect($e->dato('documentos') ?? [])->filter(fn ($d) => is_numeric($d['id'] ?? null))
+            ->mapWithKeys(fn ($d) => [(int) $d['id'] => $d['estado_sunat'] ?? null])->all();
+    }
+
+    /** Consulta una por una solo las que el resumen no resolvió (por ejemplo, si se perdió su respuesta). */
     private function actualizarBoletas(ResumenDiario $r): bool
     {
         $abiertas = fn () => $r->boletas()->whereIn('sunat_estado', [Comprobante::PENDIENTE, Comprobante::ENVIADO]);

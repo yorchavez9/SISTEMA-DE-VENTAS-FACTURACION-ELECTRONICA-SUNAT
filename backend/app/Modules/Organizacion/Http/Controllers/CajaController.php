@@ -6,6 +6,7 @@ use App\Core\Http\ListQuery;
 use App\Core\Tenancy\EmpresaContext;
 use App\Http\Controllers\Controller;
 use App\Models\Caja;
+use App\Models\CajaTurno;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -30,15 +31,19 @@ final class CajaController extends Controller
     public function update(Request $request, int $id): JsonResponse
     {
         $caja = Caja::findOrFail($id);
-        $caja->update($this->validar($request, $caja));
+        $datos = $this->validar($request, $caja);
+        abort_if((! $datos['activo'] || (int) $datos['sucursal_id'] !== $caja->sucursal_id) && CajaTurno::query()->where('caja_abierta_id', $id)->exists(),
+            422, 'La caja tiene un turno abierto. Ciérrelo antes de desactivarla o cambiarla de sucursal.');
+        $caja->update($datos);
 
         return response()->json(['data' => $caja]);
     }
 
-    // F5 agregará la comprobación de turnos.
     public function destroy(int $id): JsonResponse
     {
-        Caja::findOrFail($id)->delete();
+        $caja = Caja::findOrFail($id);
+        abort_if(CajaTurno::query()->where('caja_id', $id)->exists(), 422, 'La caja tiene turnos registrados. Desactívela en lugar de eliminarla.');
+        $caja->delete();
 
         return response()->json(['message' => 'Caja eliminada.']);
     }

@@ -28,7 +28,7 @@ class ResumenDiario extends Model
     protected $table = 'resumenes_diarios';
 
     protected $fillable = [
-        'fecha_resumen', 'cantidad', 'total', 'estado', 'api_id', 'sunat_codigo', 'sunat_mensaje', 'envio_error', 'user_id',
+        'fecha_resumen', 'cantidad', 'total', 'estado', 'api_id', 'identificador', 'sunat_codigo', 'sunat_mensaje', 'envio_error', 'user_id',
     ];
 
     protected function casts(): array

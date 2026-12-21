@@ -23,7 +23,8 @@ final class EmitirComprobante implements ShouldQueue
 
     public int $timeout = 80; // menor que retry_after de la cola
 
-    public function __construct(public readonly int $empresaId, public readonly int $comprobanteId) {}
+    /** @param bool $enviar true si el usuario pidió enviar uno que estaba pendiente (envío diferido) */
+    public function __construct(public readonly int $empresaId, public readonly int $comprobanteId, public readonly bool $enviar = false) {}
 
     /** @return list<object> */
     public function middleware(): array
@@ -40,6 +41,12 @@ final class EmitirComprobante implements ShouldQueue
         $repetir = $context->run($empresa, function () use ($emisor): bool {
             $c = Comprobante::query()->with(['items', 'cuotas'])->find($this->comprobanteId);
             try {
+                if ($this->enviar && $c?->sunat_estado === Comprobante::PENDIENTE && $c->api_id !== null) {
+                    $r = $emisor->enviar($c);
+
+                    return $r->ok() || $r->esReintentable();
+                }
+
                 return $c !== null && $emisor->procesar($c);
             } catch (IntegracionNoConfiguradaException $e) {
                 $c->update(['envio_error' => $e->getMessage()]);

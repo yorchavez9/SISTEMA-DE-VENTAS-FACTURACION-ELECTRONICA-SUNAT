@@ -69,10 +69,17 @@ final class EmpresaApi
         return $this->client->post('/credenciales/recuperar/verificar', ['token' => $token]);
     }
 
-    /** GET /sunat/estado — circuit breaker: disponible, circuit, fallas, entorno. */
-    public function estadoSunat(): SunatApiResponse
+    /**
+     * GET /sunat/estado. Los datos llegan en "sunat", no en "datos" (comprobado en beta).
+     *
+     * @return array{disponible?: bool, circuit?: string, fallas?: int, entorno?: string}|null null si no se pudo consultar
+     */
+    public function estadoSunat(): ?array
     {
-        return $this->client->get('/sunat/estado');
+        $r = $this->client->get('/sunat/estado');
+        $sunat = $r->ok() ? (json_decode($r->cuerpo, true)['sunat'] ?? null) : null;
+
+        return is_array($sunat) ? $sunat : null;
     }
 
     /** GET /suscripcion/uso — documentos emitidos vs límite del plan. */

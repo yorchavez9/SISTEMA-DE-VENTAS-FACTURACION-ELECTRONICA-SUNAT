@@ -1,18 +1,20 @@
 import { useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { useFieldArray, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 import { Trash2Icon, UserPlusIcon, XIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { z } from 'zod'
-import { FACTURA, precioDe, TIPOS_COMPROBANTE, ventasApi, ventasKeys, type OpcionesVenta } from './api'
+import { cobradoPorMetodo, corregible, FACTURA, precioDe, TIPOS_COMPROBANTE, ventasApi, ventasKeys, type Comprobante, type OpcionesVenta } from './api'
 import { ResumenTotales } from './ResumenTotales'
-import { BuscadorCliente, BuscadorProductoVenta } from './Selectores'
+import { useCalculo } from './use-calculo'
+import { BuscadorCliente, BuscadorProductoVenta, type ClienteVenta } from './Selectores'
+import { cajaKeys, type Pago } from '@/features/caja/api'
+import { CobroDialog } from '@/features/caja/CobroDialog'
 import { useSesion } from '@/features/auth/sesion-context'
 import { inventarioKeys } from '@/features/inventario/api'
-import type { Tercero } from '@/features/terceros/api'
 import { TerceroDialog } from '@/features/terceros/TerceroDialog'
 import { CampoSelect, CampoTexto } from '@/components/shared/Campos'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
@@ -20,9 +22,8 @@ import { PageHeader } from '@/components/shared/PageHeader'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Field, FieldError, FieldLabel } from '@/components/ui/field'
+import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useDebounce } from '@/hooks/use-debounce'
 import { aplicarErroresValidacion, mensajeError } from '@/lib/errors'
 import { formatCantidad, formatMoneda, hoyLima } from '@/lib/format'
 import { nuevaIdempotencyKey } from '@/lib/http'
@@ -37,6 +38,7 @@ const schema = z.object({
   lista_precio_id: z.string(),
   tercero_id: z.number().nullable(),
   envio_modo: z.enum(['individual', 'resumen']),
+  descuento_global: z.object({ tipo: z.enum(['porcentaje', 'monto']), valor: z.union([z.literal(''), importe]) }),
   forma_pago: z.enum(['contado', 'credito']),
   observacion: z.string().trim().max(250),
   items: z
@@ -69,6 +71,7 @@ function aEntrada(v: FormValues) {
     lista_precio_id: lista,
     tercero_id: v.tercero_id,
     forma_pago: v.forma_pago,
+    descuento_global: Number(v.descuento_global.valor) > 0 ? v.descuento_global : null,
     observacion: v.observacion.trim() || null,
     items: v.items.map((i) => ({
       producto_id: i.producto_id,
@@ -87,20 +90,53 @@ function enDias(n: number): string {
   return f.toISOString().slice(0, 10)
 }
 
+export function CorregirVentaPage() {
+  const id = Number(useParams().id)
+  const q = useQuery({ queryKey: ventasKeys.detalle(id), queryFn: () => ventasApi.ver(id), staleTime: 0 })
+  const c = q.data
+
+  if (q.error || (q.isFetchedAfterMount && c && !corregible(c)))
+    return (
+      <Alert variant="destructive">
+        <AlertDescription>{q.error ? mensajeError(q.error) : 'Este comprobante no se puede corregir.'}</AlertDescription>
+      </Alert>
+    )
+  // Espera los datos frescos: el formulario solo los lee al montarse.
+  return c && q.isFetchedAfterMount ? <VentaPage correccion={c} /> : <Skeleton className="h-64" />
+}
+
 export function NuevaVentaPage() {
+  return <VentaPage />
+}
+
+function VentaPage({ correccion: c }: { correccion?: Comprobante }) {
   const opciones = useQuery({ queryKey: ventasKeys.opciones, queryFn: ventasApi.opciones, staleTime: 0 })
   const o = opciones.data
 
   return (
     <>
-      <PageHeader titulo="Nueva venta" descripcion="Emite una factura o boleta y descuenta el stock." />
+      {c ? (
+        <PageHeader
+          titulo={`Corregir ${TIPOS_COMPROBANTE[c.tipo_comprobante].toLowerCase()} ${c.numero}`}
+          descripcion="Conserva su número, fecha y almacén. Al guardar se vuelve a enviar a SUNAT."
+        />
+      ) : (
+        <PageHeader titulo="Nueva venta" descripcion="Emite una factura o boleta y descuenta el stock." />
+      )}
+      {c && (c.envio_error ?? c.sunat_mensaje) && (
+        <Alert variant="destructive">
+          <AlertDescription>{c.envio_error ?? c.sunat_mensaje}</AlertDescription>
+        </Alert>
+      )}
       {opciones.error ? (
         <Alert variant="destructive">
           <AlertDescription>{mensajeError(opciones.error)}</AlertDescription>
         </Alert>
       ) : !o ? (
         <Skeleton className="h-64" />
-      ) : !o.puede_emitir ? null : o.series.length === 0 || o.almacenes.length === 0 ? (
+      ) : !o.puede_emitir ? null : c ? (
+        <Formulario opciones={o} correccion={c} />
+      ) : o.series.length === 0 || o.almacenes.length === 0 ? (
         <Alert>
           <AlertDescription>
             Para emitir necesita un almacén activo y una serie de factura o boleta sincronizada con la API.{' '}
@@ -116,12 +152,14 @@ export function NuevaVentaPage() {
   )
 }
 
-function Formulario({ opciones: o }: { opciones: OpcionesVenta }) {
+function Formulario({ opciones: o, correccion: c }: { opciones: OpcionesVenta; correccion?: Comprobante }) {
   const { puede } = useSesion()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const clave = useRef(nuevaIdempotencyKey())
-  const [cliente, setCliente] = useState<Tercero | null>(null)
+  const [cliente, setCliente] = useState<ClienteVenta | null>(
+    c?.tercero_id ? { id: c.tercero_id, tipo_doc: c.cliente_tipo_doc, num_doc: c.cliente_num_doc, razon_social: c.cliente_nombre } : null,
+  )
   const [nuevoCliente, setNuevoCliente] = useState(false)
   const [porConfirmar, setPorConfirmar] = useState<FormValues | null>(null)
 
@@ -129,19 +167,32 @@ function Formulario({ opciones: o }: { opciones: OpcionesVenta }) {
     const sucursal = o.series.find((s) => String(s.id) === serieId)?.sucursal_id
     return o.almacenes.filter((a) => a.sucursal_id === sucursal)
   }
-  const serieInicial = String((o.series.find((s) => s.tipo_comprobante !== FACTURA) ?? o.series[0]).id)
+  const serieInicial = String(c?.serie_id ?? (o.series.find((s) => s.tipo_comprobante !== FACTURA) ?? o.series[0]).id)
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
       serie_id: serieInicial,
-      almacen_id: String(almacenesDe(serieInicial)[0]?.id ?? ''),
+      almacen_id: String(c?.almacen_id ?? almacenesDe(serieInicial)[0]?.id ?? ''),
       lista_precio_id: SIN_LISTA,
-      tercero_id: null,
+      tercero_id: c?.tercero_id ?? null,
       envio_modo: o.boleta_envio,
-      forma_pago: 'contado',
-      observacion: '',
-      items: [],
-      cuotas: [],
+      descuento_global: { tipo: 'porcentaje', valor: '' },
+      forma_pago: c?.forma_pago ?? 'contado',
+      observacion: c?.observacion ?? '',
+      items: (c?.items ?? []).map((i) => ({
+        producto_id: i.producto_id,
+        sku: i.codigo,
+        nombre: i.descripcion,
+        unidad: i.unidad,
+        stock: null,
+        almacen_stock: 0,
+        precio_venta: i.precio_unitario,
+        precios: [],
+        cantidad: String(Number(i.cantidad)),
+        precio_unitario: String(Number(i.precio_unitario)),
+        descuento: Number(i.descuento) > 0 ? i.descuento : '',
+      })),
+      cuotas: (c?.cuotas ?? []).map((q) => ({ monto: q.monto, fecha_pago: q.fecha_pago })),
     },
   })
   const { control, setValue } = form
@@ -149,27 +200,20 @@ function Formulario({ opciones: o }: { opciones: OpcionesVenta }) {
   const cuotas = useFieldArray({ control, name: 'cuotas' })
   const v = useWatch({ control }) as FormValues
   const errores = form.formState.errors
-  const factura = o.series.find((s) => String(s.id) === v.serie_id)?.tipo_comprobante === FACTURA
+  const factura = (c ?? o.series.find((s) => String(s.id) === v.serie_id))?.tipo_comprobante === FACTURA
   const lista = v.lista_precio_id === SIN_LISTA ? null : Number(v.lista_precio_id)
   const almacenId = Number(v.almacen_id)
 
-  // El servidor calcula los totales: son los mismos que se guardan y se envían.
-  const calculable = schema.shape.items.safeParse(v.items).success && v.almacen_id !== ''
-  const entrada = JSON.stringify(calculable ? { ...aEntrada(v), tercero_id: null, observacion: null, forma_pago: 'contado', cuotas: [] } : null)
-  const consultada = useDebounce(entrada, 300)
-  const calculo = useQuery({
-    queryKey: [...ventasKeys.todo, 'calculo', consultada],
-    queryFn: ({ signal }) => ventasApi.calcular(JSON.parse(consultada), signal),
-    enabled: consultada !== 'null',
-    placeholderData: keepPreviousData,
-    retry: false,
-  })
-  const alDia = calculable && entrada === consultada && !calculo.isPlaceholderData && !calculo.isFetching && !calculo.error
-  const totales = calculable && !calculo.error ? calculo.data : undefined
-  const porPagar = totales ? Number(totales.total) - Number(totales.detraccion?.monto ?? 0) : 0
+  const calculable = schema.shape.items.safeParse(v.items).success && schema.shape.descuento_global.safeParse(v.descuento_global).success && v.almacen_id !== ''
+  const { totales, alDia, porPagar, error: errorCalculo } = useCalculo(
+    calculable ? { ...aEntrada(v), tercero_id: null, observacion: null, forma_pago: 'contado', cuotas: [] } : null,
+  )
+  // Con turno de caja abierto se indica cómo se cobró. Al corregir, solo si ya se había cobrado en caja o antes era al crédito.
+  const cobrosPrevios = c ? cobradoPorMetodo(c) : []
+  const seCobra = v.forma_pago === 'contado' && (c ? cobrosPrevios.length > 0 || (c.forma_pago === 'credito' && o.turno !== null) : o.turno !== null)
   const sumaCuotas = v.cuotas.reduce((s, c) => s + (Number(c.monto) || 0), 0)
 
-  const elegirCliente = (t: Tercero | null) => {
+  const elegirCliente = (t: ClienteVenta | null) => {
     setCliente(t)
     setValue('tercero_id', t?.id ?? null)
     form.clearErrors('tercero_id')
@@ -196,14 +240,17 @@ function Formulario({ opciones: o }: { opciones: OpcionesVenta }) {
     setPorConfirmar(datos)
   }
 
-  const emitir = async () => {
+  const emitir = async (pagos: Pago[] | null = null) => {
     if (!porConfirmar) return
     try {
-      const c = await ventasApi.emitir({ ...aEntrada(porConfirmar), envio_modo: factura ? null : porConfirmar.envio_modo }, clave.current)
+      const guardado = c
+        ? await ventasApi.corregir(c.id, { ...aEntrada(porConfirmar), pagos })
+        : await ventasApi.emitir({ ...aEntrada(porConfirmar), pagos, envio_modo: factura ? null : porConfirmar.envio_modo }, clave.current)
       queryClient.invalidateQueries({ queryKey: ventasKeys.todo })
       queryClient.invalidateQueries({ queryKey: inventarioKeys.todo })
-      toast.success(`${TIPOS_COMPROBANTE[c.tipo_comprobante]} ${c.numero} registrada.`)
-      navigate(`/ventas/comprobantes?ver=${c.id}`)
+      queryClient.invalidateQueries({ queryKey: cajaKeys.todo })
+      toast.success(`${TIPOS_COMPROBANTE[guardado.tipo_comprobante]} ${guardado.numero} ${c ? 'corregida' : 'registrada'}.`)
+      navigate(`/ventas/comprobantes?ver=${guardado.id}`)
     } catch (e) {
       // Rechazada: al corregir es otra venta. Sin respuesta (o error 5xx) se conserva la clave, para no vender dos veces.
       if (isAxiosError(e) && e.response && e.response.status < 500 && e.response.status !== 409) clave.current = nuevaIdempotencyKey()
@@ -223,26 +270,30 @@ function Formulario({ opciones: o }: { opciones: OpcionesVenta }) {
         <div className="grid min-w-0 gap-4">
           <Card>
             <CardContent className="grid gap-4 sm:grid-cols-2">
-              <CampoSelect
-                control={control}
-                name="serie_id"
-                label="Comprobante"
-                opciones={o.series.map((s) => ({
-                  value: String(s.id),
-                  label: `${TIPOS_COMPROBANTE[s.tipo_comprobante]} ${s.serie} · ${s.sucursal.nombre}`,
-                }))}
-                alCambiar={(id) => {
-                  const disponibles = almacenesDe(id)
-                  if (!disponibles.some((a) => String(a.id) === form.getValues('almacen_id'))) setValue('almacen_id', String(disponibles[0]?.id ?? ''))
-                  form.clearErrors('tercero_id')
-                }}
-              />
-              <CampoSelect
-                control={control}
-                name="almacen_id"
-                label="Sale del almacén"
-                opciones={almacenesDe(v.serie_id).map((a) => ({ value: String(a.id), label: a.nombre }))}
-              />
+              {!c && (
+                <>
+                  <CampoSelect
+                    control={control}
+                    name="serie_id"
+                    label="Comprobante"
+                    opciones={o.series.map((s) => ({
+                      value: String(s.id),
+                      label: `${TIPOS_COMPROBANTE[s.tipo_comprobante]} ${s.serie} · ${s.sucursal.nombre}`,
+                    }))}
+                    alCambiar={(id) => {
+                      const disponibles = almacenesDe(id)
+                      if (!disponibles.some((a) => String(a.id) === form.getValues('almacen_id'))) setValue('almacen_id', String(disponibles[0]?.id ?? ''))
+                      form.clearErrors('tercero_id')
+                    }}
+                  />
+                  <CampoSelect
+                    control={control}
+                    name="almacen_id"
+                    label="Sale del almacén"
+                    opciones={almacenesDe(v.serie_id).map((a) => ({ value: String(a.id), label: a.nombre }))}
+                  />
+                </>
+              )}
               <Field data-invalid={!!errores.tercero_id} className="sm:col-span-2">
                 <FieldLabel htmlFor="cliente">Cliente</FieldLabel>
                 <div className="flex gap-2">
@@ -258,6 +309,7 @@ function Formulario({ opciones: o }: { opciones: OpcionesVenta }) {
                     </Button>
                   )}
                 </div>
+                {c && <FieldDescription>Al guardar se toman los datos actuales del cliente. Si están mal, corríjalos antes en Clientes.</FieldDescription>}
                 <FieldError errors={[errores.tercero_id]} />
               </Field>
             </CardContent>
@@ -369,7 +421,7 @@ function Formulario({ opciones: o }: { opciones: OpcionesVenta }) {
                   { value: 'credito', label: 'Crédito' },
                 ]}
               />
-              {!factura && (
+              {!factura && !c && (
                 <CampoSelect
                   control={control}
                   name="envio_modo"
@@ -419,29 +471,62 @@ function Formulario({ opciones: o }: { opciones: OpcionesVenta }) {
             <CardTitle>Resumen</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4">
-            {calculable && calculo.error ? (
+            {errorCalculo ? (
               <Alert variant="destructive">
-                <AlertDescription>{mensajeError(calculo.error)}</AlertDescription>
+                <AlertDescription>{mensajeError(errorCalculo)}</AlertDescription>
               </Alert>
             ) : totales ? (
               <ResumenTotales t={totales} />
             ) : (
               <p className="text-muted-foreground text-sm">Agregue productos para ver el total.</p>
             )}
+            {puede('ventas.descuento_extra') && (
+              <div className="grid grid-cols-[1fr_7rem] items-start gap-2">
+                <CampoTexto
+                  control={control}
+                  name="descuento_global.valor"
+                  label="Descuento al total"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  placeholder="0"
+                  descripcion={v.descuento_global.valor ? 'Se reparte entre los productos; el total puede variar un céntimo.' : undefined}
+                />
+                <CampoSelect
+                  control={control}
+                  name="descuento_global.tipo"
+                  label="En"
+                  opciones={[
+                    { value: 'porcentaje', label: '%' },
+                    { value: 'monto', label: 'S/' },
+                  ]}
+                />
+              </div>
+            )}
             <Button type="submit" size="lg" disabled={items.fields.length > 0 && !alDia}>
-              Emitir {factura ? 'factura' : 'boleta'}
+              {c ? 'Corregir y reenviar' : `Emitir ${factura ? 'factura' : 'boleta'}`}
             </Button>
           </CardContent>
         </Card>
       </form>
       {nuevoCliente && <TerceroDialog tercero={null} rol="cliente" onGuardado={elegirCliente} onCerrar={() => setNuevoCliente(false)} />}
+      {porConfirmar && seCobra && (
+        <CobroDialog
+          titulo={`${c ? 'Corregir' : 'Cobrar'} ${factura ? 'factura' : 'boleta'}`}
+          descripcion={`Cliente: ${cliente?.razon_social ?? 'Consumidor final'}.${cobrosPrevios.length > 0 ? ' En su caja solo se registrará la diferencia con lo ya cobrado.' : ''}`}
+          total={porPagar}
+          iniciales={cobrosPrevios}
+          textoConfirmar={c ? 'Corregir y reenviar' : 'Cobrar y emitir'}
+          onConfirmar={(pagos) => emitir(pagos)}
+          onCerrar={() => setPorConfirmar(null)}
+        />
+      )}
       <ConfirmDialog
-        abierto={porConfirmar !== null}
+        abierto={porConfirmar !== null && !seCobra}
         onAbiertoChange={(x) => !x && setPorConfirmar(null)}
-        titulo={`¿Emitir ${factura ? 'factura' : 'boleta'} por ${formatMoneda(totales?.total ?? 0)}?`}
-        descripcion={`Cliente: ${cliente?.razon_social ?? 'Consumidor final'}. Se descontará el stock y ${!factura && v.envio_modo === 'resumen' ? 'irá en el resumen diario' : 'se enviará a SUNAT'}; después no se puede editar.`}
-        textoConfirmar="Emitir"
-        onConfirmar={emitir}
+        titulo={`¿${c ? 'Corregir' : 'Emitir'} ${factura ? 'factura' : 'boleta'} por ${formatMoneda(totales?.total ?? 0)}?`}
+        descripcion={`Cliente: ${cliente?.razon_social ?? 'Consumidor final'}. ${c ? 'Se ajustará el stock' : 'Se descontará el stock'} y ${!factura && !c && v.envio_modo === 'resumen' ? 'irá en el resumen diario' : 'se enviará a SUNAT'}; después no se puede editar.${v.forma_pago === 'contado' && !c ? ' No tiene un turno de caja abierto: el cobro no se registrará en caja.' : ''}`}
+        textoConfirmar={c ? 'Corregir' : 'Emitir'}
+        onConfirmar={() => emitir()}
       />
     </>
   )

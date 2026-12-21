@@ -37,7 +37,7 @@ export const navegacion: NavGroup[] = [
     titulo: 'Ventas',
     icono: ShoppingCartIcon,
     items: [
-      { titulo: 'Punto de venta', ruta: '/pos', permiso: 'pos.usar', fase: 'F5' },
+      { titulo: 'Punto de venta', ruta: '/pos', permiso: 'pos.usar' },
       { titulo: 'Comprobantes', ruta: '/ventas/comprobantes', permiso: 'ventas.ver' },
       { titulo: 'Notas de crédito/débito', ruta: '/ventas/notas', permiso: 'ventas.ver', fase: 'F6' },
       { titulo: 'Cotizaciones', ruta: '/ventas/cotizaciones', permiso: 'cotizaciones.ver', fase: 'F9' },
@@ -49,7 +49,7 @@ export const navegacion: NavGroup[] = [
     titulo: 'Facturación SUNAT',
     icono: ReceiptTextIcon,
     items: [
-      { titulo: 'Monitor', ruta: '/facturacion/monitor', permiso: 'facturacion.ver', fase: 'F4' },
+      { titulo: 'Monitor', ruta: '/facturacion/monitor', permiso: 'facturacion.ver' },
       { titulo: 'Resúmenes diarios', ruta: '/facturacion/resumenes', permiso: 'facturacion.resumenes' },
       { titulo: 'Bajas y reversiones', ruta: '/facturacion/bajas', permiso: 'facturacion.bajas', fase: 'F6' },
       { titulo: 'Retenciones', ruta: '/facturacion/retenciones', permiso: 'facturacion.retenciones', fase: 'F10' },
@@ -78,7 +78,7 @@ export const navegacion: NavGroup[] = [
   {
     titulo: 'Caja',
     icono: WalletIcon,
-    items: [{ titulo: 'Turnos y movimientos', ruta: '/caja', permiso: 'caja.ver', fase: 'F5' }],
+    items: [{ titulo: 'Turnos y movimientos', ruta: '/caja', permiso: 'caja.ver' }],
   },
   {
     titulo: 'Cuentas',

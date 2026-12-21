@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { EyeIcon, Loader2Icon, RefreshCwIcon, SendIcon } from 'lucide-react'
+import { DownloadIcon, EyeIcon, Loader2Icon, RefreshCwIcon, SendIcon } from 'lucide-react'
 import { toast } from 'sonner'
-import { ESTADOS_SUNAT, resumenEnCurso, resumenesApi, ventasKeys, type EstadoResumen, type Resumen } from './api'
+import { ESTADOS_SUNAT, guardarArchivo, resumenEnCurso, resumenesApi, ventasKeys, type EstadoResumen, type Resumen } from './api'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -126,6 +126,11 @@ function DetalleDialog({ id, onCerrar }: { id: number; onCerrar: () => void }) {
     onError: (e) => toast.error(mensajeError(e)),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ventasKeys.todo }),
   })
+  const descargar = useMutation({
+    mutationFn: (archivo: 'xml' | 'cdr') => resumenesApi.archivo(id, archivo),
+    onSuccess: (blob, archivo) => guardarArchivo(blob, `${q.data?.identificador ?? `resumen-${id}`}.${archivo === 'cdr' ? 'zip' : 'xml'}`),
+    onError: (e) => toast.error(mensajeError(e)),
+  })
   const r = q.data
 
   return (
@@ -135,7 +140,9 @@ function DetalleDialog({ id, onCerrar }: { id: number; onCerrar: () => void }) {
           <DialogTitle className="flex flex-wrap items-center gap-2">
             Resumen diario {r && formatFecha(r.fecha_resumen)} {r && <Estado estado={r.estado} />}
           </DialogTitle>
-          <DialogDescription>{r ? `${boletas(r.cantidad)} · ${formatMoneda(r.total)}` : 'Cargando…'}</DialogDescription>
+          <DialogDescription>
+            {r ? [r.identificador, boletas(r.cantidad), formatMoneda(r.total)].filter(Boolean).join(' · ') : 'Cargando…'}
+          </DialogDescription>
         </DialogHeader>
         {q.error ? (
           <Alert variant="destructive">
@@ -158,6 +165,16 @@ function DetalleDialog({ id, onCerrar }: { id: number; onCerrar: () => void }) {
                 {consultar.isPending ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />}
                 Actualizar estado
               </Button>
+            )}
+            {r.estado === 'aceptado' && r.api_id !== null && (
+              <div className="flex gap-2">
+                {(['xml', 'cdr'] as const).map((a) => (
+                  <Button key={a} size="sm" variant="outline" disabled={descargar.isPending} onClick={() => descargar.mutate(a)}>
+                    <DownloadIcon />
+                    {a.toUpperCase()}
+                  </Button>
+                ))}
+              </div>
             )}
             <div className="min-w-0 rounded-lg border">
               <Table>

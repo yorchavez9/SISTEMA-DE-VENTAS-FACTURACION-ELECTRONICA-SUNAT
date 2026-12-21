@@ -12,6 +12,7 @@ use App\Models\EmpresaIntegracion;
 use App\Models\ListaPrecio;
 use App\Models\Producto;
 use App\Models\Serie;
+use App\Modules\Caja\Services\Tesoreria;
 use App\Modules\Ventas\Jobs\EmitirComprobante;
 use App\Modules\Ventas\Services\EmisorSunat;
 use App\Modules\Ventas\Services\PreparadorVenta;
@@ -33,12 +34,14 @@ final class ComprobanteController extends Controller
         $f = $request->validate([
             'tipo' => ['nullable', Rule::in(self::TIPOS)],
             'sunat_estado' => ['nullable', Rule::in(Comprobante::ESTADOS_SUNAT)],
+            'sin_aceptar' => ['nullable', 'boolean'],
             'desde' => ['nullable', 'date_format:Y-m-d'],
             'hasta' => ['nullable', 'date_format:Y-m-d'],
         ]);
         $query = Comprobante::query()->with('usuario:id,name')
             ->when($f['tipo'] ?? null, fn ($q, $v) => $q->where('tipo_comprobante', $v))
             ->when($f['sunat_estado'] ?? null, fn ($q, $v) => $q->where('sunat_estado', $v))
+            ->when($f['sin_aceptar'] ?? false, fn ($q) => $q->where('estado', 'emitido')->where('sunat_estado', '!=', Comprobante::ACEPTADO))
             ->when($f['desde'] ?? null, fn ($q, $v) => $q->whereDate('fecha_emision', '>=', $v))
             ->when($f['hasta'] ?? null, fn ($q, $v) => $q->whereDate('fecha_emision', '<=', $v));
 
@@ -52,11 +55,13 @@ final class ComprobanteController extends Controller
     }
 
     /** Todo lo que necesita el formulario de venta. */
-    public function opciones(PreparadorVenta $preparador, EmpresaContext $context): JsonResponse
+    public function opciones(Request $request, PreparadorVenta $preparador, EmpresaContext $context, Tesoreria $tesoreria): JsonResponse
     {
         return response()->json(['data' => [
             'puede_emitir' => (bool) EmpresaIntegracion::query()->first()?->estaVerificada(),
             'tasa_igv' => $preparador->tasaIgv(),
+            // Con turno abierto, la venta al contado se cobra en esa caja.
+            'turno' => $tesoreria->turnoAbierto($request->user())?->load('caja:id,nombre,sucursal_id')->only(['id', 'caja']),
             'boleta_envio' => $context->require()->boleta_envio_default,
             'series' => Serie::query()->with('sucursal:id,nombre')->whereIn('tipo_comprobante', self::TIPOS)
                 ->where('activo', true)->whereNotNull('api_serie_id')->orderBy('tipo_comprobante')->orderBy('serie')
@@ -77,7 +82,7 @@ final class ComprobanteController extends Controller
         $pagina = ListQuery::paginate($query, $request, ['nombre', 'sku', 'codigo_barras'], ['nombre'], 'nombre');
 
         return JsonResource::collection($pagina->through(fn (Producto $p) => [
-            ...$p->only(['id', 'sku', 'nombre', 'unidad', 'precio_venta', 'precios']),
+            ...$p->only(['id', 'sku', 'codigo_barras', 'nombre', 'unidad', 'precio_venta', 'precios']),
             'stock' => $p->tipo === 'bien' ? ($p->stocks->first()?->cantidad ?? '0') : null, // null = servicio
         ]));
     }
@@ -104,13 +109,18 @@ final class ComprobanteController extends Controller
             abort_if($c->resumen_id !== null && $c->sunat_estado === Comprobante::PENDIENTE
                 && ! ResumenBoletas::pendientes(Comprobante::query())->whereKey($id)->exists(), 422, 'La boleta ya está en un resumen en proceso.');
             ApiFacturacionException::exigir($emisor->enviar($c));
-            if ($c->envio_modo === 'resumen') {
-                $c->update(['envio_modo' => 'individual', 'resumen_id' => null]);
-            }
+            $c->update(['envio_modo' => $c->envio_modo === 'resumen' ? 'individual' : $c->envio_modo, 'resumen_id' => null]);
         } elseif ($c->sunat_estado === Comprobante::ERROR) {
             $c->update(['sunat_estado' => Comprobante::POR_ENVIAR, 'envio_error' => null]);
         }
         EmitirComprobante::dispatch($c->empresa_id, $c->id);
+
+        return response()->json(['data' => $this->cargar($id)]);
+    }
+
+    public function corregir(Request $request, int $id, RegistrarVenta $registrar): JsonResponse
+    {
+        $registrar->corregir($id, $request->all(), $request->user());
 
         return response()->json(['data' => $this->cargar($id)]);
     }
@@ -140,6 +150,6 @@ final class ComprobanteController extends Controller
 
     private function cargar(int $id): Comprobante
     {
-        return Comprobante::query()->with(['items', 'cuotas', 'usuario:id,name', 'sucursal:id,nombre', 'almacen:id,nombre', 'resumen:id,fecha_resumen,estado'])->findOrFail($id);
+        return Comprobante::query()->with(['items', 'cuotas', 'cobros:id,comprobante_id,tipo,metodo,monto,referencia', 'usuario:id,name', 'sucursal:id,nombre', 'almacen:id,nombre', 'resumen:id,fecha_resumen,estado'])->findOrFail($id);
     }
 }

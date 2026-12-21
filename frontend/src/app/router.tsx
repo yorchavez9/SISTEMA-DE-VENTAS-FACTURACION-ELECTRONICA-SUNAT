@@ -9,8 +9,11 @@ import { PlataformaPage } from '@/features/saas/PlataformaPage'
 import { ProductosPage } from '@/features/catalogo/ProductosPage'
 import { MovimientosPage } from '@/features/inventario/MovimientosPage'
 import { StockPage } from '@/features/inventario/StockPage'
+import { CajaPage } from '@/features/caja/CajaPage'
+import { PosPage } from '@/features/pos/PosPage'
 import { ComprobantesPage } from '@/features/ventas/ComprobantesPage'
-import { NuevaVentaPage } from '@/features/ventas/NuevaVentaPage'
+import { MonitorPage } from '@/features/ventas/MonitorPage'
+import { CorregirVentaPage, NuevaVentaPage } from '@/features/ventas/NuevaVentaPage'
 import { ResumenesPage } from '@/features/ventas/ResumenesPage'
 import { TercerosPage } from '@/features/terceros/TercerosPage'
 import { DashboardPage } from '@/features/dashboard/DashboardPage'
@@ -70,10 +73,44 @@ export const router = createBrowserRouter([
             ),
           },
           {
+            path: 'ventas/comprobantes/:id/corregir',
+            element: (
+              <RequirePermiso permiso="ventas.corregir">
+                <CorregirVentaPage />
+              </RequirePermiso>
+            ),
+          },
+          {
             path: 'ventas/nueva',
             element: (
               <RequirePermiso permiso="ventas.crear">
                 <NuevaVentaPage />
+              </RequirePermiso>
+            ),
+          },
+          {
+            path: 'pos',
+            element: (
+              <RequirePermiso permiso="pos.usar">
+                <RequirePermiso permiso="ventas.crear">
+                  <PosPage />
+                </RequirePermiso>
+              </RequirePermiso>
+            ),
+          },
+          {
+            path: 'caja',
+            element: (
+              <RequirePermiso permiso="caja.ver">
+                <CajaPage />
+              </RequirePermiso>
+            ),
+          },
+          {
+            path: 'facturacion/monitor',
+            element: (
+              <RequirePermiso permiso="facturacion.ver">
+                <MonitorPage />
               </RequirePermiso>
             ),
           },
