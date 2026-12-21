@@ -179,6 +179,16 @@
 - Hay límite de peticiones (`X-RateLimit-Limit: 30`; ventana sin confirmar) y cabeceras de cupo `X-Usage-Documents-Used|Limit`, `X-Usage-Percent`, `X-Usage-Warning`.
 - Planes de la API: `free` (30 comprobantes/mes, 1 sucursal), `pro` (500, 3 sucursales), `business` (ilimitado, 10 sucursales).
 
+### 2.1.2 Comprobado al emitir en beta (2026-12-21, factura F001-5)
+
+- **Crear** responde 201 con `datos.sunat.estado = "enviado"` (la API encola el envío); segundos después, `GET /facturas/{id}` devuelve `aceptado`. Campos: `sunat{estado, codigo, descripcion, notas[], hash_cpe}`, `totales{gravadas, exoneradas, igv, icbper, total_impuestos, valor_venta, sub_total, total}` (los que valen 0 pueden faltar), `archivos{xml, cdr, pdf}` (null hasta el envío), `leyenda`. No devuelve el QR.
+- El **correlativo explícito** se respeta. Falta comprobar qué responde al repetirlo.
+- **Buscar** con `?serie=&correlativo=` devuelve `datos.datos[]` (vacío si no existe): sirve para reconciliar antes de reintentar.
+- **Listados**: en facturas y boletas, `datos.datos[]` + `datos.paginacion`; en resúmenes, `datos[]` + `paginacion` en la raíz.
+- **Redondeo**: `precio_unitario` incluye IGV; el descuento por línea (código 00) es un monto **sin IGV**. `CalculadoraComprobante` coincidió en todas las líneas y totales (gravado, descuento, exonerado e ICBPER).
+- **PDF**: acepta `format` y `formato` (I1 resuelto).
+- **Series**: `GET /series` trae el `correlativo` usado; antes de emitir, la numeración local debe partir de ese valor.
+
 ### 2.2 Requisitos faltantes en la API (confirmar con el proveedor)
 
 1. Ejemplos de **respuesta** (solo hay uno): forma de `datos` al crear (id, hash, qr, totales, sunat_status, códigos/observaciones SUNAT).
@@ -752,7 +762,9 @@ Producto SUNAT (2026-12-20): buscador en el formulario de producto. Respuesta re
 
 Pendiente de F1: selector de ubigeo, impersonación, 2FA, envío de correo real, y revisión por un contador de las tasas de detracción (las no acordadas en §11.1 están inactivas).
 
-F2a (2026-12-20): clientes y proveedores, y consulta DNI/RUC con **apisperu.com** (decisión del usuario; reemplaza a la API de facturación para esta función). Token por empresa, cifrado, en `empresa_integraciones.consulta_token`; el proveedor lo exige en la URL, por lo que la URL nunca se registra. F2b (2026-12-20): productos y servicios, categorías (sin árbol), marcas y listas de precio por cantidad. Las unidades son una lista fija del Cat.03 en código (`CatalogosSunat`), sin tabla. Pendiente de F2: importación Excel. Aplazados hasta tener un caso de uso: lotes/vencimientos (§19, pregunta 1), precios por presentación y categorías anidadas.
+F2a (2026-12-20): clientes y proveedores, y consulta DNI/RUC con **apisperu.com** (decisión del usuario; reemplaza a la API de facturación para esta función). Token por empresa, cifrado, en `empresa_integraciones.consulta_token`; el proveedor lo exige en la URL, por lo que la URL nunca se registra. F2b (2026-12-20): productos y servicios, categorías (sin árbol), marcas y listas de precio por cantidad. Las unidades son una lista fija del Cat.03 en código (`CatalogosSunat`), sin tabla. F2c (2026-12-20): importación desde Excel de productos y terceros con `openspout` (`POST /importaciones/{productos|terceros}`, reemplaza a `/productos/importar`): todo o nada, con revisión previa, máx. 1000 filas. **F2 completada.**
+
+F3 (2026-12-21): stock por almacén, kardex a costo promedio, entradas, salidas, transferencias, conteo físico y stock inicial (formulario y Excel). Decisiones: `Kardex` es la única clase que cambia stock (bloquea filas, impide negativos; ventas y compras deben usarla); una sola tabla `operaciones_inventario` para ajustes, conteos y transferencias; el kardex es inmutable y no admite fechas pasadas; la transferencia es inmediata (sin estado "en tránsito"); costo `null` = aún no conocido y el primer costo registrado valoriza el saldo; el costo se ingresa sin IGV si da crédito fiscal; sin lotes ni vencimientos. Pendiente: restringir almacenes por usuario (`user_almacen`) y kardex en formato SUNAT (F12). Aplazados hasta tener un caso de uso: lotes/vencimientos (§19, pregunta 1), precios por presentación y categorías anidadas.
 
 F0 completada (2026-12-19). Pendiente de F0 para producción: Horizon/Redis y CI (se configuran con la infraestructura, §16).
 
