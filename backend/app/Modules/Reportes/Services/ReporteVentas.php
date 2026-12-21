@@ -28,7 +28,7 @@ final class ReporteVentas
             ->where('c.empresa_id', $this->context->require()->id)
             ->where('c.estado', 'emitido')
             ->where(fn (Builder $q) => $q->whereIn('c.tipo_comprobante', [Comprobante::FACTURA, Comprobante::BOLETA, Comprobante::NOTA_VENTA])
-                ->orWhere(fn (Builder $n) => $n->where('c.tipo_comprobante', Comprobante::NOTA_CREDITO)->where('c.sunat_estado', Comprobante::ACEPTADO)))
+                ->orWhere(fn (Builder $n) => $n->whereIn('c.tipo_comprobante', [Comprobante::NOTA_CREDITO, Comprobante::NOTA_DEBITO])->where('c.sunat_estado', Comprobante::ACEPTADO)))
             ->whereBetween('c.fecha_emision', [$desde, $hasta])
             ->when($sucursalId, fn (Builder $q, int $v) => $q->where('c.sucursal_id', $v))
             ->when($userId, fn (Builder $q, int $v) => $q->where('c.user_id', $v));
@@ -72,7 +72,7 @@ final class ReporteVentas
     {
         $s = self::SIGNO;
 
-        return "count(case when c.tipo_comprobante <> '07' then 1 end) as documentos,
+        return "count(case when c.tipo_comprobante not in ('07', '08') then 1 end) as documentos,
             coalesce(sum({$s} * (c.total - c.igv - c.isc - c.icbper)), 0) as base, coalesce(sum({$s} * c.igv), 0) as igv,
             coalesce(sum({$s} * c.total), 0) as total, coalesce(sum(k.costo), 0) as costo, coalesce(sum(k.sin_costo), 0) as sin_costo";
     }
@@ -100,7 +100,7 @@ final class ReporteVentas
         $s = self::SIGNO;
         $filas = (clone $base)->join('comprobante_items as i', 'i.comprobante_id', '=', 'c.id')
             ->selectRaw("i.producto_id as clave, max(i.descripcion) as nombre, max(i.codigo) as codigo, max(i.unidad) as unidad,
-                count(distinct case when c.tipo_comprobante <> '07' then c.id end) as documentos, coalesce(sum({$s} * i.cantidad), 0) as cantidad,
+                count(distinct case when c.tipo_comprobante not in ('07', '08') then c.id end) as documentos, coalesce(sum({$s} * i.cantidad), 0) as cantidad,
                 coalesce(sum({$s} * (i.total - i.igv - i.isc - i.icbper)), 0) as base, coalesce(sum({$s} * i.igv), 0) as igv, coalesce(sum({$s} * i.total), 0) as total")
             ->groupBy('i.producto_id')->orderByDesc('total')->limit($limite)->get();
         $costos = $this->costos(clone $base, true)->whereIn('producto_id', $filas->pluck('clave'))->get()->keyBy('producto_id');

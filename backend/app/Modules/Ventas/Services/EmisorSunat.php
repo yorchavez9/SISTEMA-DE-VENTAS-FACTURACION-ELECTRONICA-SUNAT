@@ -227,8 +227,10 @@ final class EmisorSunat
                 'descuentos' => (float) $i->descuento > 0 ? [['cod_tipo' => '00', 'monto' => (float) $i->descuento]] : null,
             ]))->all(),
         ];
-        if ($c->tipo_comprobante === Comprobante::NOTA_CREDITO) {
+        $nota = in_array($c->tipo_comprobante, [Comprobante::NOTA_CREDITO, Comprobante::NOTA_DEBITO], true);
+        if ($nota) {
             $a = $c->afectado;
+            unset($payload['fecha_vencimiento']);
             unset($payload['forma_pago']);
             $payload += [
                 'doc_afectado_tipo' => $a->tipo_comprobante, 'doc_afectado_serie' => $a->serie, 'doc_afectado_correlativo' => (string) $a->correlativo,
@@ -239,7 +241,8 @@ final class EmisorSunat
         if ($c->tipo_comprobante === Comprobante::FACTURA) {
             $payload['tipo_operacion'] = (float) $c->exportacion > 0 ? '0200' : '0101';
         }
-        if ($c->cuotas->isNotEmpty()) {
+        // La cuota de una nota de débito es solo para Cuentas por cobrar.
+        if (! $nota && $c->cuotas->isNotEmpty()) {
             $payload['cuotas'] = $c->cuotas->map(fn ($q) => ['monto' => (float) $q->monto, 'fecha_pago' => $q->fecha_pago->toDateString()])->all();
         }
         if ($d = $c->detraccion) {

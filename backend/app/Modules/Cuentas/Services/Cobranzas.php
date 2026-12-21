@@ -20,16 +20,16 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Lo que deben los clientes por ventas al crédito. El saldo no se guarda: sale de las cuotas, los cobros en caja y las
- * notas de crédito aceptadas. Lo abonado cubre primero la cuota más antigua.
+ * notas de crédito aceptadas. Una nota de débito es una deuda aparte, con su propia cuota. Lo abonado cubre primero la cuota más antigua.
  */
 final class Cobranzas
 {
     /** Neto en caja de la venta y de sus notas de crédito (devoluciones). */
     private const COBRADO = "(select coalesce(sum(case when m.tipo = 'ingreso' then m.monto else -m.monto end), 0) from caja_movimientos m
-        where m.comprobante_id = comprobantes.id or m.comprobante_id in (select n.id from comprobantes n where n.afectado_id = comprobantes.id))";
+        where m.comprobante_id = comprobantes.id or m.comprobante_id in (select n.id from comprobantes n where n.afectado_id = comprobantes.id and n.tipo_comprobante = '07'))";
 
     private const ACREDITADO = "(select coalesce(sum(n.total), 0) from comprobantes n
-        where n.afectado_id = comprobantes.id and n.estado = 'emitido' and n.sunat_estado = 'aceptado')";
+        where n.afectado_id = comprobantes.id and n.tipo_comprobante = '07' and n.estado = 'emitido' and n.sunat_estado = 'aceptado')";
 
     private const EXIGIBLE = '(select coalesce(sum(q.monto), 0) from comprobante_cuotas q where q.comprobante_id = comprobantes.id and q.fecha_pago < ?)';
 
@@ -43,7 +43,7 @@ final class Cobranzas
     public function pendientes(): Builder
     {
         $ventas = Comprobante::query()->select('comprobantes.*')
-            ->where('forma_pago', 'credito')->where('estado', 'emitido')->whereIn('tipo_comprobante', [Comprobante::FACTURA, Comprobante::BOLETA])
+            ->where('forma_pago', 'credito')->where('estado', 'emitido')->whereIn('tipo_comprobante', [Comprobante::FACTURA, Comprobante::BOLETA, Comprobante::NOTA_DEBITO])
             ->selectRaw('(select coalesce(sum(q.monto), 0) from comprobante_cuotas q where q.comprobante_id = comprobantes.id) as por_cobrar')
             ->selectRaw(self::COBRADO.' + '.self::ACREDITADO.' as abonado');
         foreach ([0, 30, 60] as $dias) {
@@ -75,7 +75,7 @@ final class Cobranzas
     /** Positivo: lo que debe el cliente. Negativo: lo que hay que devolverle. Vale también para ventas al contado. */
     public function saldo(Comprobante $c): BigDecimal
     {
-        $notas = $c->notas()->get();
+        $notas = $c->notasCredito()->get();
         $debe = $c->forma_pago === 'credito'
             ? self::soles($c->cuotas()->sum('monto'))
             : BigDecimal::of($c->total)->minus($c->detraccion['monto'] ?? 0)->plus(($c->percepcion['en_cobro'] ?? false) ? 0 : ($c->percepcion['monto'] ?? 0));

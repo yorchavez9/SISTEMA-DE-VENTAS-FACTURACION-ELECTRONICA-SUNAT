@@ -52,11 +52,13 @@ final class CobrarController extends Controller
 
     public function show(int $id): JsonResponse
     {
-        $c = Comprobante::query()->where('forma_pago', 'credito')->whereIn('tipo_comprobante', [Comprobante::FACTURA, Comprobante::BOLETA])
-            ->with(['cobros.usuario:id,name', 'notas:id,afectado_id,numero,total,estado,sunat_estado', 'percepciones'])->findOrFail($id);
+        $c = Comprobante::query()->where('forma_pago', 'credito')->whereIn('tipo_comprobante', [Comprobante::FACTURA, Comprobante::BOLETA, Comprobante::NOTA_DEBITO])
+            ->with(['cobros.usuario:id,name', 'afectado:id,numero', 'percepciones',
+                'notas' => fn ($q) => $q->where('tipo_comprobante', Comprobante::NOTA_CREDITO)->select(['id', 'afectado_id', 'numero', 'total', 'estado', 'sunat_estado'])])->findOrFail($id);
 
         return response()->json(['data' => [
-            ...$c->only(['id', 'numero', 'tipo_comprobante', 'tercero_id', 'cliente_nombre', 'cliente_num_doc', 'total', 'estado', 'detraccion', 'percepcion', 'cobros', 'notas', 'percepciones']),
+            ...$c->only(['id', 'numero', 'tipo_comprobante', 'tercero_id', 'cliente_nombre', 'cliente_num_doc', 'total', 'estado', 'detraccion', 'percepcion', 'cobros', 'notas', 'percepciones', 'des_motivo']),
+            'afectado' => $c->afectado?->numero,
             'fecha_emision' => $c->fecha_emision->toDateString(),
             'saldo' => (string) $this->cobranzas->saldo($c)->toScale(2),
             'cuotas' => $this->cobranzas->cuotas($c),

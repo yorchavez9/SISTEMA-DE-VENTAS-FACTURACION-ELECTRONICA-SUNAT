@@ -39,7 +39,7 @@ export const navegacion: NavGroup[] = [
     items: [
       { titulo: 'Punto de venta', ruta: '/pos', permiso: 'pos.usar' },
       { titulo: 'Comprobantes', ruta: '/ventas/comprobantes', permiso: 'ventas.ver' },
-      { titulo: 'Notas de crédito', ruta: '/ventas/notas', permiso: 'ventas.ver' },
+      { titulo: 'Notas de crédito y débito', ruta: '/ventas/notas', permiso: 'ventas.ver' },
       { titulo: 'Cotizaciones', ruta: '/ventas/cotizaciones', permiso: 'cotizaciones.ver' },
       { titulo: 'Notas de venta', ruta: '/ventas/notas-venta', permiso: 'ventas.ver' },
       { titulo: 'Guías de remisión', ruta: '/ventas/guias', permiso: 'guias.ver', fase: 'F11' },

@@ -6,7 +6,8 @@ import { toast } from 'sonner'
 import { BajaDialog } from './BajaDialog'
 import { ConvertirDialog } from './ConvertirDialog'
 import { DevolucionDialog, NotaCreditoDialog } from './NotaCreditoDialog'
-import { abrirPdf, BOLETA, cobradoPorMetodo, corregible, enCurso, enPlazoDeBaja, ESTADOS_SUNAT, guardarArchivo, NOTA_CREDITO, NOTA_VENTA, noAceptado, resumenEnCurso, TIPOS_COMPROBANTE, ventasApi, ventasKeys, type Comprobante } from './api'
+import { NotaDebitoDialog } from './NotaDebitoDialog'
+import { abrirPdf, BOLETA, cobradoPorMetodo, corregible, enCurso, enPlazoDeBaja, ESTADOS_SUNAT, guardarArchivo, NOTA_CREDITO, NOTA_DEBITO, NOTA_VENTA, noAceptado, resumenEnCurso, TIPOS_COMPROBANTE, ventasApi, ventasKeys, type Comprobante } from './api'
 import { ResumenTotales } from './ResumenTotales'
 import { cajaKeys, METODOS } from '@/features/caja/api'
 import { useSesion } from '@/features/auth/sesion-context'
@@ -59,7 +60,7 @@ function Detalle({ c }: { c: Comprobante }) {
   const { puede } = useSesion()
   const queryClient = useQueryClient()
   const [dandoBaja, setDandoBaja] = useState(false)
-  const [abierto, setAbierto] = useState<'nota' | 'devolucion' | 'convertir' | null>(null)
+  const [abierto, setAbierto] = useState<'nota' | 'debito' | 'devolucion' | 'convertir' | null>(null)
   const [descargando, setDescargando] = useState<string | null>(null)
   const refrescar = () => queryClient.invalidateQueries({ queryKey: ventasKeys.todo })
 
@@ -108,10 +109,10 @@ function Detalle({ c }: { c: Comprobante }) {
   const notaVenta = c.tipo_comprobante === NOTA_VENTA && c.estado === 'emitido'
   const enviable = c.sunat_estado !== 'interno' && c.estado === 'emitido' && c.sunat_estado !== 'aceptado' && c.sunat_estado !== 'anulado' && !(c.sunat_estado === 'pendiente' && c.resumen && resumenEnCurso(c.resumen))
   const boletaEnEspera = enviable && c.tipo_comprobante === BOLETA && c.sunat_estado === 'pendiente' && c.envio_modo !== 'individual'
-  const esNota = c.tipo_comprobante === NOTA_CREDITO
+  const esNota = c.tipo_comprobante === NOTA_CREDITO || c.tipo_comprobante === NOTA_DEBITO
   const notas = c.notas?.filter((n) => n.estado === 'emitido') ?? []
   const aceptado = c.estado === 'emitido' && c.sunat_estado === 'aceptado' && !esNota
-  const acreditado = notas.reduce((s, n) => s + Number(n.total), 0)
+  const acreditado = notas.filter((n) => n.tipo_comprobante === NOTA_CREDITO).reduce((s, n) => s + Number(n.total), 0)
   const porDevolver = cobradoPorMetodo(c)
   const icono = (k: string, otro: React.ReactNode) => (descargando === k ? <Loader2Icon className="animate-spin" /> : otro)
 
@@ -219,6 +220,12 @@ function Detalle({ c }: { c: Comprobante }) {
           </Button>
         )}
         {abierto === 'nota' && <NotaCreditoDialog c={c} onCerrar={() => setAbierto(null)} />}
+        {aceptado && c.tercero_id !== null && !(c.baja && resumenEnCurso(c.baja)) && puede('ventas.crear') && (
+          <Button size="sm" variant="outline" onClick={() => setAbierto('debito')}>
+            Nota de débito
+          </Button>
+        )}
+        {abierto === 'debito' && <NotaDebitoDialog c={c} onCerrar={() => setAbierto(null)} />}
         {Number(c.por_devolver ?? 0) > 0 && puede('ventas.anular') && (
           <Button size="sm" onClick={() => setAbierto('devolucion')}>
             Devolver {formatMoneda(c.por_devolver ?? 0)}
@@ -293,7 +300,7 @@ function Detalle({ c }: { c: Comprobante }) {
         )}
         {notas.map((n) => (
           <p key={n.id} className="mt-1">
-            Nota de crédito{' '}
+            {TIPOS_COMPROBANTE[n.tipo_comprobante]}{' '}
             <Link to={`/ventas/comprobantes?ver=${n.id}`} className="font-medium underline">
               {n.numero}
             </Link>{' '}
@@ -336,7 +343,7 @@ function Detalle({ c }: { c: Comprobante }) {
         <div>
           <p className="font-medium">
             {c.forma_pago === 'credito' ? 'Al crédito' : 'Al contado'}
-            {c.forma_pago === 'credito' && !esNota && puede('cuentas.ver') && (
+            {c.forma_pago === 'credito' && c.tipo_comprobante !== NOTA_CREDITO && puede('cuentas.ver') && (
               <Link to={`/cuentas/cobrar?ver=${c.id}`} className="ml-2 font-normal underline">
                 Ver cuenta
               </Link>

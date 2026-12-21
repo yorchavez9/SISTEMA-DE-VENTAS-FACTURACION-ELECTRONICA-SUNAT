@@ -37,6 +37,7 @@ use App\Modules\Ventas\Http\Controllers\ConsultaCpeController;
 use App\Modules\Ventas\Http\Controllers\CotizacionController;
 use App\Modules\Ventas\Http\Controllers\MonitorController;
 use App\Modules\Ventas\Http\Controllers\NotaCreditoController;
+use App\Modules\Ventas\Http\Controllers\NotaDebitoController;
 use App\Modules\Ventas\Http\Controllers\ResumenController;
 use Illuminate\Support\Facades\Route;
 
@@ -263,6 +264,8 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
             Route::post('devolver', 'devolver')->middleware('can:ventas.anular');
             Route::get('nota-credito', [NotaCreditoController::class, 'opciones'])->middleware('can:ventas.anular');
             Route::post('nota-credito', [NotaCreditoController::class, 'store'])->middleware(['can:ventas.anular', 'idempotente']);
+            Route::get('nota-debito', [NotaDebitoController::class, 'opciones'])->middleware('can:ventas.crear');
+            Route::post('nota-debito', [NotaDebitoController::class, 'store'])->middleware(['can:ventas.crear', 'idempotente']);
             Route::post('baja', [BajaController::class, 'store'])->middleware(['can:facturacion.bajas', 'throttle:integracion']);
         });
     });

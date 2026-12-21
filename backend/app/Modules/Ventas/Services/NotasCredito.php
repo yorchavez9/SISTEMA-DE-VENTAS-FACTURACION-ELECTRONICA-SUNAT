@@ -172,7 +172,7 @@ final class NotasCredito
     /** Todas las que cuentan, incluso las que SUNAT aún no acepta. Una rechazada deja de contar al anularla. */
     private function notas(Comprobante $c)
     {
-        return $c->notas()->where('estado', 'emitido');
+        return $c->notasCredito()->where('estado', 'emitido');
     }
 
     private function saldo(Comprobante $c): BigDecimal

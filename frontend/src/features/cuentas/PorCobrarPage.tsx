@@ -149,6 +149,11 @@ function CuentaDialog({ id, onCerrar }: { id: number; onCerrar: () => void }) {
           <Skeleton className="h-48" />
         ) : (
           <div className="grid min-w-0 gap-4 text-sm">
+            {c.afectado && (
+              <p className="text-muted-foreground">
+                Cargo sobre {c.afectado}: {c.des_motivo}
+              </p>
+            )}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span>
                 Debe <strong className="text-xl tabular-nums">{formatMoneda(Math.max(Number(c.saldo), 0))}</strong> de {formatMoneda(c.total)}

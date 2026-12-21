@@ -31,8 +31,8 @@ final class GestorBajas
     {
         $baja = DB::transaction(function () use ($comprobanteId, $motivo, $user): Baja {
             $c = Comprobante::query()->lockForUpdate()->findOrFail($comprobanteId);
-            abort_if($c->tipo_comprobante === Comprobante::NOTA_CREDITO, 422, 'La baja de notas de crédito aún no está disponible.');
-            abort_if($c->notas()->where('estado', 'emitido')->exists(), 422, 'Este comprobante tiene notas de crédito: ya no se puede dar de baja.');
+            abort_if(in_array($c->tipo_comprobante, [Comprobante::NOTA_CREDITO, Comprobante::NOTA_DEBITO], true), 422, 'La baja de notas de crédito o débito aún no está disponible.');
+            abort_if($c->notas()->where('estado', 'emitido')->exists(), 422, 'Este comprobante tiene notas de crédito o débito: ya no se puede dar de baja.');
             abort_if($c->percepciones()->where('sunat_estado', '!=', Percepcion::ANULADO)->exists(), 422,
                 'Esta factura ya tiene comprobantes de percepción por sus cobros: no se puede dar de baja.');
             abort_unless($c->estado === 'emitido' && $c->sunat_estado === Comprobante::ACEPTADO, 422, 'Solo se da de baja un comprobante aceptado por SUNAT.');

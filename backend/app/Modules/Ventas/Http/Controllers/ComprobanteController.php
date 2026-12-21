@@ -38,7 +38,7 @@ final class ComprobanteController extends Controller
     public function index(Request $request): AnonymousResourceCollection
     {
         $f = $request->validate([
-            'tipo' => ['nullable', Rule::in([...self::TIPOS, Comprobante::NOTA_CREDITO, Comprobante::NOTA_VENTA])],
+            'tipo' => ['nullable', Rule::in([...self::TIPOS, Comprobante::NOTA_CREDITO, Comprobante::NOTA_DEBITO, Comprobante::NOTA_VENTA])],
             'sunat_estado' => ['nullable', Rule::in(Comprobante::ESTADOS_SUNAT)],
             'sin_aceptar' => ['nullable', 'boolean'],
             'desde' => ['nullable', 'date_format:Y-m-d'],
@@ -182,7 +182,7 @@ final class ComprobanteController extends Controller
 
     private function cargar(int $id): Comprobante
     {
-        $c = Comprobante::query()->with(['items', 'cuotas', 'baja', 'cotizacion:id,numero', 'afectado:id,numero,tipo_comprobante', 'notas:id,afectado_id,numero,total,estado,sunat_estado', 'cobros:id,comprobante_id,tipo,metodo,monto,referencia', 'usuario:id,name', 'sucursal:id,nombre', 'almacen:id,nombre', 'resumen:id,fecha_resumen,estado'])->findOrFail($id);
+        $c = Comprobante::query()->with(['items', 'cuotas', 'baja', 'cotizacion:id,numero', 'afectado:id,numero,tipo_comprobante', 'notas:id,afectado_id,tipo_comprobante,numero,total,estado,sunat_estado', 'cobros:id,comprobante_id,tipo,metodo,monto,referencia', 'usuario:id,name', 'sucursal:id,nombre', 'almacen:id,nombre', 'resumen:id,fecha_resumen,estado'])->findOrFail($id);
         if ($c->tipo_comprobante === Comprobante::NOTA_CREDITO) {
             $c->setAttribute('por_devolver', (string) $this->notas->porDevolver($c));
         }

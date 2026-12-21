@@ -7,6 +7,7 @@ import type { ListParams, Paginated } from '@/types/api'
 export const FACTURA = '01'
 export const BOLETA = '03'
 export const NOTA_CREDITO = '07'
+export const NOTA_DEBITO = '08'
 /** Venta interna: no es comprobante de pago ni va a SUNAT. */
 export const NOTA_VENTA = 'NV'
 export const TIPOS_COMPROBANTE: Record<string, string> = { '01': 'Factura', '03': 'Boleta', '07': 'Nota de crédito', '08': 'Nota de débito', NV: 'Nota de venta' }
@@ -66,6 +67,13 @@ export interface OpcionesNota {
   /** Lo que aún se puede acreditar. */
   saldo: string
   items: { id: number; codigo: string; descripcion: string; unidad: string; precio_unitario: string; icbper: string; disponible: string }[]
+}
+
+/** Afectaciones de IGV (10, 20, 30) que puede llevar el cargo: las de los productos del comprobante. */
+export interface OpcionesNotaDebito {
+  serie: string | null
+  motivos: Record<string, string>
+  afectaciones: string[]
 }
 
 export interface Totales {
@@ -138,7 +146,7 @@ export interface Comprobante extends Totales {
   afectado?: { id: number; numero: string; tipo_comprobante: string } | null
   des_motivo: string | null
   por_devolver?: string
-  notas?: { id: number; numero: string; total: string; estado: 'emitido' | 'anulado'; sunat_estado: EstadoSunat }[]
+  notas?: { id: number; tipo_comprobante: string; numero: string; total: string; estado: 'emitido' | 'anulado'; sunat_estado: EstadoSunat }[]
   cobros?: { id: number; tipo: 'ingreso' | 'egreso'; metodo: Metodo; monto: string; referencia: string | null }[]
   cuotas?: { id: number; numero: number; monto: string; fecha_pago: string }[]
 }
@@ -221,6 +229,9 @@ export const ventasApi = {
   opcionesNota: async (id: number) => (await http.get<{ data: OpcionesNota }>(`/ventas/comprobantes/${id}/nota-credito`)).data.data,
   emitirNota: async (id: number, input: unknown, clave: string) =>
     (await http.post<{ data: Comprobante }>(`/ventas/comprobantes/${id}/nota-credito`, input, { headers: { 'Idempotency-Key': clave } })).data.data,
+  opcionesNotaDebito: async (id: number) => (await http.get<{ data: OpcionesNotaDebito }>(`/ventas/comprobantes/${id}/nota-debito`)).data.data,
+  emitirNotaDebito: async (id: number, input: unknown, clave: string) =>
+    (await http.post<{ data: Comprobante }>(`/ventas/comprobantes/${id}/nota-debito`, input, { headers: { 'Idempotency-Key': clave } })).data.data,
   archivo: (id: number, archivo: 'pdf' | 'xml' | 'cdr', formato?: string) => pedirArchivo(`/ventas/comprobantes/${id}/${archivo}`, formato),
 }
 

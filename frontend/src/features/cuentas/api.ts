@@ -26,6 +26,9 @@ export interface CuentaDetalle extends Omit<PorCobrar, 'fecha_vencimiento' | 've
   percepciones: Percepcion[]
   cuotas: { numero: number; monto: string; fecha_pago: string; saldo: string; dias_atraso: number }[]
   cobros: Movimiento[]
+  /** En una nota de débito: el comprobante que modifica y el motivo. */
+  afectado: string | null
+  des_motivo: string | null
   notas: { id: number; numero: string; total: string; estado: 'emitido' | 'anulado'; sunat_estado: EstadoSunat }[]
 }
 

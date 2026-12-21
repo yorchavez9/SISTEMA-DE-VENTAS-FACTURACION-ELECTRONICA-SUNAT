@@ -20,6 +20,8 @@ class Comprobante extends Model
 
     public const NOTA_CREDITO = '07';
 
+    public const NOTA_DEBITO = '08';
+
     /** Venta interna: no es un comprobante de pago ni va a SUNAT. Al convertirla, esta misma fila pasa a ser la boleta o factura. */
     public const NOTA_VENTA = 'NV';
 
@@ -110,6 +112,12 @@ class Comprobante extends Model
     public function notas(): HasMany
     {
         return $this->hasMany(self::class, 'afectado_id')->orderBy('id');
+    }
+
+    /** Solo las de crédito: las que reducen lo vendido. */
+    public function notasCredito(): HasMany
+    {
+        return $this->notas()->where('tipo_comprobante', self::NOTA_CREDITO);
     }
 
     public function bajas(): HasMany

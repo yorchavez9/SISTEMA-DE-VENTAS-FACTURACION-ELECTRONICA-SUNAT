@@ -161,7 +161,7 @@ class VentasTest extends TestCase
         Http::preventStrayRequests();
         Http::fake(function (Request $r) {
             $ruta = Str::after(parse_url($r->url(), PHP_URL_PATH), '/api/v1');
-            if ($r->method() === 'POST' && in_array($ruta, ['/facturas', '/boletas', '/notas-credito'], true)) {
+            if ($r->method() === 'POST' && in_array($ruta, ['/facturas', '/boletas', '/notas-credito', '/notas-debito'], true)) {
                 $d = $r->data();
                 $this->recibidos[] = $d;
                 if ($this->falla === 'rechaza') {
@@ -995,6 +995,48 @@ class VentasTest extends TestCase
         $this->llamar('POST', "ventas/comprobantes/{$nc}/anular")->assertOk();
         $this->assertSame(8.0, $this->hay($this->producto));
         $this->acreditar($id, ['cod_motivo' => '06'])->assertCreated()->assertJsonPath('data.numero', 'FC01-2');
+    }
+
+    public function test_nota_de_debito_es_una_deuda_aparte_que_se_cobra(): void
+    {
+        $turno = $this->abrirCaja();
+        $id = $this->aceptada(self::pagos(['yape' => 23.60]));
+        $vence = today()->addDays(15)->toDateString();
+        $debitar = fn (array $datos = [], ?User $user = null) => $this->llamar('POST', "ventas/comprobantes/{$id}/nota-debito",
+            ['cod_motivo' => '01', 'des_motivo' => 'Intereses por mora', 'descripcion' => 'Interés por pago fuera de plazo', 'monto' => 11.80, 'fecha_vencimiento' => $vence, ...$datos], $user);
+        $debitar()->assertJsonValidationErrors(['cod_motivo' => 'FD01']);
+        $this->en(fn () => Serie::create(['sucursal_id' => $this->factura->sucursal_id, 'tipo_comprobante' => '08', 'serie' => 'FD01', 'correlativo_actual' => 0, 'activo' => true, 'api_serie_id' => 1]));
+        $this->llamar('GET', "ventas/comprobantes/{$id}/nota-debito")->assertOk()->assertJsonPath('data.serie', 'FD01')->assertJsonPath('data.afectaciones', ['10']);
+        $debitar(['fecha_vencimiento' => today()->subDay()->toDateString(), 'cod_motivo' => '04'])->assertJsonValidationErrors(['fecha_vencimiento', 'cod_motivo']);
+        $debitar(['tip_afe_igv' => '20'])->assertJsonValidationErrors('tip_afe_igv');
+        $debitar([], $this->crearUsuarioConRol($this->empresa, 'Almacenero', 'al@test.pe'))->assertForbidden();
+
+        $nd = $debitar()->assertCreated()->assertJsonPath('data.numero', 'FD01-1')->assertJsonPath('data.total', '11.80')->assertJsonPath('data.igv', '1.80')->json('data.id');
+        $enviado = end($this->recibidos);
+        $this->assertSame(['01', 'F001', '01', 'Intereses por mora', 'ZZ', 11.8], [$enviado['doc_afectado_tipo'], $enviado['doc_afectado_serie'], $enviado['cod_motivo'], $enviado['des_motivo'], $enviado['items'][0]['unidad'], $enviado['items'][0]['precio_unitario']]);
+        $this->assertSame([], array_intersect_key($enviado, array_flip(['forma_pago', 'cuotas', 'fecha_vencimiento'])));
+        $this->assertSame('aceptado', $this->procesar($nd)->sunat_estado);
+        $this->assertSame(8.0, $this->hay($this->producto), 'no mueve stock');
+
+        // La factura no cambia: lo que se puede acreditar sigue igual y no se puede dar de baja.
+        $this->seriesDeNotas();
+        $this->llamar('GET', "ventas/comprobantes/{$id}/nota-credito")->assertJsonPath('data.saldo', '23.60');
+        $this->darDeBaja($id)->assertUnprocessable()->assertJsonPath('message', fn ($m) => str_contains($m, 'débito'));
+        $this->llamar('GET', 'ventas/comprobantes?tipo=08')->assertJsonCount(1, 'data');
+
+        $this->llamar('GET', 'cuentas/cobrar')->assertJsonCount(1, 'data')->assertJsonPath('data.0.numero', 'FD01-1')->assertJsonPath('data.0.saldo', '11.80');
+        $this->llamar('GET', "cuentas/cobrar/{$nd}")->assertJsonPath('data.cuotas.0.fecha_pago', $vence);
+        $this->cobrar($nd, 11.81)->assertJsonValidationErrors('monto');
+        $this->cobrar($nd, 11.80)->assertCreated();
+        $this->llamar('GET', 'cuentas/cobrar')->assertJsonCount(0, 'data');
+        $this->llamar('GET', "caja/turnos/{$turno}")->assertJsonPath('data.resumen.metodos.yape.ingresos', '35.40');
+
+        // Sobre una venta al crédito, su deuda sigue aparte.
+        $credito = $this->aceptada($this->alCredito([[23.60, 30]]));
+        $this->procesar($this->llamar('POST', "ventas/comprobantes/{$credito}/nota-debito", ['cod_motivo' => '03', 'des_motivo' => 'Penalidad',
+            'descripcion' => 'Penalidad por contrato', 'monto' => 5.90, 'fecha_vencimiento' => $vence])->assertCreated()->json('data.id'));
+        $this->llamar('GET', "cuentas/cobrar/{$credito}")->assertJsonPath('data.saldo', '23.60');
+        $this->assertSame('29.50', $this->llamar('GET', 'cuentas/cobrar/resumen')->json('data.total'));
     }
 
     /** @param list<array{0: float, 1: int}> $cuotas monto y días */
