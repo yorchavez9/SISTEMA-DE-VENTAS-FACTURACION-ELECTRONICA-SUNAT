@@ -2,6 +2,7 @@
 
 namespace App\Modules\Saas\Support;
 
+use App\Models\Comprobante;
 use App\Models\Cuenta;
 use App\Models\Empresa;
 use App\Models\Sucursal;
@@ -34,6 +35,14 @@ final class LimitesPlan
     public function exigirSucursal(Empresa $empresa): void
     {
         $this->exigir($empresa->cuenta, 'max_sucursales', fn () => Sucursal::query()->count(), 'sucursales por empresa');
+    }
+
+    /** Comprobantes emitidos en el mes por todas las empresas de la cuenta. */
+    public function exigirComprobante(Empresa $empresa): void
+    {
+        $this->exigir($empresa->cuenta, 'max_comprobantes_mes', fn () => Comprobante::query()->withoutGlobalScopes()
+            ->whereIn('empresa_id', $empresa->cuenta->empresas()->select('id'))
+            ->whereDate('fecha_emision', '>=', now()->startOfMonth())->count(), 'comprobantes por mes');
     }
 
     /** @return array{empresas: int, usuarios: int} */

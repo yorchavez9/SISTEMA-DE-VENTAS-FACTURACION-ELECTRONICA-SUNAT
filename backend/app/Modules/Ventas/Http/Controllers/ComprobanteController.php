@@ -1,0 +1,145 @@
+<?php
+
+namespace App\Modules\Ventas\Http\Controllers;
+
+use App\Core\Http\ListQuery;
+use App\Core\Tenancy\EmpresaContext;
+use App\Http\Controllers\Controller;
+use App\Integrations\SunatApi\Exceptions\ApiFacturacionException;
+use App\Models\Almacen;
+use App\Models\Comprobante;
+use App\Models\EmpresaIntegracion;
+use App\Models\ListaPrecio;
+use App\Models\Producto;
+use App\Models\Serie;
+use App\Modules\Ventas\Jobs\EmitirComprobante;
+use App\Modules\Ventas\Services\EmisorSunat;
+use App\Modules\Ventas\Services\PreparadorVenta;
+use App\Modules\Ventas\Services\RegistrarVenta;
+use App\Modules\Ventas\Services\ResumenBoletas;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Http\Response;
+use Illuminate\Validation\Rule;
+
+final class ComprobanteController extends Controller
+{
+    private const TIPOS = [Comprobante::FACTURA, Comprobante::BOLETA];
+
+    public function index(Request $request): AnonymousResourceCollection
+    {
+        $f = $request->validate([
+            'tipo' => ['nullable', Rule::in(self::TIPOS)],
+            'sunat_estado' => ['nullable', Rule::in(Comprobante::ESTADOS_SUNAT)],
+            'desde' => ['nullable', 'date_format:Y-m-d'],
+            'hasta' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+        $query = Comprobante::query()->with('usuario:id,name')
+            ->when($f['tipo'] ?? null, fn ($q, $v) => $q->where('tipo_comprobante', $v))
+            ->when($f['sunat_estado'] ?? null, fn ($q, $v) => $q->where('sunat_estado', $v))
+            ->when($f['desde'] ?? null, fn ($q, $v) => $q->whereDate('fecha_emision', '>=', $v))
+            ->when($f['hasta'] ?? null, fn ($q, $v) => $q->whereDate('fecha_emision', '<=', $v));
+
+        return JsonResource::collection(ListQuery::paginate(
+            $query, $request, ['numero', 'cliente_nombre', 'cliente_num_doc'], ['id', 'total'], '-id'));
+    }
+
+    public function show(int $id): JsonResponse
+    {
+        return response()->json(['data' => $this->cargar($id)]);
+    }
+
+    /** Todo lo que necesita el formulario de venta. */
+    public function opciones(PreparadorVenta $preparador, EmpresaContext $context): JsonResponse
+    {
+        return response()->json(['data' => [
+            'puede_emitir' => (bool) EmpresaIntegracion::query()->first()?->estaVerificada(),
+            'tasa_igv' => $preparador->tasaIgv(),
+            'boleta_envio' => $context->require()->boleta_envio_default,
+            'series' => Serie::query()->with('sucursal:id,nombre')->whereIn('tipo_comprobante', self::TIPOS)
+                ->where('activo', true)->whereNotNull('api_serie_id')->orderBy('tipo_comprobante')->orderBy('serie')
+                ->get(['id', 'sucursal_id', 'tipo_comprobante', 'serie']),
+            'almacenes' => Almacen::query()->where('activo', true)->orderByDesc('es_principal')->orderBy('nombre')
+                ->get(['id', 'sucursal_id', 'nombre']),
+            'listas_precio' => ListaPrecio::query()->orderBy('nombre')->get(['id', 'nombre']),
+        ]]);
+    }
+
+    /** Buscador de la venta: precio y stock, sin costos. */
+    public function productos(Request $request): AnonymousResourceCollection
+    {
+        $almacen = $request->validate(['almacen_id' => ['required', 'integer']])['almacen_id'];
+        $query = Producto::query()->where('activo', true)
+            ->select(['id', 'tipo', 'sku', 'codigo_barras', 'nombre', 'unidad', 'precio_venta', 'afecto_icbper'])
+            ->with(['precios', 'stocks' => fn ($q) => $q->select(['id', 'producto_id', 'cantidad'])->where('almacen_id', $almacen)]);
+        $pagina = ListQuery::paginate($query, $request, ['nombre', 'sku', 'codigo_barras'], ['nombre'], 'nombre');
+
+        return JsonResource::collection($pagina->through(fn (Producto $p) => [
+            ...$p->only(['id', 'sku', 'nombre', 'unidad', 'precio_venta', 'precios']),
+            'stock' => $p->tipo === 'bien' ? ($p->stocks->first()?->cantidad ?? '0') : null, // null = servicio
+        ]));
+    }
+
+    public function calcular(Request $request, PreparadorVenta $preparador): JsonResponse
+    {
+        $venta = $preparador->preparar($request->all(), $request->user(), completa: false);
+
+        return response()->json(['data' => [...$venta['cabecera'], 'lineas' => array_column($venta['items'], 'total')]]);
+    }
+
+    public function store(Request $request, RegistrarVenta $registrar): JsonResponse
+    {
+        return response()->json(['data' => $registrar->emitir($request->all(), $request->user())], 201);
+    }
+
+    /** Reintenta uno con error, consulta uno sin respuesta o envía uno diferido. */
+    public function enviar(int $id, EmisorSunat $emisor): JsonResponse
+    {
+        $c = Comprobante::query()->with(['items', 'cuotas'])->findOrFail($id);
+        abort_if($c->estado === 'anulado' || $c->sunat_estado === Comprobante::ACEPTADO, 422, 'Este comprobante no necesita enviarse.');
+
+        if ($c->api_id !== null && in_array($c->sunat_estado, [Comprobante::PENDIENTE, Comprobante::RECHAZADO], true)) {
+            abort_if($c->resumen_id !== null && $c->sunat_estado === Comprobante::PENDIENTE
+                && ! ResumenBoletas::pendientes(Comprobante::query())->whereKey($id)->exists(), 422, 'La boleta ya está en un resumen en proceso.');
+            ApiFacturacionException::exigir($emisor->enviar($c));
+            if ($c->envio_modo === 'resumen') {
+                $c->update(['envio_modo' => 'individual', 'resumen_id' => null]);
+            }
+        } elseif ($c->sunat_estado === Comprobante::ERROR) {
+            $c->update(['sunat_estado' => Comprobante::POR_ENVIAR, 'envio_error' => null]);
+        }
+        EmitirComprobante::dispatch($c->empresa_id, $c->id);
+
+        return response()->json(['data' => $this->cargar($id)]);
+    }
+
+    public function anular(Request $request, int $id, RegistrarVenta $registrar): JsonResponse
+    {
+        $registrar->anular($id, $request->user());
+
+        return response()->json(['data' => $this->cargar($id)]);
+    }
+
+    public function archivo(Request $request, int $id, string $archivo, EmisorSunat $emisor): Response
+    {
+        $formato = $request->validate(['formato' => ['nullable', Rule::in(['a4', 'a5', 'ticket-80', 'ticket-58'])]])['formato'] ?? 'a4';
+        $c = Comprobante::findOrFail($id);
+        abort_if($c->api_id === null, 422, 'El comprobante todavía no se envió a la API.');
+
+        $r = ApiFacturacionException::exigir($emisor->api()->archivo($c, $archivo, $archivo === 'pdf' ? $formato : null));
+        [$tipo, $extension] = ['pdf' => ['application/pdf', 'pdf'], 'xml' => ['application/xml', 'xml'], 'cdr' => ['application/zip', 'zip']][$archivo];
+        abort_if(str_contains((string) $r->contentType, 'json'), 422, 'La API todavía no tiene ese archivo.');
+
+        return response($r->cuerpo, 200, [
+            'Content-Type' => $tipo, 'X-Content-Type-Options' => 'nosniff',
+            'Content-Disposition' => ($archivo === 'pdf' ? 'inline' : 'attachment')."; filename=\"{$c->numero}.{$extension}\"",
+        ]);
+    }
+
+    private function cargar(int $id): Comprobante
+    {
+        return Comprobante::query()->with(['items', 'cuotas', 'usuario:id,name', 'sucursal:id,nombre', 'almacen:id,nombre', 'resumen:id,fecha_resumen,estado'])->findOrFail($id);
+    }
+}

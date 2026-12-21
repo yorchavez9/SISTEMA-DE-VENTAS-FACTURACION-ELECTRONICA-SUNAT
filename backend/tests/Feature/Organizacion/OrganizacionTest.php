@@ -145,6 +145,27 @@ class OrganizacionTest extends TestCase
         Http::assertNotSent(fn (Request $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/sucursales'));
     }
 
+    public function test_la_numeracion_continua_desde_la_api_y_nunca_retrocede(): void
+    {
+        foreach (['F001', 'F002'] as $s) {
+            $this->llamar('POST', 'series', $this->serie('01', $s))->assertCreated();
+        }
+        $this->en(fn () => Serie::where('serie', 'F002')->update(['correlativo_actual' => 9]));
+        $this->conectarApi();
+        Http::fake([
+            self::URL.'/sucursales*' => Http::response(['estado' => 'exito', 'datos' => [['id' => 7, 'cod_local' => '0000']]]),
+            self::URL.'/series*' => Http::sequence()
+                ->push(['estado' => 'exito', 'datos' => [['id' => 11, 'tipo' => '01', 'serie' => 'F001', 'correlativo' => 5], ['id' => 12, 'tipo' => '01', 'serie' => 'F002', 'correlativo' => 3]]])
+                ->push(['estado' => 'exito', 'datos' => [['id' => 11, 'tipo' => '01', 'serie' => 'F001', 'correlativo' => 8]]]),
+        ]);
+        $numeros = fn () => $this->en(fn () => Serie::orderBy('serie')->pluck('correlativo_actual')->map(fn ($n) => (int) $n)->all());
+
+        $this->llamar('POST', 'series/sincronizar')->assertOk();
+        $this->assertSame([5, 9], $numeros());
+        $this->llamar('POST', 'series/sincronizar')->assertOk(); // ya vinculadas: solo se actualiza la numeración
+        $this->assertSame([8, 9], $numeros());
+    }
+
     public function test_fallo_de_api_conserva_lo_local_y_guarda_el_error(): void
     {
         $this->conectarApi();

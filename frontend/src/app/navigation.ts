@@ -38,7 +38,7 @@ export const navegacion: NavGroup[] = [
     icono: ShoppingCartIcon,
     items: [
       { titulo: 'Punto de venta', ruta: '/pos', permiso: 'pos.usar', fase: 'F5' },
-      { titulo: 'Comprobantes', ruta: '/ventas/comprobantes', permiso: 'ventas.ver', fase: 'F4' },
+      { titulo: 'Comprobantes', ruta: '/ventas/comprobantes', permiso: 'ventas.ver' },
       { titulo: 'Notas de crédito/débito', ruta: '/ventas/notas', permiso: 'ventas.ver', fase: 'F6' },
       { titulo: 'Cotizaciones', ruta: '/ventas/cotizaciones', permiso: 'cotizaciones.ver', fase: 'F9' },
       { titulo: 'Notas de venta', ruta: '/ventas/notas-venta', permiso: 'cotizaciones.ver', fase: 'F9' },
@@ -50,7 +50,7 @@ export const navegacion: NavGroup[] = [
     icono: ReceiptTextIcon,
     items: [
       { titulo: 'Monitor', ruta: '/facturacion/monitor', permiso: 'facturacion.ver', fase: 'F4' },
-      { titulo: 'Resúmenes diarios', ruta: '/facturacion/resumenes', permiso: 'facturacion.resumenes', fase: 'F4' },
+      { titulo: 'Resúmenes diarios', ruta: '/facturacion/resumenes', permiso: 'facturacion.resumenes' },
       { titulo: 'Bajas y reversiones', ruta: '/facturacion/bajas', permiso: 'facturacion.bajas', fase: 'F6' },
       { titulo: 'Retenciones', ruta: '/facturacion/retenciones', permiso: 'facturacion.retenciones', fase: 'F10' },
       { titulo: 'Percepciones', ruta: '/facturacion/percepciones', permiso: 'facturacion.percepciones', fase: 'F10' },

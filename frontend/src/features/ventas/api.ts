@@ -1,0 +1,164 @@
+import { isAxiosError } from 'axios'
+import { http } from '@/lib/http'
+import type { ListParams, Paginated } from '@/types/api'
+
+export const FACTURA = '01'
+export const TIPOS_COMPROBANTE: Record<string, string> = { '01': 'Factura', '03': 'Boleta' }
+
+export type EstadoSunat = 'por_enviar' | 'error' | 'pendiente' | 'enviado' | 'aceptado' | 'rechazado' | 'anulado'
+
+export const ESTADOS_SUNAT: Record<EstadoSunat, { titulo: string; variante: 'default' | 'secondary' | 'outline' | 'destructive' }> = {
+  por_enviar: { titulo: 'Por enviar', variante: 'outline' },
+  error: { titulo: 'Con error', variante: 'destructive' },
+  pendiente: { titulo: 'Pendiente', variante: 'outline' },
+  enviado: { titulo: 'Enviado', variante: 'secondary' },
+  aceptado: { titulo: 'Aceptado', variante: 'default' },
+  rechazado: { titulo: 'Rechazado', variante: 'destructive' },
+  anulado: { titulo: 'Anulado', variante: 'secondary' },
+}
+
+export type EstadoResumen = 'por_enviar' | 'sin_respuesta' | 'error' | 'enviado' | 'aceptado' | 'rechazado'
+
+export interface Resumen {
+  id: number
+  fecha_resumen: string
+  cantidad: number
+  total: string
+  estado: EstadoResumen
+  api_id: number | null
+  sunat_codigo: string | null
+  sunat_mensaje: string | null
+  envio_error: string | null
+  created_at: string
+  /** null = lo generó la tarea nocturna. */
+  usuario: { id: number; name: string } | null
+  boletas?: { id: number; numero: string; cliente_nombre: string; total: string; sunat_estado: EstadoSunat; sunat_mensaje: string | null }[]
+}
+
+export interface Totales {
+  gravadas: string
+  exoneradas: string
+  inafectas: string
+  descuentos: string
+  isc: string
+  igv: string
+  icbper: string
+  total: string
+  tasa_igv: string
+  detraccion: { cod_bien: string; descripcion: string; porcentaje: string; monto: string; cta_banco: string | null } | null
+}
+
+export interface Comprobante extends Totales {
+  id: number
+  tipo_comprobante: string
+  numero: string
+  fecha_emision: string
+  fecha_vencimiento: string | null
+  forma_pago: 'contado' | 'credito'
+  cliente_tipo_doc: string
+  cliente_num_doc: string
+  cliente_nombre: string
+  cliente_direccion: string | null
+  observacion: string | null
+  estado: 'emitido' | 'anulado'
+  envio_modo: 'individual' | 'diferido' | 'resumen'
+  resumen?: { id: number; fecha_resumen: string; estado: EstadoResumen } | null
+  sunat_estado: EstadoSunat
+  sunat_codigo: string | null
+  sunat_mensaje: string | null
+  sunat_notas: string[] | null
+  api_id: number | null
+  api_total: string | null
+  envio_error: string | null
+  created_at: string
+  usuario?: { id: number; name: string } | null
+  sucursal?: { id: number; nombre: string }
+  almacen?: { id: number; nombre: string }
+  items?: {
+    id: number
+    codigo: string
+    descripcion: string
+    unidad: string
+    cantidad: string
+    precio_unitario: string
+    descuento: string
+    total: string
+  }[]
+  cuotas?: { id: number; numero: number; monto: string; fecha_pago: string }[]
+}
+
+export interface OpcionesVenta {
+  puede_emitir: boolean
+  tasa_igv: string
+  boleta_envio: 'individual' | 'resumen'
+  series: { id: number; sucursal_id: number; tipo_comprobante: string; serie: string; sucursal: { id: number; nombre: string } }[]
+  almacenes: { id: number; sucursal_id: number; nombre: string }[]
+  listas_precio: { id: number; nombre: string }[]
+}
+
+export interface ProductoVenta {
+  id: number
+  sku: string
+  nombre: string
+  unidad: string
+  precio_venta: string
+  precios: { lista_precio_id: number; cantidad_minima: string; precio: string }[]
+  /** null = servicio, no lleva stock. */
+  stock: string | null
+}
+
+export const ventasKeys = {
+  todo: ['ventas'] as const,
+  lista: ['ventas', 'lista'] as const,
+  detalle: (id: number) => ['ventas', 'detalle', id] as const,
+  opciones: ['ventas', 'opciones'] as const,
+  productos: ['ventas', 'productos'] as const,
+  resumenes: ['ventas', 'resumenes'] as const,
+}
+
+export const ventasApi = {
+  opciones: async () => (await http.get<{ data: OpcionesVenta }>('/ventas/opciones')).data.data,
+  productos: async (params: ListParams) => (await http.get<Paginated<ProductoVenta>>('/ventas/productos', { params })).data,
+  calcular: async (input: unknown, signal?: AbortSignal) =>
+    (await http.post<{ data: Totales & { lineas: string[] } }>('/ventas/calcular', input, { signal })).data.data,
+  emitir: async (input: unknown, clave: string) =>
+    (await http.post<{ data: Comprobante }>('/ventas/comprobantes', input, { headers: { 'Idempotency-Key': clave } })).data.data,
+  listar: async (params: ListParams) => (await http.get<Paginated<Comprobante>>('/ventas/comprobantes', { params })).data,
+  ver: async (id: number) => (await http.get<{ data: Comprobante }>(`/ventas/comprobantes/${id}`)).data.data,
+  enviar: async (id: number) => (await http.post<{ data: Comprobante }>(`/ventas/comprobantes/${id}/enviar`)).data.data,
+  anular: async (id: number) => (await http.post<{ data: Comprobante }>(`/ventas/comprobantes/${id}/anular`)).data.data,
+  archivo: async (id: number, archivo: 'pdf' | 'xml' | 'cdr', formato?: string) => {
+    try {
+      return (await http.get<Blob>(`/ventas/comprobantes/${id}/${archivo}`, { params: { formato }, responseType: 'blob' })).data
+    } catch (e) {
+      // El error también llega como Blob: se convierte para poder mostrar su mensaje.
+      if (isAxiosError(e) && e.response?.data instanceof Blob) {
+        e.response.data = await e.response.data.text().then(JSON.parse).catch(() => ({}))
+      }
+      throw e
+    }
+  },
+}
+
+export const resumenesApi = {
+  listar: async (params: ListParams) => (await http.get<Paginated<Resumen>>('/facturacion/resumenes', { params })).data,
+  pendientes: async () =>
+    (await http.get<{ data: { fecha: string; cantidad: number; total: string; vencido: boolean }[] }>('/facturacion/resumenes/pendientes')).data.data,
+  ver: async (id: number) => (await http.get<{ data: Resumen }>(`/facturacion/resumenes/${id}`)).data.data,
+  generar: async (fecha: string) => (await http.post<{ data: Resumen }>('/facturacion/resumenes', { fecha })).data.data,
+  consultar: async (id: number) => (await http.post<{ data: Resumen }>(`/facturacion/resumenes/${id}/consultar`)).data.data,
+}
+
+export const resumenEnCurso = (r: Pick<Resumen, 'estado'>) => r.estado === 'por_enviar' || r.estado === 'enviado' || r.estado === 'sin_respuesta'
+
+/** Todavía puede cambiar solo: conviene seguir consultando. */
+export const enCurso = (c: Pick<Comprobante, 'sunat_estado' | 'envio_modo'>) =>
+  c.sunat_estado === 'por_enviar' || c.sunat_estado === 'enviado' || (c.sunat_estado === 'pendiente' && c.envio_modo === 'individual')
+
+/** Precio de la lista para esa cantidad; si no tiene, el precio normal. */
+export function precioDe(p: Pick<ProductoVenta, 'precio_venta' | 'precios'>, listaId: number | null, cantidad: string): string {
+  const tramo = p.precios
+    .filter((x) => x.lista_precio_id === listaId && Number(cantidad) >= Number(x.cantidad_minima))
+    .sort((a, b) => Number(b.cantidad_minima) - Number(a.cantidad_minima))[0]
+  return tramo?.precio ?? p.precio_venta
+}

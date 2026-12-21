@@ -1,0 +1,90 @@
+<?php
+
+namespace App\Models;
+
+use App\Core\Tenancy\BelongsToEmpresa;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
+
+/** Factura o boleta. Los importes y datos del cliente no cambian después de emitir. */
+class Comprobante extends Model
+{
+    use BelongsToEmpresa;
+
+    public const FACTURA = '01';
+
+    public const BOLETA = '03';
+
+    public const POR_ENVIAR = 'por_enviar';
+
+    /** La API rechazó los datos: requiere que alguien intervenga. */
+    public const ERROR = 'error';
+
+    public const PENDIENTE = 'pendiente';
+
+    public const ENVIADO = 'enviado';
+
+    public const ACEPTADO = 'aceptado';
+
+    public const RECHAZADO = 'rechazado';
+
+    public const ANULADO = 'anulado';
+
+    public const ESTADOS_SUNAT = [
+        self::POR_ENVIAR, self::ERROR, self::PENDIENTE, self::ENVIADO, self::ACEPTADO, self::RECHAZADO, self::ANULADO,
+    ];
+
+    protected $fillable = [
+        'sucursal_id', 'almacen_id', 'serie_id', 'tipo_comprobante', 'serie', 'correlativo', 'numero', 'fecha_emision',
+        'fecha_vencimiento', 'moneda', 'forma_pago', 'tercero_id', 'cliente_tipo_doc', 'cliente_num_doc', 'cliente_nombre',
+        'cliente_direccion', 'gravadas', 'exoneradas', 'inafectas', 'descuentos', 'isc', 'igv', 'icbper', 'total', 'tasa_igv',
+        'detraccion', 'observacion', 'estado', 'envio_modo', 'sunat_estado', 'sunat_codigo', 'sunat_mensaje', 'sunat_notas',
+        'hash_cpe', 'api_id', 'api_total', 'envio_error', 'user_id', 'resumen_id',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            ...array_fill_keys(['gravadas', 'exoneradas', 'inafectas', 'descuentos', 'isc', 'igv', 'icbper', 'total', 'api_total'], 'decimal:2'),
+            'tasa_igv' => 'decimal:4', 'fecha_emision' => 'date:Y-m-d', 'fecha_vencimiento' => 'date:Y-m-d',
+            'detraccion' => 'array', 'sunat_notas' => 'array',
+        ];
+    }
+
+    public function items(): HasMany
+    {
+        return $this->hasMany(ComprobanteItem::class)->orderBy('id');
+    }
+
+    public function cuotas(): HasMany
+    {
+        return $this->hasMany(ComprobanteCuota::class)->orderBy('numero');
+    }
+
+    public function sucursal(): BelongsTo
+    {
+        return $this->belongsTo(Sucursal::class);
+    }
+
+    public function almacen(): BelongsTo
+    {
+        return $this->belongsTo(Almacen::class);
+    }
+
+    public function resumen(): BelongsTo
+    {
+        return $this->belongsTo(ResumenDiario::class, 'resumen_id');
+    }
+
+    public function usuario(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'user_id');
+    }
+
+    public function movimientos(): MorphMany
+    {
+        return $this->morphMany(MovimientoInventario::class, 'documento')->orderBy('id');
+    }
+}

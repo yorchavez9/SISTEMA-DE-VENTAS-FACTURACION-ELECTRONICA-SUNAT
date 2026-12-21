@@ -2,6 +2,7 @@
 
 // Reglas usadas por el sistema; las que falten caen al idioma de respaldo.
 return [
+    'after' => 'El campo :attribute debe ser una fecha posterior a hoy.',
     'boolean' => 'El campo :attribute debe ser verdadero o falso.',
     'date' => 'El campo :attribute no es una fecha válida.',
     'date_format' => 'El campo :attribute no tiene el formato correcto.',
@@ -54,6 +55,8 @@ return [
         'porcentaje_isc' => 'porcentaje de ISC', 'detraccion_tasa_id' => 'detracción', 'precio_venta' => 'precio de venta',
         'precio_compra' => 'precio de compra', 'stock_minimo' => 'stock mínimo', 'precios.*.lista_precio_id' => 'lista',
         'precios.*.cantidad_minima' => 'cantidad mínima', 'precios.*.precio' => 'precio',
+        'serie_id' => 'serie', 'tercero_id' => 'cliente', 'forma_pago' => 'forma de pago', 'items.*.precio_unitario' => 'precio',
+        'items.*.descuento' => 'descuento', 'cuotas.*.monto' => 'monto', 'cuotas.*.fecha_pago' => 'fecha de pago',
         'almacen_id' => 'almacén', 'almacen_destino_id' => 'almacén de destino', 'observacion' => 'motivo', 'items' => 'productos',
         'items.*.producto_id' => 'producto', 'items.*.cantidad' => 'cantidad', 'items.*.costo_unitario' => 'costo', 'costo_unitario' => 'costo',
         'descripcion' => 'descripción', 'contrasena_certificado' => 'contraseña del certificado', 'nrus_categoria' => 'categoría',

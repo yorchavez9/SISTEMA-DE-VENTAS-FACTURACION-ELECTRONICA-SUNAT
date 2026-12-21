@@ -6,6 +6,7 @@ use App\Core\Http\ListQuery;
 use App\Core\Tenancy\EmpresaContext;
 use App\Http\Controllers\Controller;
 use App\Models\Almacen;
+use App\Models\Comprobante;
 use App\Models\MovimientoInventario;
 use App\Models\OperacionInventario;
 use App\Models\Stock;
@@ -47,8 +48,9 @@ final class AlmacenController extends Controller
     {
         $almacen = Almacen::findOrFail($id);
         abort_if(MovimientoInventario::query()->where('almacen_id', $id)->exists()
-            || OperacionInventario::query()->where('almacen_id', $id)->orWhere('almacen_destino_id', $id)->exists(),
-            422, 'El almacén tiene movimientos de inventario. Desactívelo en lugar de eliminarlo.');
+            || OperacionInventario::query()->where('almacen_id', $id)->orWhere('almacen_destino_id', $id)->exists()
+            || Comprobante::query()->where('almacen_id', $id)->exists(),
+            422, 'El almacén tiene ventas o movimientos de inventario. Desactívelo en lugar de eliminarlo.');
         $almacen->delete();
 
         return response()->json(['message' => 'Almacén eliminado.']);

@@ -62,7 +62,14 @@ const CONSULTADOS = [
   'condicion_ruc',
 ] as const
 
-export function TerceroDialog({ tercero: t, rol, onCerrar }: { tercero: Tercero | null; rol: 'cliente' | 'proveedor'; onCerrar: () => void }) {
+interface Props {
+  tercero: Tercero | null
+  rol: 'cliente' | 'proveedor'
+  onGuardado?: (t: Tercero) => void
+  onCerrar: () => void
+}
+
+export function TerceroDialog({ tercero: t, rol, onGuardado, onCerrar }: Props) {
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
@@ -114,15 +121,17 @@ export function TerceroDialog({ tercero: t, rol, onCerrar }: { tercero: Tercero 
       queryKey={tercerosKeys.todo}
       titulo={t ? 'Editar registro' : rol === 'cliente' ? 'Nuevo cliente' : 'Nuevo proveedor'}
       descripcion="Con RUC o DNI puede traer los datos automáticamente."
-      guardar={(v) =>
-        tercerosApi.guardar(t?.id ?? null, {
+      guardar={async (v) => {
+        const guardado = await tercerosApi.guardar(t?.id ?? null, {
           ...v,
           // El estado del contribuyente solo corresponde a un RUC.
           estado_ruc: v.tipo_doc === '6' ? v.estado_ruc : '',
           condicion_ruc: v.tipo_doc === '6' ? v.condicion_ruc : '',
           dias_credito: Number(v.dias_credito),
         })
-      }
+        onGuardado?.(guardado)
+        return guardado
+      }}
       onCerrar={onCerrar}
     >
       <CampoSelect control={control} name="tipo_doc" label="Tipo de documento" opciones={TIPOS_DOC} />

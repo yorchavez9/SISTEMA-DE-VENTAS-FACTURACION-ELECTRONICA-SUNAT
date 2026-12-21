@@ -5,6 +5,7 @@ namespace App\Modules\Terceros\Http\Controllers;
 use App\Core\Http\ListQuery;
 use App\Http\Controllers\Controller;
 use App\Integrations\ApisPeru\ConsultaDocumento;
+use App\Models\Comprobante;
 use App\Models\Tercero;
 use App\Modules\Terceros\Support\ValidadorTercero;
 use Illuminate\Http\JsonResponse;
@@ -19,8 +20,10 @@ final class TerceroController extends Controller
 
     public function index(Request $request): AnonymousResourceCollection
     {
-        $rol = $request->validate(['rol' => ['nullable', Rule::in(['cliente', 'proveedor'])]])['rol'] ?? null;
-        $query = Tercero::query()->when($rol, fn ($q, string $v) => $q->where('es_'.$v, true));
+        $f = $request->validate(['rol' => ['nullable', Rule::in(['cliente', 'proveedor'])], 'activo' => ['nullable', 'boolean']]);
+        $query = Tercero::query()
+            ->when($f['rol'] ?? null, fn ($q, string $v) => $q->where('es_'.$v, true))
+            ->when(isset($f['activo']), fn ($q) => $q->where('activo', (bool) $f['activo']));
 
         return JsonResource::collection(ListQuery::paginate(
             $query, $request, ['razon_social', 'nombre_comercial', 'num_doc'], ['razon_social', 'num_doc', 'created_at'], 'razon_social'));
@@ -42,7 +45,9 @@ final class TerceroController extends Controller
     // Desde F4, la clave foránea de comprobantes impedirá borrar terceros con movimientos.
     public function destroy(int $id): JsonResponse
     {
-        Tercero::findOrFail($id)->delete();
+        $tercero = Tercero::findOrFail($id);
+        abort_if(Comprobante::query()->where('tercero_id', $id)->exists(), 422, 'Tiene comprobantes emitidos. Desactívelo en lugar de eliminarlo.');
+        $tercero->delete();
 
         return response()->json(['message' => 'Registro eliminado.']);
     }

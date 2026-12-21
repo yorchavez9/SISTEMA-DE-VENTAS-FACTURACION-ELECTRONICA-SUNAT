@@ -34,7 +34,7 @@ export interface Movimiento {
   saldo_costo_promedio?: string | null
   created_at: string
   usuario?: { id: number; name: string } | null
-  documento?: { numero: number; observacion: string | null } | null
+  documento?: { numero: number | string; observacion: string | null } | null
   producto?: { id: number; sku: string; nombre: string; unidad: string }
 }
 
@@ -59,6 +59,9 @@ export const TIPOS: Record<TipoOperacion, { titulo: string; permiso: string; ayu
   conteo: { titulo: 'Conteo físico', permiso: 'inventario.inventario_fisico', ayuda: 'Escriba lo que contó: el sistema registra la diferencia.' },
   inicial: { titulo: 'Stock inicial', permiso: 'inventario.ajustar', ayuda: 'Solo para productos sin movimientos en el almacén.' },
 }
+
+/** Motivos del kardex que no son operaciones de inventario. */
+export const MOTIVOS: Record<string, string> = { venta: 'Venta', anulacion_venta: 'Anulación de venta' }
 
 export const inventarioKeys = {
   todo: ['inventario'] as const,

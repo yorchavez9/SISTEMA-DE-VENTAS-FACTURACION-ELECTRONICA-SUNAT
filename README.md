@@ -16,6 +16,8 @@ composer install
 cp .env.example .env && php artisan key:generate   # DB_DATABASE=sistema_ventas (MySQL)
 php artisan migrate --seed                           # permisos + datos demo
 php artisan serve --port=8000
+php artisan queue:work                               # otra terminal: envía los comprobantes a SUNAT
+php artisan schedule:work                            # otra terminal: retoma los envíos que quedaron pendientes
 
 # Frontend (otra terminal)
 cd frontend

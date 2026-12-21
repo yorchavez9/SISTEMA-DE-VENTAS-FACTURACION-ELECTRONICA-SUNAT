@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { inventarioApi, inventarioKeys, TIPOS, type Almacen, type Movimiento, type StockProducto, type TipoOperacion } from './api'
+import { inventarioApi, inventarioKeys, MOTIVOS, TIPOS, type Almacen, type Movimiento, type StockProducto, type TipoOperacion } from './api'
 import { useSesion } from '@/features/auth/sesion-context'
 import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -40,7 +40,7 @@ export function KardexDialog({ producto, almacenes, almacenInicial, onCerrar }: 
         cell: ({ row: { original: m } }) => (
           <div className="grid max-w-56 leading-tight whitespace-normal">
             <span>
-              {TIPOS[m.motivo as TipoOperacion]?.titulo ?? m.motivo}
+              {TIPOS[m.motivo as TipoOperacion]?.titulo ?? MOTIVOS[m.motivo] ?? m.motivo}
               {m.documento && ` N.º ${m.documento.numero}`}
             </span>
             <span className="text-muted-foreground text-xs">{[m.documento?.observacion, m.usuario?.name].filter(Boolean).join(' · ')}</span>

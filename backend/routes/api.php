@@ -23,6 +23,8 @@ use App\Modules\Seguridad\Http\Controllers\PermisoController;
 use App\Modules\Seguridad\Http\Controllers\RolController;
 use App\Modules\Seguridad\Http\Controllers\UsuarioController;
 use App\Modules\Terceros\Http\Controllers\TerceroController;
+use App\Modules\Ventas\Http\Controllers\ComprobanteController;
+use App\Modules\Ventas\Http\Controllers\ResumenController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -162,6 +164,32 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
         Route::get('operaciones', [OperacionController::class, 'index']);
         Route::get('operaciones/{id}', [OperacionController::class, 'show'])->whereNumber('id');
         Route::post('operaciones', [OperacionController::class, 'store'])->middleware('idempotente'); // permiso según el tipo
+    });
+
+    // Ventas
+    Route::controller(ComprobanteController::class)->prefix('ventas')->group(function () {
+        Route::middleware('can:ventas.crear')->group(function () {
+            Route::get('opciones', 'opciones');
+            Route::get('productos', 'productos');
+            Route::post('calcular', 'calcular');
+            Route::post('comprobantes', 'store')->middleware('idempotente');
+        });
+        Route::get('comprobantes', 'index')->middleware('can:ventas.ver');
+        Route::prefix('comprobantes/{id}')->whereNumber('id')->group(function () {
+            Route::get('/', 'show')->middleware('can:ventas.ver');
+            Route::get('{archivo}', 'archivo')->middleware(['can:ventas.ver', 'throttle:consulta'])->whereIn('archivo', ['pdf', 'xml', 'cdr']);
+            Route::post('enviar', 'enviar')->middleware(['can:facturacion.enviar', 'throttle:integracion']);
+            Route::post('anular', 'anular')->middleware('can:ventas.anular');
+        });
+    });
+
+    Route::controller(ResumenController::class)->prefix('facturacion/resumenes')->middleware('can:facturacion.resumenes')->group(function () {
+        Route::get('/', 'index');
+        Route::get('pendientes', 'pendientes');
+        Route::post('/', 'store')->middleware('throttle:integracion');
+        Route::get('{id}', 'show')->whereNumber('id');
+        Route::post('{id}/consultar', 'consultar')->whereNumber('id')->middleware('throttle:integracion');
+        Route::get('{id}/{archivo}', 'archivo')->whereNumber('id')->whereIn('archivo', ['xml', 'cdr'])->middleware('throttle:consulta');
     });
 
     // Organización

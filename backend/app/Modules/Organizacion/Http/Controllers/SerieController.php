@@ -6,6 +6,7 @@ use App\Core\Http\ListQuery;
 use App\Core\Tenancy\EmpresaContext;
 use App\Http\Controllers\Controller;
 use App\Integrations\SunatApi\Exceptions\ApiFacturacionException;
+use App\Models\Comprobante;
 use App\Models\Serie;
 use App\Models\Sucursal;
 use App\Modules\Organizacion\Enums\TipoSerie;
@@ -114,6 +115,7 @@ final class SerieController extends Controller
     {
         $serie = Serie::findOrFail($id);
         abort_if($serie->api_serie_id !== null, 422, 'La serie ya existe en la API de facturación: desactívela en lugar de eliminarla.');
+        abort_if(Comprobante::query()->where('serie_id', $id)->exists(), 422, 'La serie tiene comprobantes emitidos: desactívela en lugar de eliminarla.');
         $serie->delete();
 
         return response()->json(['message' => 'Serie eliminada.']);

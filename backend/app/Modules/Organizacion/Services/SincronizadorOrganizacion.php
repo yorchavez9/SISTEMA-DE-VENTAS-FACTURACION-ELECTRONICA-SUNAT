@@ -38,6 +38,7 @@ final class SincronizadorOrganizacion
         foreach (Sucursal::query()->whereNotNull('api_sucursal_id')->whereNotNull('api_error')->get() as $sucursal) {
             $this->sucursal($sucursal);
         }
+        $this->vincularSeries($api, Serie::query()->whereNotNull('api_serie_id')->get()); // actualiza la numeración
         $this->series(Serie::query()->whereNull('api_serie_id')->get());
     }
 
@@ -138,7 +139,7 @@ final class SincronizadorOrganizacion
     }
 
     /**
-     * Asigna el id de API a las series que ya existen allí.
+     * Asigna el id de API y la numeración a las series que ya existen allí.
      *
      * @param  Collection<int, Serie>  $series
      * @return Collection<int, Serie>|null las que no existen; null si no se pudo consultar
@@ -164,6 +165,11 @@ final class SincronizadorOrganizacion
 
                 if ($mismoTipo && ($fila['serie'] ?? null) === $s->serie && is_numeric($fila['id'] ?? null)) {
                     $s->update(['api_serie_id' => (int) $fila['id'], 'api_error' => null]);
+                    // Si ya se emitió con otra herramienta, se continúa desde ese número. Nunca retrocede.
+                    $usado = (int) ($fila['correlativo'] ?? 0);
+                    if (Serie::query()->whereKey($s->id)->where('correlativo_actual', '<', $usado)->update(['correlativo_actual' => $usado])) {
+                        $s->refresh();
+                    }
 
                     return true;
                 }

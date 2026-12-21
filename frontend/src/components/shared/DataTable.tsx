@@ -26,6 +26,8 @@ interface Props<T> {
   defaultSort?: string
   toolbar?: ReactNode
   vacio?: string
+  /** Si alguna fila visible lo cumple, la tabla se refresca sola cada pocos segundos. */
+  refrescarSi?: (fila: T) => boolean
 }
 
 /**
@@ -40,6 +42,7 @@ export function DataTable<T>({
   defaultSort,
   toolbar,
   vacio = 'No hay registros.',
+  refrescarSi,
 }: Props<T>) {
   const [page, setPage] = useState(1)
   const [perPage, setPerPage] = useState(15)
@@ -60,6 +63,7 @@ export function DataTable<T>({
     queryKey: [...queryKey, params],
     queryFn: () => fetcher(params),
     placeholderData: keepPreviousData,
+    refetchInterval: ({ state }) => (refrescarSi && state.data?.data.some(refrescarSi) ? 8000 : false),
   })
 
   const table = useReactTable({

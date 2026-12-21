@@ -5,6 +5,7 @@ namespace App\Modules\Inventario\Http\Controllers;
 use App\Core\Http\ListQuery;
 use App\Http\Controllers\Controller;
 use App\Models\Almacen;
+use App\Models\Comprobante;
 use App\Models\MovimientoInventario;
 use App\Models\OperacionInventario;
 use App\Models\Producto;
@@ -74,6 +75,7 @@ final class InventarioController extends Controller
         ]);
         $query = MovimientoInventario::query()
             ->with(['usuario:id,name', 'documento' => fn (MorphTo $m) => $m->constrain([
+                Comprobante::class => fn ($q) => $q->select(['id', 'numero', 'cliente_nombre as observacion']),
                 OperacionInventario::class => fn ($q) => $q->select(['id', 'numero', 'tipo', 'observacion']),
             ])])
             ->where(['producto_id' => $f['producto_id'], 'almacen_id' => $f['almacen_id']])

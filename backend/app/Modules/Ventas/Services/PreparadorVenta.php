@@ -1,0 +1,280 @@
+<?php
+
+namespace App\Modules\Ventas\Services;
+
+use App\Core\Tenancy\EmpresaContext;
+use App\Models\Almacen;
+use App\Models\Comprobante;
+use App\Models\EmpresaIntegracion;
+use App\Models\Producto;
+use App\Models\Serie;
+use App\Models\TasaTributaria;
+use App\Models\Tercero;
+use App\Models\User;
+use App\Modules\Ventas\Support\CalculadoraComprobante;
+use Brick\Math\BigDecimal;
+use Brick\Math\RoundingMode;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
+
+/** Valida una venta y calcula sus importes. No guarda nada: lo usan la vista previa y la emisión. */
+final class PreparadorVenta
+{
+    private const CONSUMIDOR_FINAL = ['cliente_tipo_doc' => '0', 'cliente_num_doc' => '99999999', 'cliente_nombre' => 'CONSUMIDOR FINAL', 'cliente_direccion' => null];
+
+    public function __construct(private readonly EmpresaContext $context, private readonly CalculadoraComprobante $calculadora) {}
+
+    /** Tasa que aplicará la API al emitir. */
+    public function tasaIgv(): string
+    {
+        return (string) (EmpresaIntegracion::query()->value('tasa_igv_vigente') ?? $this->context->require()->igv_rate_override ?? 18);
+    }
+
+    /**
+     * @param  array<string, mixed>  $entrada
+     * @param  bool  $completa  false en la vista previa: aún pueden faltar cliente y cuotas
+     * @return array{serie: Serie, cabecera: array<string, mixed>, items: list<array<string, mixed>>, cuotas: list<array<string, mixed>>, controla_stock: list<bool>}
+     */
+    public function preparar(array $entrada, User $user, bool $completa = true): array
+    {
+        $d = $this->validar($entrada);
+        $serie = Serie::query()->findOrFail($d['serie_id']);
+        $tipo = $serie->tipo_comprobante->value;
+        $factura = $tipo === Comprobante::FACTURA;
+        if ($factura && $this->context->require()->tax_regime === 'rus') {
+            $this->error('serie_id', 'El Nuevo RUS no emite facturas.');
+        }
+        if (Almacen::query()->whereKey($d['almacen_id'])->value('sucursal_id') !== $serie->sucursal_id) {
+            $this->error('almacen_id', 'El almacén debe ser de la misma sucursal que la serie.');
+        }
+
+        $productos = Producto::query()->with('precios')->findMany(array_column($d['items'], 'producto_id'))->keyBy('id');
+        $items = $this->items($d, $productos, $user);
+        $tasa = $this->tasaIgv();
+        $calculo = $this->calcular($items, $tasa);
+        foreach ($calculo['lineas'] as $i => $linea) {
+            $items[$i] = [...$items[$i], ...$linea];
+        }
+        $t = $calculo['totales'];
+        if (! BigDecimal::of($t['total'])->isPositive()) {
+            $this->error('items', 'El total debe ser mayor que cero.');
+        }
+
+        $detraccion = $factura ? $this->detraccion($productos, BigDecimal::of($t['total']), $completa) : null;
+        $cabecera = [
+            ...array_intersect_key($t, array_flip(['gravadas', 'exoneradas', 'inafectas', 'descuentos', 'isc', 'igv', 'icbper', 'total'])),
+            'tasa_igv' => $tasa, 'detraccion' => $detraccion,
+        ];
+        $cuotas = [];
+        if ($completa) {
+            $cuotas = $this->cuotas($d, BigDecimal::of($t['total'])->minus($detraccion['monto'] ?? 0));
+            $cabecera += [
+                ...$this->cliente($d['tercero_id'] ?? null, $factura, BigDecimal::of($t['total'])),
+                'almacen_id' => $d['almacen_id'], 'sucursal_id' => $serie->sucursal_id, 'tipo_comprobante' => $tipo,
+                'envio_modo' => $this->envioModo($d['envio_modo'] ?? null, $factura), 'forma_pago' => $d['forma_pago'], 'observacion' => $d['observacion'] ?? null,
+                'fecha_vencimiento' => $cuotas === [] ? null : max(array_column($cuotas, 'fecha_pago')),
+            ];
+        }
+
+        return [
+            'serie' => $serie, 'cabecera' => $cabecera, 'items' => $items, 'cuotas' => $cuotas,
+            'controla_stock' => array_map(fn (array $i) => $productos[$i['producto_id']]->tipo === 'bien', $items),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $entrada
+     * @return array<string, mixed>
+     */
+    private function validar(array $entrada): array
+    {
+        $propio = fn (string $tabla) => Rule::exists($tabla, 'id')->where('empresa_id', $this->context->id());
+
+        return Validator::make($entrada, [
+            'serie_id' => ['required', 'integer', $propio('series')->where('activo', true)
+                ->where(fn ($q) => $q->whereIn('tipo_comprobante', [Comprobante::FACTURA, Comprobante::BOLETA]))],
+            'almacen_id' => ['required', 'integer', $propio('almacenes')->where('activo', true)],
+            'tercero_id' => ['nullable', 'integer', $propio('terceros')->where('activo', true)->where('es_cliente', true)],
+            'lista_precio_id' => ['nullable', 'integer', $propio('listas_precio')],
+            'forma_pago' => ['required', Rule::in(['contado', 'credito'])],
+            'envio_modo' => ['nullable', Rule::in(['individual', 'resumen'])],
+            'observacion' => ['nullable', 'string', 'max:250'],
+            'cuotas' => ['nullable', 'array', 'list', 'max:60'],
+            'cuotas.*.monto' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:999999999'],
+            'cuotas.*.fecha_pago' => ['required', 'date_format:Y-m-d', 'after:today'],
+            'items' => ['required', 'array', 'list', 'min:1', 'max:200'],
+            'items.*.producto_id' => ['required', 'integer', 'distinct', $propio('productos')->where('activo', true)],
+            'items.*.cantidad' => ['required', 'numeric', 'decimal:0,6', 'gt:0', 'max:999999999'],
+            'items.*.precio_unitario' => ['required', 'numeric', 'decimal:0,6', 'gt:0', 'max:999999999'],
+            'items.*.descuento' => ['nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:999999999'],
+        ])->validate();
+    }
+
+    /**
+     * @param  array<string, mixed>  $d
+     * @param  Collection<int, Producto>  $productos
+     * @return list<array<string, mixed>>
+     */
+    private function items(array $d, Collection $productos, User $user): array
+    {
+        $empresa = $this->context->require();
+        $rebaja = $user->can('ventas.descuento_extra');
+        $items = [];
+        $errores = [];
+        foreach ($d['items'] as $i => $x) {
+            $p = $productos[$x['producto_id']];
+            $cantidad = BigDecimal::of((string) $x['cantidad']);
+            $descuento = (string) ($x['descuento'] ?? 0);
+
+            if ($p->tip_afe_igv === '40') {
+                $errores["items.{$i}.producto_id"] = 'Es un producto de exportación: ese tipo de venta aún no está disponible.';
+            }
+            if ($empresa->es_agente_percepcion && $p->sujeto_percepcion) {
+                $errores["items.{$i}.producto_id"] = 'Está sujeto a percepción, que aún no está disponible en ventas.';
+            }
+            if ($p->afecto_icbper && ! $cantidad->isEqualTo($cantidad->toScale(0, RoundingMode::Down))) {
+                $errores["items.{$i}.cantidad"] = 'Las bolsas se venden por unidades enteras.';
+            }
+            if (! $rebaja) {
+                $minimo = $this->precioAutorizado($p, $cantidad, $d['lista_precio_id'] ?? null);
+                if (BigDecimal::of((string) $x['precio_unitario'])->isLessThan($minimo)) {
+                    $errores["items.{$i}.precio_unitario"] = 'No puede vender por debajo de '.$minimo->toScale(2, RoundingMode::HalfUp).'.';
+                }
+                if (! BigDecimal::of($descuento)->isZero()) {
+                    $errores["items.{$i}.descuento"] = 'No tiene permiso para dar descuentos.';
+                }
+            }
+
+            $items[] = [
+                'producto_id' => $p->id, 'codigo' => $p->sku, 'cod_producto_sunat' => $p->cod_producto_sunat, 'descripcion' => $p->nombre,
+                'unidad' => $p->unidad, 'cantidad' => (string) $x['cantidad'], 'precio_unitario' => (string) $x['precio_unitario'],
+                'descuento' => $descuento, 'tip_afe_igv' => $p->tip_afe_igv, 'tip_sis_isc' => $p->tip_sis_isc,
+                'porcentaje_isc' => $p->porcentaje_isc, 'factor_icbper' => $p->afecto_icbper ? (string) config('ventas.icbper') : null,
+            ];
+        }
+        if ($errores !== []) {
+            throw ValidationException::withMessages($errores);
+        }
+
+        return $items;
+    }
+
+    /** El precio normal o, si se eligió una lista, el de su tramo para esa cantidad. */
+    private function precioAutorizado(Producto $p, BigDecimal $cantidad, ?int $listaId): BigDecimal
+    {
+        $tramo = $listaId === null ? null : $p->precios->where('lista_precio_id', $listaId)
+            ->filter(fn ($x) => $cantidad->isGreaterThanOrEqualTo((string) $x->cantidad_minima))
+            ->sortByDesc(fn ($x) => (float) $x->cantidad_minima)->first();
+
+        return BigDecimal::of((string) ($tramo?->precio ?? $p->precio_venta));
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $items
+     * @return array{lineas: list<array<string, string>>, totales: array<string, string>}
+     */
+    private function calcular(array $items, string $tasa): array
+    {
+        foreach ($items as $i => $item) {
+            try {
+                $this->calculadora->calcular([$item], $tasa);
+            } catch (InvalidArgumentException $e) {
+                $this->error("items.{$i}.descuento", $e->getMessage());
+            }
+        }
+
+        return $this->calculadora->calcular($items, $tasa);
+    }
+
+    /** El resumen diario es solo para boletas. */
+    private function envioModo(?string $elegido, bool $factura): string
+    {
+        $empresa = $this->context->require();
+        if ($factura && $elegido === 'resumen') {
+            $this->error('envio_modo', 'Solo las boletas pueden enviarse en el resumen diario.');
+        }
+        if (! $factura && ($elegido ?? $empresa->boleta_envio_default) === 'resumen') {
+            return 'resumen';
+        }
+
+        return $empresa->envio_diferido ? 'diferido' : 'individual';
+    }
+
+    /**
+     * SPOT: se aplica a facturas que superan el umbral del bien o servicio, sobre el total con IGV.
+     *
+     * @param  Collection<int, Producto>  $productos
+     * @return array{cod_bien: string, descripcion: string, porcentaje: string, monto: string, cta_banco: string|null}|null
+     */
+    private function detraccion(Collection $productos, BigDecimal $total, bool $exigirCuenta): ?array
+    {
+        $tasas = TasaTributaria::query()->whereIn('id', $productos->pluck('detraccion_tasa_id')->filter()->unique())->where('activo', true)->get()
+            ->filter(fn (TasaTributaria $t) => $total->isGreaterThan((string) ($t->umbral ?? 0)));
+        if ($tasas->isEmpty()) {
+            return null;
+        }
+        if ($productos->pluck('detraccion_tasa_id')->unique()->count() > 1) {
+            $this->error('items', 'Hay productos con detracción mezclados con otros. Emita una factura para cada código de detracción.');
+        }
+        $cuenta = $this->context->require()->cuenta_detracciones;
+        if ($exigirCuenta && blank($cuenta)) {
+            $this->error('items', 'La venta está sujeta a detracción: registre la cuenta del Banco de la Nación en Configuración > Empresa.');
+        }
+        $tasa = $tasas->first();
+
+        return [
+            'cod_bien' => $tasa->codigo, 'descripcion' => $tasa->descripcion, 'porcentaje' => (string) $tasa->porcentaje,
+            // El depósito se hace en soles enteros.
+            'monto' => (string) $total->multipliedBy((string) $tasa->porcentaje)->dividedBy(100, 0, RoundingMode::HalfUp)->toScale(2),
+            'cta_banco' => $cuenta,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function cliente(?int $terceroId, bool $factura, BigDecimal $total): array
+    {
+        $t = $terceroId === null ? null : Tercero::query()->findOrFail($terceroId);
+        if ($factura && $t?->tipo_doc !== Tercero::RUC) {
+            $this->error('tercero_id', 'La factura necesita un cliente con RUC.');
+        }
+        $limite = config('ventas.boleta_identificar_desde');
+        if (! $factura && ($t === null || $t->tipo_doc === Tercero::SIN_DOCUMENTO) && $total->isGreaterThanOrEqualTo($limite)) {
+            $this->error('tercero_id', "Desde S/ {$limite} la boleta debe identificar al cliente con su documento.");
+        }
+
+        return $t === null ? ['tercero_id' => null, ...self::CONSUMIDOR_FINAL] : [
+            'tercero_id' => $t->id, 'cliente_tipo_doc' => $t->tipo_doc, 'cliente_num_doc' => $t->num_doc,
+            'cliente_nombre' => $t->razon_social, 'cliente_direccion' => $t->direccion,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $d
+     * @return list<array{numero: int, monto: string, fecha_pago: string}>
+     */
+    private function cuotas(array $d, BigDecimal $porPagar): array
+    {
+        if ($d['forma_pago'] === 'contado') {
+            return [];
+        }
+        if (($d['tercero_id'] ?? null) === null) {
+            $this->error('tercero_id', 'La venta al crédito necesita un cliente.');
+        }
+        $cuotas = $d['cuotas'] ?? [];
+        $suma = array_reduce($cuotas, fn (BigDecimal $s, array $c) => $s->plus((string) $c['monto']), BigDecimal::zero());
+        if ($cuotas === [] || ! $suma->isEqualTo($porPagar)) {
+            $this->error('cuotas', "Las cuotas deben sumar S/ {$porPagar->toScale(2)}; suman S/ {$suma->toScale(2)}.");
+        }
+        usort($cuotas, fn ($a, $b) => $a['fecha_pago'] <=> $b['fecha_pago']);
+
+        return array_map(fn (array $c, int $i) => ['numero' => $i + 1, 'monto' => (string) $c['monto'], 'fecha_pago' => $c['fecha_pago']], $cuotas, array_keys($cuotas));
+    }
+
+    private function error(string $campo, string $mensaje): never
+    {
+        throw ValidationException::withMessages([$campo => $mensaje]);
+    }
+}

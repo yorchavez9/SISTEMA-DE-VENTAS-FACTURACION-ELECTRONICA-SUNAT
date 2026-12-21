@@ -5,6 +5,7 @@ namespace App\Modules\Catalogo\Http\Controllers;
 use App\Core\Http\ListQuery;
 use App\Http\Controllers\Controller;
 use App\Models\Categoria;
+use App\Models\ComprobanteItem;
 use App\Models\ListaPrecio;
 use App\Models\Marca;
 use App\Models\Producto;
@@ -68,7 +69,8 @@ final class ProductoController extends Controller
     public function destroy(int $id): JsonResponse
     {
         $producto = Producto::findOrFail($id);
-        abort_if($producto->movimientos()->exists(), 422, 'El producto tiene movimientos de inventario. Desactívelo en lugar de eliminarlo.');
+        abort_if($producto->movimientos()->exists() || ComprobanteItem::query()->where('producto_id', $id)->exists(), 422,
+            'El producto tiene ventas o movimientos de inventario. Desactívelo en lugar de eliminarlo.');
         DB::transaction(function () use ($producto): void {
             $producto->stocks()->delete(); // saldos en cero de conteos sin diferencia
             $producto->delete();

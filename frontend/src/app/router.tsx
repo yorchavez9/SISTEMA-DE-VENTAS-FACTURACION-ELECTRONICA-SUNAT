@@ -9,6 +9,9 @@ import { PlataformaPage } from '@/features/saas/PlataformaPage'
 import { ProductosPage } from '@/features/catalogo/ProductosPage'
 import { MovimientosPage } from '@/features/inventario/MovimientosPage'
 import { StockPage } from '@/features/inventario/StockPage'
+import { ComprobantesPage } from '@/features/ventas/ComprobantesPage'
+import { NuevaVentaPage } from '@/features/ventas/NuevaVentaPage'
+import { ResumenesPage } from '@/features/ventas/ResumenesPage'
 import { TercerosPage } from '@/features/terceros/TercerosPage'
 import { DashboardPage } from '@/features/dashboard/DashboardPage'
 import { UsuariosPage } from '@/features/seguridad/usuarios/UsuariosPage'
@@ -55,6 +58,30 @@ export const router = createBrowserRouter([
             element: (
               <RequirePermiso permiso="inventario.ver">
                 <MovimientosPage />
+              </RequirePermiso>
+            ),
+          },
+          {
+            path: 'ventas/comprobantes',
+            element: (
+              <RequirePermiso permiso="ventas.ver">
+                <ComprobantesPage />
+              </RequirePermiso>
+            ),
+          },
+          {
+            path: 'ventas/nueva',
+            element: (
+              <RequirePermiso permiso="ventas.crear">
+                <NuevaVentaPage />
+              </RequirePermiso>
+            ),
+          },
+          {
+            path: 'facturacion/resumenes',
+            element: (
+              <RequirePermiso permiso="facturacion.resumenes">
+                <ResumenesPage />
               </RequirePermiso>
             ),
           },
