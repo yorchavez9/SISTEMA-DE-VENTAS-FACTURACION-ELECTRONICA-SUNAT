@@ -6,10 +6,10 @@ use App\Integrations\SunatApi\SunatApiClient;
 use App\Integrations\SunatApi\SunatApiResponse;
 use App\Models\Comprobante;
 
-/** Facturas y boletas (carpetas 04 y 05 de la colección). */
+/** Facturas, boletas y notas de crédito (carpetas 04, 05 y 06 de la colección). */
 final class ComprobanteApi
 {
-    private const RECURSOS = [Comprobante::FACTURA => '/facturas', Comprobante::BOLETA => '/boletas'];
+    private const RECURSOS = [Comprobante::FACTURA => '/facturas', Comprobante::BOLETA => '/boletas', Comprobante::NOTA_CREDITO => '/notas-credito'];
 
     public function __construct(private readonly SunatApiClient $client) {}
 

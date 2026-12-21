@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 
-/** Factura o boleta. Los importes y datos del cliente no cambian después de emitir. */
+/** Factura, boleta o nota de crédito. Los importes y datos del cliente no cambian después de emitir. */
 class Comprobante extends Model
 {
     use BelongsToEmpresa;
@@ -17,6 +17,8 @@ class Comprobante extends Model
     public const FACTURA = '01';
 
     public const BOLETA = '03';
+
+    public const NOTA_CREDITO = '07';
 
     public const POR_ENVIAR = 'por_enviar';
 
@@ -38,7 +40,7 @@ class Comprobante extends Model
     ];
 
     protected $fillable = [
-        'sucursal_id', 'almacen_id', 'serie_id', 'tipo_comprobante', 'serie', 'correlativo', 'numero', 'fecha_emision',
+        'sucursal_id', 'almacen_id', 'serie_id', 'afectado_id', 'cod_motivo', 'des_motivo', 'tipo_comprobante', 'serie', 'correlativo', 'numero', 'fecha_emision',
         'fecha_vencimiento', 'moneda', 'forma_pago', 'tercero_id', 'cliente_tipo_doc', 'cliente_num_doc', 'cliente_nombre',
         'cliente_direccion', 'gravadas', 'exoneradas', 'inafectas', 'descuentos', 'isc', 'igv', 'icbper', 'total', 'tasa_igv',
         'detraccion', 'observacion', 'estado', 'envio_modo', 'sunat_estado', 'sunat_codigo', 'sunat_mensaje', 'sunat_notas',
@@ -82,6 +84,17 @@ class Comprobante extends Model
     public function usuario(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');
+    }
+
+    /** En una nota: la factura o boleta que modifica. */
+    public function afectado(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'afectado_id');
+    }
+
+    public function notas(): HasMany
+    {
+        return $this->hasMany(self::class, 'afectado_id')->orderBy('id');
     }
 
     public function bajas(): HasMany

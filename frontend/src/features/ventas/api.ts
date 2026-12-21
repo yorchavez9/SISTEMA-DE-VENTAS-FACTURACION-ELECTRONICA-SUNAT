@@ -5,7 +5,9 @@ import type { Metodo } from '@/features/caja/api'
 import type { ListParams, Paginated } from '@/types/api'
 
 export const FACTURA = '01'
-export const TIPOS_COMPROBANTE: Record<string, string> = { '01': 'Factura', '03': 'Boleta' }
+export const BOLETA = '03'
+export const NOTA_CREDITO = '07'
+export const TIPOS_COMPROBANTE: Record<string, string> = { '01': 'Factura', '03': 'Boleta', '07': 'Nota de crédito' }
 
 export type EstadoSunat = 'por_enviar' | 'error' | 'pendiente' | 'enviado' | 'aceptado' | 'rechazado' | 'anulado'
 
@@ -55,6 +57,14 @@ export interface BajaFila extends Baja {
   comprobante: { id: number; numero: string; tipo_comprobante: string; fecha_emision: string; cliente_nombre: string; total: string }
 }
 
+export interface OpcionesNota {
+  serie: string | null
+  motivos: Record<string, string>
+  /** Lo que aún se puede acreditar. */
+  saldo: string
+  items: { id: number; codigo: string; descripcion: string; unidad: string; precio_unitario: string; icbper: string; disponible: string }[]
+}
+
 export interface Totales {
   gravadas: string
   exoneradas: string
@@ -99,6 +109,7 @@ export interface Comprobante extends Totales {
   almacen?: { id: number; nombre: string }
   items?: {
     id: number
+    /** Vacío solo en notas de crédito por descuento. */
     producto_id: number
     codigo: string
     descripcion: string
@@ -109,6 +120,11 @@ export interface Comprobante extends Totales {
     total: string
   }[]
   baja?: Baja | null
+  /** En una nota: el comprobante que modifica. */
+  afectado?: { id: number; numero: string; tipo_comprobante: string } | null
+  des_motivo: string | null
+  por_devolver?: string
+  notas?: { id: number; numero: string; total: string; estado: 'emitido' | 'anulado'; sunat_estado: EstadoSunat }[]
   cobros?: { id: number; tipo: 'ingreso' | 'egreso'; metodo: Metodo; monto: string; referencia: string | null }[]
   cuotas?: { id: number; numero: number; monto: string; fecha_pago: string }[]
 }
@@ -181,7 +197,11 @@ export const ventasApi = {
   enviar: async (id: number) => (await http.post<{ data: Comprobante }>(`/ventas/comprobantes/${id}/enviar`)).data.data,
   anular: async (id: number) => (await http.post<{ data: Comprobante }>(`/ventas/comprobantes/${id}/anular`)).data.data,
   baja: async (id: number, motivo: string) => (await http.post<{ data: Baja }>(`/ventas/comprobantes/${id}/baja`, { motivo })).data.data,
-  devolver: async (id: number) => (await http.post<{ data: Comprobante }>(`/ventas/comprobantes/${id}/devolver`)).data.data,
+  devolver: async (id: number, input?: { metodo: string; referencia: string | null }) =>
+    (await http.post<{ data: Comprobante }>(`/ventas/comprobantes/${id}/devolver`, input)).data.data,
+  opcionesNota: async (id: number) => (await http.get<{ data: OpcionesNota }>(`/ventas/comprobantes/${id}/nota-credito`)).data.data,
+  emitirNota: async (id: number, input: unknown, clave: string) =>
+    (await http.post<{ data: Comprobante }>(`/ventas/comprobantes/${id}/nota-credito`, input, { headers: { 'Idempotency-Key': clave } })).data.data,
   archivo: (id: number, archivo: 'pdf' | 'xml' | 'cdr', formato?: string) => pedirArchivo(`/ventas/comprobantes/${id}/${archivo}`, formato),
 }
 
@@ -260,9 +280,12 @@ export const resumenEnCurso = (r: Pick<Resumen, 'estado'>) => r.estado === 'por_
 export const enCurso = (c: Pick<Comprobante, 'sunat_estado' | 'envio_modo'>) =>
   c.sunat_estado === 'por_enviar' || c.sunat_estado === 'enviado' || (c.sunat_estado === 'pendiente' && c.envio_modo === 'individual')
 
-/** SUNAT no lo aceptó: se puede corregir. */
-export const corregible = (c: Pick<Comprobante, 'estado' | 'sunat_estado'>) =>
+/** SUNAT no lo aceptó: se puede anular aquí. */
+export const noAceptado = (c: Pick<Comprobante, 'estado' | 'sunat_estado'>) =>
   c.estado === 'emitido' && (c.sunat_estado === 'error' || c.sunat_estado === 'rechazado')
+
+/** Una nota de crédito no se corrige: se anula y se emite otra. */
+export const corregible = (c: Pick<Comprobante, 'estado' | 'sunat_estado' | 'tipo_comprobante'>) => noAceptado(c) && c.tipo_comprobante !== NOTA_CREDITO
 
 /** Precio de la lista para esa cantidad; si no tiene, el precio normal. */
 export function precioDe(p: Pick<ProductoVenta, 'precio_venta' | 'precios'>, listaId: number | null, cantidad: string): string {

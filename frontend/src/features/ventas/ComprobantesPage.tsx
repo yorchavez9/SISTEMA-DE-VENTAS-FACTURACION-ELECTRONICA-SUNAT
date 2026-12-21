@@ -21,7 +21,7 @@ export function ComprobantesPage() {
 
   return (
     <>
-      <PageHeader titulo="Comprobantes" descripcion="Facturas y boletas emitidas, con su estado en SUNAT." />
+      <PageHeader titulo="Comprobantes" descripcion="Facturas, boletas y notas emitidas, con su estado en SUNAT." />
       <TablaComprobantes
         filtros={{
           tipo: tipo === TODOS ? undefined : tipo,

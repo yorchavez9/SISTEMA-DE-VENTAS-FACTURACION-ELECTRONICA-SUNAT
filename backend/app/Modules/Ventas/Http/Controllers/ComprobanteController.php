@@ -7,6 +7,7 @@ use App\Core\Tenancy\EmpresaContext;
 use App\Http\Controllers\Controller;
 use App\Integrations\SunatApi\Exceptions\ApiFacturacionException;
 use App\Models\Almacen;
+use App\Models\CajaMovimiento;
 use App\Models\Comprobante;
 use App\Models\EmpresaIntegracion;
 use App\Models\ListaPrecio;
@@ -15,6 +16,7 @@ use App\Models\Serie;
 use App\Modules\Caja\Services\Tesoreria;
 use App\Modules\Ventas\Jobs\EmitirComprobante;
 use App\Modules\Ventas\Services\EmisorSunat;
+use App\Modules\Ventas\Services\NotasCredito;
 use App\Modules\Ventas\Services\PreparadorVenta;
 use App\Modules\Ventas\Services\RegistrarVenta;
 use App\Modules\Ventas\Services\ResumenBoletas;
@@ -29,10 +31,12 @@ final class ComprobanteController extends Controller
 {
     private const TIPOS = [Comprobante::FACTURA, Comprobante::BOLETA];
 
+    public function __construct(private readonly NotasCredito $notas) {}
+
     public function index(Request $request): AnonymousResourceCollection
     {
         $f = $request->validate([
-            'tipo' => ['nullable', Rule::in(self::TIPOS)],
+            'tipo' => ['nullable', Rule::in([...self::TIPOS, Comprobante::NOTA_CREDITO])],
             'sunat_estado' => ['nullable', Rule::in(Comprobante::ESTADOS_SUNAT)],
             'sin_aceptar' => ['nullable', 'boolean'],
             'desde' => ['nullable', 'date_format:Y-m-d'],
@@ -132,9 +136,15 @@ final class ComprobanteController extends Controller
         return response()->json(['data' => $this->cargar($id)]);
     }
 
+    /** De una venta anulada se devuelve por los mismos medios; de una nota de crédito, por el que elija el cajero. */
     public function devolver(Request $request, int $id, RegistrarVenta $registrar): JsonResponse
     {
-        $registrar->devolverCobro($id, $request->user());
+        if (Comprobante::findOrFail($id)->tipo_comprobante === Comprobante::NOTA_CREDITO) {
+            $d = $request->validate(['metodo' => ['required', Rule::in(CajaMovimiento::METODOS)], 'referencia' => ['nullable', 'string', 'max:50']]);
+            $this->notas->devolverDinero($id, $d['metodo'], $d['referencia'] ?? null, $request->user());
+        } else {
+            $registrar->devolverCobro($id, $request->user());
+        }
 
         return response()->json(['data' => $this->cargar($id)]);
     }
@@ -157,6 +167,11 @@ final class ComprobanteController extends Controller
 
     private function cargar(int $id): Comprobante
     {
-        return Comprobante::query()->with(['items', 'cuotas', 'baja', 'cobros:id,comprobante_id,tipo,metodo,monto,referencia', 'usuario:id,name', 'sucursal:id,nombre', 'almacen:id,nombre', 'resumen:id,fecha_resumen,estado'])->findOrFail($id);
+        $c = Comprobante::query()->with(['items', 'cuotas', 'baja', 'afectado:id,numero,tipo_comprobante', 'notas:id,afectado_id,numero,total,estado,sunat_estado', 'cobros:id,comprobante_id,tipo,metodo,monto,referencia', 'usuario:id,name', 'sucursal:id,nombre', 'almacen:id,nombre', 'resumen:id,fecha_resumen,estado'])->findOrFail($id);
+        if ($c->tipo_comprobante === Comprobante::NOTA_CREDITO) {
+            $c->setAttribute('por_devolver', (string) $this->notas->porDevolver($c));
+        }
+
+        return $c;
     }
 }

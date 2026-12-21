@@ -27,6 +27,7 @@ use App\Modules\Terceros\Http\Controllers\TerceroController;
 use App\Modules\Ventas\Http\Controllers\BajaController;
 use App\Modules\Ventas\Http\Controllers\ComprobanteController;
 use App\Modules\Ventas\Http\Controllers\MonitorController;
+use App\Modules\Ventas\Http\Controllers\NotaCreditoController;
 use App\Modules\Ventas\Http\Controllers\ResumenController;
 use Illuminate\Support\Facades\Route;
 
@@ -198,6 +199,8 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
             Route::post('enviar', 'enviar')->middleware(['can:facturacion.enviar', 'throttle:integracion']);
             Route::post('anular', 'anular')->middleware('can:ventas.anular');
             Route::post('devolver', 'devolver')->middleware('can:ventas.anular');
+            Route::get('nota-credito', [NotaCreditoController::class, 'opciones'])->middleware('can:ventas.anular');
+            Route::post('nota-credito', [NotaCreditoController::class, 'store'])->middleware(['can:ventas.anular', 'idempotente']);
             Route::post('baja', [BajaController::class, 'store'])->middleware(['can:facturacion.bajas', 'throttle:integracion']);
         });
     });

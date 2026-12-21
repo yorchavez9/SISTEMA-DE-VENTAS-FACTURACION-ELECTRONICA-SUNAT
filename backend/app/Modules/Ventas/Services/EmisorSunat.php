@@ -8,11 +8,12 @@ use App\Integrations\SunatApi\ResultadoApi;
 use App\Integrations\SunatApi\SunatApiFactory;
 use App\Integrations\SunatApi\SunatApiResponse;
 use App\Models\Comprobante;
+use Illuminate\Support\Facades\DB;
 
 /** Lleva un comprobante a la API y trae su estado. Se puede repetir sin riesgo de duplicar. */
 final class EmisorSunat
 {
-    public function __construct(private readonly SunatApiFactory $factory) {}
+    public function __construct(private readonly SunatApiFactory $factory, private readonly NotasCredito $notas) {}
 
     public function api(): ComprobanteApi
     {
@@ -130,7 +131,8 @@ final class EmisorSunat
         if (! $b->ok()) {
             return $this->fallo($c, $b);
         }
-        $fila = $b->dato('datos.0');
+        // En notas de crédito no está documentado el filtro por correlativo: se comprueba aquí.
+        $fila = collect($b->dato('datos'))->first(fn ($f) => (int) ($f['correlativo'] ?? 0) === $c->correlativo);
         if (is_array($fila)) {
             return $this->adoptar($c, $fila);
         }
@@ -181,7 +183,7 @@ final class EmisorSunat
     {
         $estado = data_get($datos, 'sunat.estado');
         $total = data_get($datos, 'totales.total');
-        $c->update([
+        $cambios = [
             'api_id' => $c->api_id ?? (int) $datos['id'],
             'api_total' => is_numeric($total) ? $total : $c->api_total,
             // Un estado desconocido no se da por definitivo: se sigue consultando.
@@ -192,7 +194,13 @@ final class EmisorSunat
             'sunat_notas' => data_get($datos, 'sunat.notas') ?: null,
             'hash_cpe' => data_get($datos, 'sunat.hash_cpe'),
             'envio_error' => null,
-        ]);
+        ];
+        DB::transaction(function () use ($c, $cambios): void {
+            $c->update($cambios);
+            if ($c->tipo_comprobante === Comprobante::NOTA_CREDITO && $c->sunat_estado === Comprobante::ACEPTADO) {
+                $this->notas->devolverStock($c);
+            }
+        });
     }
 
     /** @return array<string, mixed> */
@@ -219,6 +227,14 @@ final class EmisorSunat
                 'descuentos' => (float) $i->descuento > 0 ? [['cod_tipo' => '00', 'monto' => (float) $i->descuento]] : null,
             ]))->all(),
         ];
+        if ($c->tipo_comprobante === Comprobante::NOTA_CREDITO) {
+            $a = $c->afectado;
+            unset($payload['forma_pago']);
+            $payload += [
+                'doc_afectado_tipo' => $a->tipo_comprobante, 'doc_afectado_serie' => $a->serie, 'doc_afectado_correlativo' => (string) $a->correlativo,
+                'cod_motivo' => $c->cod_motivo, 'des_motivo' => $c->des_motivo,
+            ];
+        }
         // En boletas la API decide el tipo de operación (0113 en el Nuevo RUS).
         if ($c->tipo_comprobante === Comprobante::FACTURA) {
             $payload['tipo_operacion'] = '0101';

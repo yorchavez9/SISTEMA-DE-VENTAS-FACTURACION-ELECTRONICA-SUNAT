@@ -56,6 +56,7 @@ return [
         'precio_compra' => 'precio de compra', 'stock_minimo' => 'stock mínimo', 'precios.*.lista_precio_id' => 'lista',
         'precios.*.cantidad_minima' => 'cantidad mínima', 'precios.*.precio' => 'precio',
         'descuento_global.valor' => 'descuento', 'descuento_global.tipo' => 'tipo de descuento',
+        'cod_motivo' => 'motivo', 'des_motivo' => 'detalle', 'monto' => 'monto',
         'caja_id' => 'caja', 'monto_apertura' => 'monto inicial', 'monto_declarado' => 'efectivo contado', 'metodo' => 'medio de pago',
         'pagos.*.metodo' => 'medio de pago', 'pagos.*.monto' => 'monto', 'pagos.*.referencia' => 'número de operación',
         'serie_id' => 'serie', 'tercero_id' => 'cliente', 'forma_pago' => 'forma de pago', 'items.*.precio_unitario' => 'precio',

@@ -168,6 +168,7 @@ final class RegistrarVenta
 
     private function exigirCorregible(Comprobante $c): void
     {
+        abort_if($c->tipo_comprobante === Comprobante::NOTA_CREDITO, 422, 'Una nota de crédito no se corrige: anúlela y emita otra.');
         abort_unless($c->estado === 'emitido' && in_array($c->sunat_estado, [Comprobante::ERROR, Comprobante::RECHAZADO], true), 422,
             'Solo se corrige un comprobante con error o rechazado por SUNAT.');
     }

@@ -33,7 +33,7 @@ export interface TurnoDetalle extends Turno {
 export interface Movimiento {
   id: number
   tipo: 'ingreso' | 'egreso'
-  origen: 'manual' | 'venta' | 'correccion' | 'anulacion'
+  origen: 'manual' | 'venta' | 'correccion' | 'anulacion' | 'nota'
   metodo: Metodo
   monto: string
   concepto: string

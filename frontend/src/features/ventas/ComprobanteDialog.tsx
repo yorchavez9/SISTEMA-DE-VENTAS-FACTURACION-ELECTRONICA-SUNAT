@@ -4,7 +4,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { DownloadIcon, FileTextIcon, Loader2Icon, PencilIcon, SendIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { BajaDialog } from './BajaDialog'
-import { abrirPdf, cobradoPorMetodo, corregible, enCurso, enPlazoDeBaja, ESTADOS_SUNAT, FACTURA, guardarArchivo, resumenEnCurso, TIPOS_COMPROBANTE, ventasApi, ventasKeys, type Comprobante } from './api'
+import { DevolucionDialog, NotaCreditoDialog } from './NotaCreditoDialog'
+import { abrirPdf, BOLETA, cobradoPorMetodo, corregible, enCurso, enPlazoDeBaja, ESTADOS_SUNAT, guardarArchivo, NOTA_CREDITO, noAceptado, resumenEnCurso, TIPOS_COMPROBANTE, ventasApi, ventasKeys, type Comprobante } from './api'
 import { ResumenTotales } from './ResumenTotales'
 import { cajaKeys, METODOS } from '@/features/caja/api'
 import { useSesion } from '@/features/auth/sesion-context'
@@ -57,6 +58,7 @@ function Detalle({ c }: { c: Comprobante }) {
   const { puede } = useSesion()
   const queryClient = useQueryClient()
   const [dandoBaja, setDandoBaja] = useState(false)
+  const [abierto, setAbierto] = useState<'nota' | 'devolucion' | null>(null)
   const [descargando, setDescargando] = useState<string | null>(null)
   const refrescar = () => queryClient.invalidateQueries({ queryKey: ventasKeys.todo })
 
@@ -103,8 +105,11 @@ function Detalle({ c }: { c: Comprobante }) {
   const deResumen = c.envio_modo === 'resumen' || !!c.resumen
   const diferencia = c.api_total !== null && Number(c.api_total) !== Number(c.total)
   const enviable = c.estado === 'emitido' && c.sunat_estado !== 'aceptado' && c.sunat_estado !== 'anulado' && !(c.sunat_estado === 'pendiente' && c.resumen && resumenEnCurso(c.resumen))
-  const boletaEnEspera = enviable && c.tipo_comprobante !== FACTURA && c.sunat_estado === 'pendiente' && c.envio_modo !== 'individual'
-  const aceptado = c.estado === 'emitido' && c.sunat_estado === 'aceptado'
+  const boletaEnEspera = enviable && c.tipo_comprobante === BOLETA && c.sunat_estado === 'pendiente' && c.envio_modo !== 'individual'
+  const esNota = c.tipo_comprobante === NOTA_CREDITO
+  const notas = c.notas?.filter((n) => n.estado === 'emitido') ?? []
+  const aceptado = c.estado === 'emitido' && c.sunat_estado === 'aceptado' && !esNota
+  const acreditado = notas.reduce((s, n) => s + Number(n.total), 0)
   const porDevolver = cobradoPorMetodo(c)
   const icono = (k: string, otro: React.ReactNode) => (descargando === k ? <Loader2Icon className="animate-spin" /> : otro)
 
@@ -145,7 +150,7 @@ function Detalle({ c }: { c: Comprobante }) {
           <AlertDescription>{porDevolver.map((p) => `${METODOS[p.metodo]} ${formatMoneda(p.monto)}`).join(' · ')}. Saldrá de su turno de caja.</AlertDescription>
         </Alert>
       )}
-      {aceptado && !enPlazoDeBaja(c) && puede('facturacion.bajas') && (
+      {aceptado && notas.length === 0 && !enPlazoDeBaja(c) && puede('facturacion.bajas') && (
         <p className="text-muted-foreground text-xs">Pasaron más de 7 días: ya no se puede dar de baja, solo con nota de crédito.</p>
       )}
       {diferencia && (
@@ -192,7 +197,27 @@ function Detalle({ c }: { c: Comprobante }) {
             </Link>
           </Button>
         )}
-        {aceptado && enPlazoDeBaja(c) && !(c.baja && resumenEnCurso(c.baja) && c.baja.estado !== 'sin_respuesta') && puede('facturacion.bajas') && (
+        {aceptado && acreditado < Number(c.total) && !(c.baja && resumenEnCurso(c.baja)) && puede('ventas.anular') && (
+          <Button size="sm" variant="outline" onClick={() => setAbierto('nota')}>
+            Nota de crédito
+          </Button>
+        )}
+        {abierto === 'nota' && <NotaCreditoDialog c={c} onCerrar={() => setAbierto(null)} />}
+        {Number(c.por_devolver ?? 0) > 0 && puede('ventas.anular') && (
+          <Button size="sm" onClick={() => setAbierto('devolucion')}>
+            Devolver {formatMoneda(c.por_devolver ?? 0)}
+          </Button>
+        )}
+        {abierto === 'devolucion' && (
+          <DevolucionDialog
+            c={c}
+            onCerrar={() => {
+              setAbierto(null)
+              queryClient.invalidateQueries({ queryKey: cajaKeys.todo })
+            }}
+          />
+        )}
+        {aceptado && notas.length === 0 && enPlazoDeBaja(c) && !(c.baja && resumenEnCurso(c.baja) && c.baja.estado !== 'sin_respuesta') && puede('facturacion.bajas') && (
           <Button size="sm" variant="destructive" onClick={() => setDandoBaja(true)}>
             Dar de baja
           </Button>
@@ -204,7 +229,7 @@ function Detalle({ c }: { c: Comprobante }) {
             Registrar devolución
           </Button>
         )}
-        {(corregible(c) || boletaEnEspera) && puede('ventas.anular') && (
+        {(noAceptado(c) || boletaEnEspera) && puede('ventas.anular') && (
           <ConfirmDialog
             trigger={
               <Button size="sm" variant="destructive">
@@ -212,7 +237,7 @@ function Detalle({ c }: { c: Comprobante }) {
               </Button>
             }
             titulo={`¿Anular ${c.numero}?`}
-            descripcion="SUNAT no lo aceptó. Se devolverá el stock, lo cobrado saldrá de su caja y el número quedará sin usar. Esta acción no se puede deshacer."
+            descripcion={`SUNAT no lo aceptó. ${esNota ? 'La nota queda sin efecto' : 'Se devolverá el stock, lo cobrado saldrá de su caja'} y el número quedará sin usar. Esta acción no se puede deshacer.`}
             textoConfirmar="Anular"
             destructivo
             onConfirmar={async () => {
@@ -233,6 +258,24 @@ function Detalle({ c }: { c: Comprobante }) {
       <div>
         <p className="font-medium">{c.cliente_nombre}</p>
         <p className="text-muted-foreground">{[c.cliente_num_doc, c.cliente_direccion].filter(Boolean).join(' · ')}</p>
+        {c.afectado && (
+          <p className="mt-1">
+            Modifica {TIPOS_COMPROBANTE[c.afectado.tipo_comprobante].toLowerCase()}{' '}
+            <Link to={`/ventas/comprobantes?ver=${c.afectado.id}`} className="font-medium underline">
+              {c.afectado.numero}
+            </Link>
+            : {c.des_motivo}
+          </p>
+        )}
+        {notas.map((n) => (
+          <p key={n.id} className="mt-1">
+            Nota de crédito{' '}
+            <Link to={`/ventas/comprobantes?ver=${n.id}`} className="font-medium underline">
+              {n.numero}
+            </Link>{' '}
+            por {formatMoneda(n.total)} · {ESTADOS_SUNAT[n.sunat_estado].titulo}
+          </p>
+        ))}
         {c.observacion && <p className="mt-1">{c.observacion}</p>}
       </div>
 

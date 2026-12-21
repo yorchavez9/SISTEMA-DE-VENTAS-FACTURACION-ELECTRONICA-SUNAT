@@ -99,6 +99,25 @@ final class Tesoreria
         $this->planear($c, [], $user, false);
     }
 
+    /** Devuelve dinero al cliente por una nota de crédito. Debe llamarse dentro de una transacción. */
+    public function registrarDevolucion(Comprobante $nota, string $metodo, BigDecimal $monto, ?string $referencia, User $user): void
+    {
+        $turno = $this->exigirTurno($user, true);
+        if ($metodo === CajaMovimiento::EFECTIVO) {
+            $this->exigirEfectivo($turno, $monto, 'metodo');
+        }
+        $turno->movimientos()->create([
+            'tipo' => 'egreso', 'origen' => 'nota', 'metodo' => $metodo, 'monto' => (string) $monto, 'concepto' => "Devolución por {$nota->numero}",
+            'referencia' => $referencia, 'comprobante_id' => $nota->id, 'user_id' => $user->id,
+        ]);
+    }
+
+    /** Neto de todos los medios; negativo si se devolvió. */
+    public function totalCobrado(Comprobante $c): BigDecimal
+    {
+        return array_reduce($this->cobrado($c), fn (BigDecimal $s, BigDecimal $m) => $s->plus($m), BigDecimal::zero());
+    }
+
     public function tieneCobros(Comprobante $c): bool
     {
         return $this->cobrado($c) !== [];

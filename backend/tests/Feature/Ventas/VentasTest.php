@@ -152,7 +152,7 @@ class VentasTest extends TestCase
         Http::preventStrayRequests();
         Http::fake(function (Request $r) {
             $ruta = Str::after(parse_url($r->url(), PHP_URL_PATH), '/api/v1');
-            if ($r->method() === 'POST' && in_array($ruta, ['/facturas', '/boletas'], true)) {
+            if ($r->method() === 'POST' && in_array($ruta, ['/facturas', '/boletas', '/notas-credito'], true)) {
                 $d = $r->data();
                 $this->recibidos[] = $d;
                 if ($this->falla === 'rechaza') {
@@ -274,7 +274,7 @@ class VentasTest extends TestCase
             parse_str((string) parse_url($r->url(), PHP_URL_QUERY), $q);
 
             return Http::response(['estado' => 'exito', 'datos' => ['datos' => array_values(array_filter($this->enApi,
-                fn ($c) => $c['serie'] === $q['serie'] && (int) $c['correlativo'] === (int) $q['correlativo'])), 'paginacion' => []]]);
+                fn ($c) => $c['serie'] === $q['serie'] && ($q['serie'][1] === 'C' || (int) $c['correlativo'] === (int) $q['correlativo']))), 'paginacion' => []]]);
         });
     }
 
@@ -764,6 +764,95 @@ class VentasTest extends TestCase
         $this->travel(8)->days();
         $this->darDeBaja($id)->assertUnprocessable()->assertJsonPath('message', fn ($m) => str_contains($m, 'nota de crédito'));
         $this->darDeBaja($this->rechazada())->assertUnprocessable();
+    }
+
+    private function acreditar(int $id, array $datos, ?User $user = null)
+    {
+        return $this->llamar('POST', "ventas/comprobantes/{$id}/nota-credito", ['des_motivo' => 'Cliente devolvió', ...$datos], $user);
+    }
+
+    private function seriesDeNotas(): void
+    {
+        $this->en(fn () => collect(['FC01', 'BC01'])->each(fn ($s) => Serie::create([
+            'sucursal_id' => $this->factura->sucursal_id, 'tipo_comprobante' => '07', 'serie' => $s, 'correlativo_actual' => 0, 'activo' => true, 'api_serie_id' => 1,
+        ])));
+    }
+
+    public function test_nota_de_credito_por_item_devuelve_stock_al_aceptarla_y_dinero_por_caja(): void
+    {
+        $turno = $this->abrirCaja();
+        // 2 × 11.80 con 2.00 de descuento sin IGV: se cobró 21.24, o 10.62 por unidad.
+        $id = $this->aceptada(['items' => [['producto_id' => $this->producto->id, 'cantidad' => 2, 'precio_unitario' => 11.80, 'descuento' => 2]], ...self::pagos(['yape' => 21.24])]);
+        $item = $this->llamar('GET', "ventas/comprobantes/{$id}")->json('data.items.0.id');
+        $una = ['cod_motivo' => '07', 'items' => [['id' => $item, 'cantidad' => 1]]];
+        $this->acreditar($id, $una)->assertJsonValidationErrors(['cod_motivo' => 'FC01']);
+        $this->seriesDeNotas();
+        $this->llamar('GET', "ventas/comprobantes/{$id}/nota-credito")->assertOk()->assertJsonPath('data.serie', 'FC01')->assertJsonPath('data.saldo', '21.24')
+            ->assertJsonPath('data.items.0.disponible', '2.000000')->assertJsonPath('data.items.0.precio_unitario', '10.620000');
+        $this->acreditar($id, ['cod_motivo' => '07'])->assertJsonValidationErrors('items');
+        $this->acreditar($id, ['cod_motivo' => '07', 'items' => [['id' => $item, 'cantidad' => 3]]])->assertJsonValidationErrors('items.0.cantidad');
+        $this->acreditar($id, $una, $this->crearUsuarioConRol($this->empresa, 'Vendedor'))->assertForbidden();
+
+        $nc = $this->acreditar($id, $una)->assertCreated()->assertJsonPath('data.numero', 'FC01-1')->assertJsonPath('data.total', '10.62')->assertJsonPath('data.igv', '1.62')->json('data.id');
+        $enviado = end($this->recibidos);
+        $this->assertSame(['01', 'F001', '6', '07', 'Cliente devolvió'], [$enviado['doc_afectado_tipo'], $enviado['doc_afectado_serie'], $enviado['doc_afectado_correlativo'], $enviado['cod_motivo'], $enviado['des_motivo']]);
+        $this->assertArrayNotHasKey('forma_pago', $enviado);
+        $this->assertSame(8.0, $this->hay($this->producto), 'espera a que SUNAT la acepte');
+        $devolver = fn (string $metodo) => $this->llamar('POST', "ventas/comprobantes/{$nc}/devolver", ['metodo' => $metodo]);
+        $devolver('yape')->assertUnprocessable();
+
+        $this->assertSame('aceptado', $this->procesar($nc)->sunat_estado);
+        $this->procesar($nc);
+        $this->assertSame(9.0, $this->hay($this->producto));
+        $this->llamar('GET', "inventario/kardex?producto_id={$this->producto->id}&almacen_id={$this->almacen}")->assertJsonPath('data.0.motivo', 'nota_credito')->assertJsonPath('data.0.costo_unitario', '5.000000');
+
+        $this->llamar('GET', "ventas/comprobantes/{$nc}")->assertJsonPath('data.por_devolver', '10.62')->assertJsonPath('data.afectado.numero', 'F001-6');
+        $devolver('efectivo')->assertJsonValidationErrors(['metodo' => 'solo hay S/ 0.00']);
+        $devolver('yape')->assertOk()->assertJsonPath('data.por_devolver', '0.00');
+        $devolver('yape')->assertUnprocessable();
+        $this->llamar('GET', "caja/turnos/{$turno}")->assertJsonPath('data.resumen.metodos.yape', ['ingresos' => '21.24', 'egresos' => '10.62']);
+
+        // La segunda nota busca su número aunque la API devuelva también la primera.
+        $this->acreditar($id, ['cod_motivo' => '01'])->assertJsonValidationErrors('cod_motivo');
+        $this->acreditar($id, $una)->assertCreated()->assertJsonPath('data.numero', 'FC01-2')->assertJsonPath('data.sunat_estado', 'enviado');
+        $this->acreditar($id, $una)->assertJsonValidationErrors('items.0.cantidad');
+        $this->darDeBaja($id)->assertUnprocessable();
+        $this->llamar('GET', 'ventas/comprobantes?tipo=07')->assertJsonCount(2, 'data');
+    }
+
+    public function test_nota_de_credito_total_de_boleta_y_descuento_global(): void
+    {
+        $this->seriesDeNotas();
+        $boleta = ['serie_id' => $this->boleta->id, 'envio_modo' => 'individual'];
+        $id = $this->aceptada($boleta);
+        $nc = $this->acreditar($id, ['cod_motivo' => '01'])->assertCreated()->assertJsonPath('data.numero', 'BC01-1')->assertJsonPath('data.total', '23.60')->json('data.id');
+        $this->procesar($nc);
+        $this->assertSame(10.0, $this->hay($this->producto));
+        $this->llamar('GET', "ventas/comprobantes/{$nc}")->assertJsonPath('data.por_devolver', '0.00'); // no se cobró por caja
+        $this->darDeBaja($nc)->assertUnprocessable();
+        $this->acreditar($nc, ['cod_motivo' => '01'])->assertUnprocessable();
+
+        $id = $this->aceptada($boleta);
+        $this->acreditar($id, ['cod_motivo' => '04', 'monto' => 23.61])->assertJsonValidationErrors('monto');
+        $nc = $this->acreditar($id, ['cod_motivo' => '04', 'monto' => 11.80])->assertCreated()->assertJsonPath('data.gravadas', '10.00')->json('data.id');
+        $this->procesar($nc);
+        $this->assertSame(8.0, $this->hay($this->producto), 'un descuento no mueve stock');
+        $this->acreditar($id, ['cod_motivo' => '04', 'monto' => 11.81])->assertJsonValidationErrors('monto');
+    }
+
+    public function test_nota_de_credito_rechazada_se_anula_y_libera_lo_acreditado(): void
+    {
+        $this->seriesDeNotas();
+        $id = $this->aceptada();
+        $this->sunatRechaza = true;
+        $nc = $this->acreditar($id, ['cod_motivo' => '06'])->assertCreated()->json('data.id');
+        $this->assertSame('rechazado', $this->procesar($nc)->sunat_estado);
+        $this->assertSame(8.0, $this->hay($this->producto));
+        $this->llamar('PUT', "ventas/comprobantes/{$nc}", $this->correccion([]))->assertUnprocessable();
+        $this->acreditar($id, ['cod_motivo' => '06'])->assertJsonValidationErrors('cod_motivo');
+        $this->llamar('POST', "ventas/comprobantes/{$nc}/anular")->assertOk();
+        $this->assertSame(8.0, $this->hay($this->producto));
+        $this->acreditar($id, ['cod_motivo' => '06'])->assertCreated()->assertJsonPath('data.numero', 'FC01-2');
     }
 
     public function test_corregir_requiere_permiso(): void
