@@ -237,4 +237,18 @@ class OrganizacionTest extends TestCase
         // Repetir no duplica.
         $this->llamar('POST', 'series/sincronizar')->assertOk()->assertJsonPath('data.importadas', ['sucursales' => 0, 'series' => 0]);
     }
+
+    public function test_sincronizar_revincula_la_sucursal_que_ya_no_existe_en_la_api(): void
+    {
+        $this->conectarApi();
+        $this->en(fn () => $this->principal->update(['api_sucursal_id' => 99]));
+        Http::fake(fn (Request $r) => $r->method() !== 'GET'
+            ? Http::response(['estado' => 'error', 'mensaje' => 'No debería crear nada'], 500)
+            : Http::response(['estado' => 'exito', 'datos' => str_contains($r->url(), '/sucursales')
+                ? [['id' => 7, 'cod_local' => '0000', 'nombre' => 'Principal', 'es_principal' => true]]
+                : [['id' => 12, 'tipo' => 'nota_credito', 'serie' => 'FC01', 'correlativo' => 0, 'sucursal' => ['id' => 7]]]]));
+
+        $this->llamar('POST', 'series/sincronizar')->assertOk()->assertJsonPath('data.importadas', ['sucursales' => 0, 'series' => 1]);
+        $this->assertSame(7, $this->principal->refresh()->api_sucursal_id);
+    }
 }

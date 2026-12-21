@@ -69,11 +69,15 @@ final class SincronizadorOrganizacion
         }
         $limite = $this->limites->restantesSucursales($this->context->require());
         $hayPrincipal = Sucursal::query()->where('es_principal', true)->exists();
+        $idsApi = collect(OrganizacionApi::filas($rs))->pluck('id')->filter(fn ($id) => is_numeric($id))->map(fn ($id) => (int) $id)->all();
         foreach (OrganizacionApi::filas($rs) as $f) {
             $cod = (string) ($f['cod_local'] ?? '');
-            // La que ya existe aquí con ese código queda vinculada (así sus series se pueden importar).
+            // La que ya existe aquí con ese código queda vinculada (así sus series se pueden importar),
+            // también si apuntaba a una sucursal que ya no está en la API (p. ej., la recrearon allí).
             if (is_numeric($f['id'] ?? null) && ! Sucursal::query()->where('api_sucursal_id', $f['id'])->exists()) {
-                Sucursal::query()->where('cod_local', $cod)->whereNull('api_sucursal_id')->update(['api_sucursal_id' => (int) $f['id'], 'api_error' => null]);
+                Sucursal::query()->where('cod_local', $cod)
+                    ->where(fn ($q) => $q->whereNull('api_sucursal_id')->orWhereNotIn('api_sucursal_id', $idsApi))
+                    ->update(['api_sucursal_id' => (int) $f['id'], 'api_error' => null]);
             }
             if (! is_numeric($f['id'] ?? null) || ! preg_match('/^\d{4}$/', $cod) || Sucursal::query()->where('cod_local', $cod)->orWhere('api_sucursal_id', $f['id'])->exists()) {
                 continue;

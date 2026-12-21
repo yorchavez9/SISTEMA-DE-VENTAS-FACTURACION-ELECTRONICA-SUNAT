@@ -105,14 +105,14 @@ final class EmisorRetencion
 
             return;
         }
-        $estado = data_get($datos, 'sunat.estado') ?? data_get($datos, 'estado');
+        // Respuesta real (beta): sunat_status (enviado | aceptado | rechazado…) y sunat_code; no trae descripción.
+        $estado = $datos['sunat_status'] ?? null;
         $r->update([
             'api_id' => $r->api_id ?? (int) $datos['id'],
             'correlativo' => is_numeric($datos['correlativo'] ?? null) ? (int) $datos['correlativo'] : $r->correlativo,
             // Un estado desconocido no se da por definitivo: se sigue consultando.
             'sunat_estado' => in_array($estado, [Retencion::ACEPTADO, Retencion::RECHAZADO], true) ? $estado : Retencion::ENVIADO,
-            'sunat_codigo' => data_get($datos, 'sunat.codigo'),
-            'sunat_mensaje' => mb_substr((string) data_get($datos, 'sunat.descripcion'), 0, 500) ?: null,
+            'sunat_codigo' => is_scalar($datos['sunat_code'] ?? null) ? mb_substr((string) $datos['sunat_code'], 0, 10) : null,
             'envio_error' => null,
         ]);
         if ($r->correlativo !== null) {

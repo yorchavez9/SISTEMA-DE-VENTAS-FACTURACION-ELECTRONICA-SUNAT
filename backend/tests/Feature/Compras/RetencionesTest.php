@@ -118,7 +118,7 @@ class RetencionesTest extends TestCase
                 }
                 $id = 50 + count($this->enApi);
                 $this->enApi[$id] = ['id' => $id, 'serie' => $r->data()['serie'], 'correlativo' => ++$this->numero, 'creado_en' => now()->toIso8601String(),
-                    'sunat' => ['estado' => 'enviado', 'codigo' => null, 'descripcion' => null]];
+                    'sunat_status' => 'enviado', 'sunat_code' => null];
                 if ($this->falla === 'pierde') {
                     $this->falla = null;
                     throw new ConnectionException('timeout');
@@ -130,7 +130,7 @@ class RetencionesTest extends TestCase
                 return Http::response(['estado' => 'exito', 'datos' => ['datos' => array_values($this->enApi)]]);
             }
             if ($r->method() === 'GET' && preg_match('#^/retenciones/(\d+)$#', $ruta, $m)) {
-                $this->enApi[$m[1]]['sunat'] = ['estado' => 'aceptado', 'codigo' => '0', 'descripcion' => 'Aceptada'];
+                $this->enApi[$m[1]] = [...$this->enApi[$m[1]], 'sunat_status' => 'aceptado', 'sunat_code' => '0'];
 
                 return Http::response(['estado' => 'exito', 'datos' => $this->enApi[$m[1]]]);
             }
