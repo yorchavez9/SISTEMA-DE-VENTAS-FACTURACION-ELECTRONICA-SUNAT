@@ -1,11 +1,13 @@
 import { useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { HandCoinsIcon } from 'lucide-react'
 import { z } from 'zod'
-import { cobrarApi, cuentasKeys, TRAMOS, type CuentaDetalle, type PorCobrar } from './api'
+import { toast } from 'sonner'
+import { cobrarApi, cuentasKeys, percepcionDelCobro, TRAMOS, type CuentaDetalle, type PorCobrar } from './api'
+import { AccionesTributario, EstadoTributario } from './ComprobantesTributarios'
 import { cajaKeys, METODOS } from '@/features/caja/api'
 import { useSesion } from '@/features/auth/sesion-context'
 import { TIPOS_COMPROBANTE, ventasKeys } from '@/features/ventas/api'
@@ -172,6 +174,12 @@ function CuentaDialog({ id, onCerrar }: { id: number; onCerrar: () => void }) {
               </div>
             </div>
             {c.detraccion && <p className="text-muted-foreground">No incluye la detracción de {formatMoneda(c.detraccion.monto)}, que el cliente deposita aparte.</p>}
+            {c.percepcion?.en_cobro && (
+              <p className="text-muted-foreground">
+                Sujeta a percepción del {Number(c.percepcion.porcentaje)}%: se cobra completa en un solo pago, el cliente paga además la percepción y se emite un
+                comprobante de percepción.
+              </p>
+            )}
             <div className="min-w-0 rounded-lg border">
               <Table>
                 <TableHeader>
@@ -213,6 +221,39 @@ function CuentaDialog({ id, onCerrar }: { id: number; onCerrar: () => void }) {
                 </p>
               ))}
             </div>
+            {c.percepciones.length > 0 && (
+              <div className="grid gap-2">
+                <p className="font-medium">Comprobantes de percepción</p>
+                {c.percepciones.map((p) => (
+                  <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2">
+                    <span className="tabular-nums">
+                      <span className="font-mono">{p.numero}</span> · {formatFecha(p.fecha_emision)} · {formatMoneda(p.monto)} sobre {formatMoneda(p.importe)}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <EstadoTributario c={p} />
+                      <AccionesTributario
+                        c={p}
+                        reintentar={
+                          puede('cuentas.cobrar')
+                            ? () =>
+                                cobrarApi
+                                  .reintentarPercepcion(p.id)
+                                  .then(() => q.refetch())
+                                  .then(
+                                    () => undefined,
+                                    (e) => {
+                                      toast.error(mensajeError(e))
+                                    },
+                                  )
+                            : undefined
+                        }
+                        pdf={() => cobrarApi.pdfPercepcion(p.id)}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </DialogContent>
@@ -230,13 +271,16 @@ function CobroCuenta({ c, onCerrar }: { c: CuentaDetalle; onCerrar: () => void }
       .trim()
       .regex(/^\d{1,9}(\.\d{1,2})?$/, 'Use hasta 2 decimales.')
       .refine((v) => Number(v) > 0, 'Debe ser mayor que cero.')
-      .refine((v) => Number(v) <= Number(c.saldo), `Debe ${formatMoneda(c.saldo)}.`),
+      .refine((v) => Number(v) <= Number(c.saldo), `Debe ${formatMoneda(c.saldo)}.`)
+      .refine((v) => !c.percepcion?.en_cobro || Number(v) === Number(c.saldo), `Lleva percepción: se cobra completa, ${formatMoneda(c.saldo)}.`),
     referencia: z.string().trim().max(50),
   })
   // Propone lo vencido o, si está al día, la siguiente cuota.
   const vencido = c.cuotas.filter((x) => x.dias_atraso > 0).reduce((s, x) => s + Number(x.saldo), 0)
-  const sugerido = vencido || Number(c.cuotas.find((x) => Number(x.saldo) > 0)?.saldo ?? c.saldo)
+  const sugerido = c.percepcion?.en_cobro ? Number(c.saldo) : vencido || Number(c.cuotas.find((x) => Number(x.saldo) > 0)?.saldo ?? c.saldo)
   const form = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { metodo: 'efectivo', monto: sugerido.toFixed(2), referencia: '' } })
+  const monto = Number(useWatch({ control: form.control, name: 'monto' })) || 0
+  const percepcion = percepcionDelCobro(c, monto)
 
   return (
     <FormDialog
@@ -257,6 +301,14 @@ function CobroCuenta({ c, onCerrar }: { c: CuentaDetalle; onCerrar: () => void }
       <CampoTexto control={form.control} name="monto" label="Monto (S/)" inputMode="decimal" autoComplete="off" autoFocus />
       <CampoSelect control={form.control} name="metodo" label="Medio" opciones={Object.entries(METODOS).map(([value, label]) => ({ value, label }))} />
       <CampoTexto control={form.control} name="referencia" label="N.º de operación (opcional)" maxLength={50} className="sm:col-span-2" />
+      {percepcion > 0 && (
+        <Alert className="sm:col-span-2">
+          <AlertDescription>
+            Además se percibe {Number(c.percepcion!.porcentaje)}%: {formatMoneda(percepcion)}. Reciba {formatMoneda(monto + percepcion)} y se emitirá un comprobante de
+            percepción.
+          </AlertDescription>
+        </Alert>
+      )}
     </FormDialog>
   )
 }

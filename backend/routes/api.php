@@ -223,6 +223,9 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
             Route::get('{id}', 'show')->whereNumber('id');
         });
         Route::post('{id}/cobros', 'cobrar')->whereNumber('id')->middleware(['can:cuentas.cobrar', 'idempotente']);
+        Route::get('percepciones', 'percepciones')->middleware('can:facturacion.percepciones');
+        Route::post('percepciones/{id}/reintentar', 'reintentarPercepcion')->whereNumber('id')->middleware(['can:cuentas.cobrar', 'throttle:integracion']);
+        Route::get('percepciones/{id}/pdf', 'pdfPercepcion')->whereNumber('id')->middleware('throttle:integracion'); // cuentas.ver o facturacion.percepciones
     });
 
     // Cotizaciones

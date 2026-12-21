@@ -69,11 +69,19 @@ final class PreparadorVenta
         $detraccion = $factura && ! $exportacion ? $this->detraccion($productos, BigDecimal::of($t['total']), $completa) : null;
         $percepcion = $factura && ! $exportacion ? $this->percepcion($productos, $items, $d['tercero_id'] ?? null, $detraccion) : null;
         if (! $factura && $this->context->require()->es_agente_percepcion && $productos->contains('sujeto_percepcion', true)) {
-            // La API documenta la percepción solo en facturas (y en el comprobante 40, aún no disponible).
+            // La percepción se emite con la factura o, al crédito, con el comprobante 40 de cada cobro de una factura.
             $this->error('items', 'Hay productos sujetos a percepción: por ahora solo se venden con factura.');
         }
-        if ($percepcion && $completa && $d['forma_pago'] === 'credito') {
-            $this->error('forma_pago', 'Por ahora las facturas con percepción solo se emiten al contado.');
+        if ($percepcion && ($d['forma_pago'] ?? null) === 'credito') {
+            // Al crédito no va en la factura: se percibe en cada cobro con un comprobante 40, y la API la calcula sobre todo lo cobrado.
+            if (BigDecimal::of($percepcion['base'])->isLessThan($t['total'])) {
+                $this->error('items', 'Al crédito, la percepción se cobra en cada cuota sobre todo lo cobrado: emita los productos que no están sujetos a percepción en otra factura.');
+            }
+            // La API calcula lo percibido sobre el total de la factura: se cobra completa en un solo pago (decisión del negocio).
+            if (count($d['cuotas'] ?? []) > 1) {
+                $this->error('cuotas', 'La factura al crédito con percepción tiene una sola cuota: se cobra completa en un solo pago.');
+            }
+            $percepcion['en_cobro'] = true;
         }
         $cabecera = [
             ...$this->importes($t), 'tasa_igv' => $tasa, 'detraccion' => $detraccion, 'percepcion' => $percepcion,
@@ -81,7 +89,7 @@ final class PreparadorVenta
         $cuotas = [];
         $pagos = null;
         if ($completa) {
-            $porPagar = BigDecimal::of($t['total'])->minus($detraccion['monto'] ?? 0)->plus($percepcion['monto'] ?? 0);
+            $porPagar = BigDecimal::of($t['total'])->minus($detraccion['monto'] ?? 0)->plus(($percepcion['en_cobro'] ?? false) ? 0 : ($percepcion['monto'] ?? 0));
             $cuotas = $this->cuotas($d, $porPagar);
             $pagos = $this->pagos($d, $porPagar);
             $cabecera += [

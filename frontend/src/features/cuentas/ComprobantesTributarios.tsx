@@ -1,0 +1,160 @@
+import { useState, type ReactNode } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { FileTextIcon, RotateCcwIcon } from 'lucide-react'
+import { toast } from 'sonner'
+import { ESTADOS_RETENCION, type Retencion } from '@/features/compras/api'
+import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
+import { PageHeader } from '@/components/shared/PageHeader'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { mensajeError } from '@/lib/errors'
+import { formatFecha, formatMoneda } from '@/lib/format'
+import type { ListParams, Paginated } from '@/types/api'
+
+const TODOS = 'todos'
+const VARIANTE: Record<Retencion['sunat_estado'], 'secondary' | 'destructive' | 'outline'> = {
+  por_enviar: 'outline',
+  enviado: 'outline',
+  aceptado: 'secondary',
+  rechazado: 'destructive',
+  error: 'destructive',
+  anulado: 'outline',
+}
+
+/** Estado SUNAT de un comprobante de retención o percepción, con el detalle del error si lo hay. */
+export function EstadoTributario({ c }: { c: Retencion }) {
+  return (
+    <div className="grid max-w-72 gap-1 leading-tight whitespace-normal">
+      <Badge variant={VARIANTE[c.sunat_estado]}>{ESTADOS_RETENCION[c.sunat_estado]}</Badge>
+      {(c.envio_error ?? c.sunat_mensaje) && <span className="text-muted-foreground text-xs">{c.envio_error ?? c.sunat_mensaje}</span>}
+    </div>
+  )
+}
+
+/** Reintentar (si la API rechazó los datos) y PDF (si ya está en la API). */
+export function AccionesTributario({ c, reintentar, pdf }: { c: Retencion; reintentar?: () => Promise<void>; pdf: () => Promise<unknown> }) {
+  return (
+    <div className="flex justify-end gap-1">
+      {reintentar && c.sunat_estado === 'error' && c.api_id === null && (
+        <Button variant="ghost" size="icon-sm" title="Reintentar" aria-label={`Reintentar ${c.numero}`} onClick={reintentar}>
+          <RotateCcwIcon />
+        </Button>
+      )}
+      {c.api_id !== null && (
+        <Button variant="ghost" size="icon-sm" title="PDF" aria-label={`PDF de ${c.numero}`} onClick={() => pdf().catch((e) => toast.error(mensajeError(e)))}>
+          <FileTextIcon />
+        </Button>
+      )}
+    </div>
+  )
+}
+
+interface Props<T extends Retencion> {
+  titulo: string
+  descripcion: string
+  queryKey: readonly unknown[]
+  fetcher: (params: ListParams) => Promise<Paginated<T>>
+  buscador: string
+  /** Columna del documento y del tercero (proveedor o cliente). */
+  documento: DataTableColumn<T>
+  /** Rótulo del importe: lo pagado o lo cobrado. */
+  importe: string
+  /** Rótulo del monto: retenido o percibido. */
+  monto: string
+  reintentar?: (id: number) => Promise<void>
+  pdf: (id: number) => Promise<unknown>
+  children?: ReactNode
+}
+
+/** Listado de comprobantes de retención o percepción: estado, fechas, búsqueda, PDF y reintento. */
+export function ComprobantesTributariosPage<T extends Retencion & { usuario: string | null }>(p: Props<T>) {
+  const queryClient = useQueryClient()
+  const [estado, setEstado] = useState(TODOS)
+  const [desde, setDesde] = useState('')
+  const [hasta, setHasta] = useState('')
+
+  const reintentar = p.reintentar
+    ? async (c: T) => {
+        try {
+          await p.reintentar!(c.id)
+          toast.success('Enviado de nuevo.')
+        } catch (e) {
+          toast.error(mensajeError(e))
+        }
+        await queryClient.invalidateQueries({ queryKey: p.queryKey })
+      }
+    : undefined
+
+  const columnas: DataTableColumn<T>[] = [
+    {
+      id: 'numero',
+      header: 'Comprobante',
+      sortKey: 'id',
+      cell: ({ row: { original: c } }) => (
+        <div className="grid leading-tight">
+          <span className="font-mono font-medium">{c.numero}</span>
+          <span className="text-muted-foreground text-xs">
+            {formatFecha(c.fecha_emision)}
+            {c.usuario && ` · ${c.usuario}`}
+          </span>
+        </div>
+      ),
+    },
+    p.documento,
+    { header: p.importe, cell: ({ row }) => <span className="tabular-nums">{formatMoneda(row.original.importe)}</span> },
+    {
+      id: 'monto',
+      header: p.monto,
+      sortKey: 'monto',
+      cell: ({ row: { original: c } }) => (
+        <span className="tabular-nums">
+          {formatMoneda(c.monto)} <span className="text-muted-foreground text-xs">({Number(c.porcentaje)}%)</span>
+        </span>
+      ),
+    },
+    { header: 'SUNAT', cell: ({ row }) => <EstadoTributario c={row.original} /> },
+    {
+      id: 'acciones',
+      header: '',
+      cell: ({ row: { original: c } }) => <AccionesTributario c={c} reintentar={reintentar && (() => reintentar(c))} pdf={() => p.pdf(c.id)} />,
+    },
+  ]
+
+  return (
+    <>
+      <PageHeader titulo={p.titulo} descripcion={p.descripcion} />
+      <DataTable
+        queryKey={p.queryKey}
+        fetcher={p.fetcher}
+        columns={columnas}
+        defaultSort="-id"
+        buscador={p.buscador}
+        filtros={{ estado: estado === TODOS ? undefined : estado, desde: desde || undefined, hasta: hasta || undefined }}
+        refrescarSi={(c) => c.sunat_estado === 'por_enviar' || c.sunat_estado === 'enviado'}
+        vacio="No hay comprobantes con estos filtros."
+        toolbar={
+          <>
+            <Select value={estado} onValueChange={setEstado}>
+              <SelectTrigger className="w-52" aria-label="Estado SUNAT">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={TODOS}>Todos los estados</SelectItem>
+                {Object.entries(ESTADOS_RETENCION).map(([v, l]) => (
+                  <SelectItem key={v} value={v}>
+                    {l}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Input type="date" className="w-40" aria-label="Desde" value={desde} max={hasta || undefined} onChange={(e) => setDesde(e.target.value)} />
+            <Input type="date" className="w-40" aria-label="Hasta" value={hasta} min={desde || undefined} onChange={(e) => setHasta(e.target.value)} />
+          </>
+        }
+      />
+      {p.children}
+    </>
+  )
+}

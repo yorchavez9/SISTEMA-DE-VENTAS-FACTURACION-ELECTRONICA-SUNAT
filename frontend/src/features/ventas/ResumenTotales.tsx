@@ -24,14 +24,20 @@ export function ResumenTotales({ t }: { t: Totales }) {
         ))}
       <dt className="border-t pt-2 text-base font-semibold">Total</dt>
       <dd className="border-t pt-2 text-right text-base font-semibold">{formatMoneda(t.total)}</dd>
-      {t.percepcion && (
-        <>
-          <dt className="text-muted-foreground">Percepción {Number(t.percepcion.porcentaje)}% sobre {formatMoneda(t.percepcion.base)}</dt>
-          <dd className="text-right">{formatMoneda(t.percepcion.monto)}</dd>
-          <dt className="font-semibold">Total a cobrar</dt>
-          <dd className="text-right font-semibold">{formatMoneda(Number(t.total) + Number(t.percepcion.monto))}</dd>
-        </>
-      )}
+      {t.percepcion &&
+        (t.percepcion.en_cobro ? (
+          <p className="text-muted-foreground col-span-2 text-xs">
+            Sujeta a percepción del {Number(t.percepcion.porcentaje)}% ({formatMoneda(t.percepcion.monto)} en total): al crédito va en una sola cuota, se cobra completa en un
+            solo pago y se emite un comprobante de percepción.
+          </p>
+        ) : (
+          <>
+            <dt className="text-muted-foreground">Percepción {Number(t.percepcion.porcentaje)}% sobre {formatMoneda(t.percepcion.base)}</dt>
+            <dd className="text-right">{formatMoneda(t.percepcion.monto)}</dd>
+            <dt className="font-semibold">Total a cobrar</dt>
+            <dd className="text-right font-semibold">{formatMoneda(Number(t.total) + Number(t.percepcion.monto))}</dd>
+          </>
+        ))}
       {t.detraccion && (
         <>
           <dt className="text-muted-foreground">Detracción {Number(t.detraccion.porcentaje)}%</dt>

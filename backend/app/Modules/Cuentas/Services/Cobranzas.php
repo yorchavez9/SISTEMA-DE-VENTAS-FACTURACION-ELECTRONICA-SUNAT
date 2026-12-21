@@ -5,9 +5,13 @@ namespace App\Modules\Cuentas\Services;
 use App\Models\CajaMovimiento;
 use App\Models\Comprobante;
 use App\Models\ComprobanteCuota;
+use App\Models\Percepcion;
 use App\Models\Tercero;
 use App\Models\User;
 use App\Modules\Caja\Services\Tesoreria;
+use App\Modules\Cuentas\Jobs\ProcesarPercepcion;
+use App\Modules\Cuentas\Support\SerieTributaria;
+use App\Modules\Organizacion\Enums\TipoSerie;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Illuminate\Database\Eloquent\Builder;
@@ -74,7 +78,7 @@ final class Cobranzas
         $notas = $c->notas()->get();
         $debe = $c->forma_pago === 'credito'
             ? self::soles($c->cuotas()->sum('monto'))
-            : BigDecimal::of($c->total)->minus($c->detraccion['monto'] ?? 0)->plus($c->percepcion['monto'] ?? 0);
+            : BigDecimal::of($c->total)->minus($c->detraccion['monto'] ?? 0)->plus(($c->percepcion['en_cobro'] ?? false) ? 0 : ($c->percepcion['monto'] ?? 0));
 
         return $notas->reduce(fn (BigDecimal $s, Comprobante $n) => $s
             ->minus($n->estado === 'emitido' && $n->sunat_estado === Comprobante::ACEPTADO ? $n->total : 0)
@@ -101,7 +105,8 @@ final class Cobranzas
 
     public function cobrar(int $id, string $metodo, string $monto, ?string $referencia, User $user): CajaMovimiento
     {
-        return DB::transaction(function () use ($id, $metodo, $monto, $referencia, $user): CajaMovimiento {
+        $percepcion = null;
+        $movimiento = DB::transaction(function () use ($id, $metodo, $monto, $referencia, $user, &$percepcion): CajaMovimiento {
             $c = Comprobante::query()->lockForUpdate()->findOrFail($id);
             abort_unless($c->forma_pago === 'credito' && $c->estado === 'emitido' && $c->tipo_comprobante !== Comprobante::NOTA_CREDITO, 422,
                 'Este comprobante no tiene cuotas por cobrar.');
@@ -110,8 +115,46 @@ final class Cobranzas
                 throw ValidationException::withMessages(['monto' => 'El cliente debe S/ '.BigDecimal::max($saldo, 0)->toScale(2).'.']);
             }
 
-            return $this->tesoreria->registrarCobranza($c, $metodo, BigDecimal::of($monto), $referencia, $user);
+            if (($c->percepcion['en_cobro'] ?? false) && ! $saldo->isEqualTo($monto)) {
+                throw ValidationException::withMessages(['monto' => 'Esta factura lleva percepción: se cobra completa en un solo pago de S/ '.$saldo->toScale(2).'.']);
+            }
+            $movimiento = $this->tesoreria->registrarCobranza($c, $metodo, BigDecimal::of($monto), $referencia, $user);
+            $percepcion = $this->percibir($c, $metodo, BigDecimal::of($monto), $referencia, $user);
+
+            return $movimiento;
         }, 3);
+        if ($percepcion !== null) {
+            ProcesarPercepcion::dispatch($percepcion->empresa_id, $percepcion->id);
+        }
+
+        return $movimiento;
+    }
+
+    /** Lo que se percibe además de un cobro de importe dado; null si la factura no la lleva en sus cobros. */
+    public static function percepcionDelCobro(Comprobante $c, BigDecimal $importe): ?BigDecimal
+    {
+        $p = $c->percepcion;
+
+        return ($p['en_cobro'] ?? false) ? $importe->multipliedBy($p['porcentaje'])->dividedBy(100, 2, RoundingMode::HalfUp) : null;
+    }
+
+    /** Factura al crédito sujeta a percepción: el cliente paga además la percepción del cobro y se emite el comprobante 40. */
+    private function percibir(Comprobante $c, string $metodo, BigDecimal $importe, ?string $referencia, User $user): ?Percepcion
+    {
+        $monto = self::percepcionDelCobro($c, $importe);
+        if ($monto === null || ! $monto->isPositive()) {
+            return null;
+        }
+        $serie = SerieTributaria::exigir(TipoSerie::Percepcion, $c->sucursal_id, 'metodo');
+        $movimiento = $this->tesoreria->registrarPercepcion($c, $metodo, $monto, $referencia, $user);
+        $percepcion = $c->percepciones()->create([
+            'caja_movimiento_id' => $movimiento->id, 'serie_id' => $serie->id, 'serie' => $serie->serie, 'fecha_emision' => today(),
+            'importe' => (string) $importe, 'porcentaje' => (string) $c->percepcion['porcentaje'], 'monto' => (string) $monto,
+            'sunat_estado' => Percepcion::POR_ENVIAR, 'user_id' => $user->id,
+        ]);
+        activity('ventas')->performedOn($c)->log("Percepción de S/ {$monto} al cobrar {$c->numero}");
+
+        return $percepcion;
     }
 
     /** Debe llamarse dentro de una transacción: bloquea al cliente para que dos ventas a la vez no superen el límite. */

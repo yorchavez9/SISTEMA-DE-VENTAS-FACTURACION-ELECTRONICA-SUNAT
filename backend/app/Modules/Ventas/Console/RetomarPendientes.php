@@ -4,8 +4,10 @@ namespace App\Modules\Ventas\Console;
 
 use App\Models\Baja;
 use App\Models\Comprobante;
+use App\Models\Percepcion;
 use App\Models\ResumenDiario;
 use App\Models\Retencion;
+use App\Modules\Cuentas\Jobs\ProcesarPercepcion;
 use App\Modules\Cuentas\Jobs\ProcesarRetencion;
 use App\Modules\Ventas\Jobs\EmitirComprobante;
 use App\Modules\Ventas\Jobs\ProcesarBaja;
@@ -45,6 +47,12 @@ final class RetomarPendientes extends Command
             ->where('updated_at', '<', now()->subMinutes(10))->orderBy('id')->limit(200)->get(['id', 'empresa_id'])
             ->each(function (Retencion $r) use (&$n): void {
                 ProcesarRetencion::dispatch($r->empresa_id, $r->id);
+                $n++;
+            });
+        Percepcion::query()->withoutGlobalScopes()->whereIn('sunat_estado', Percepcion::EN_CURSO)
+            ->where('updated_at', '<', now()->subMinutes(10))->orderBy('id')->limit(200)->get(['id', 'empresa_id'])
+            ->each(function (Percepcion $p) use (&$n): void {
+                ProcesarPercepcion::dispatch($p->empresa_id, $p->id);
                 $n++;
             });
         Baja::query()->withoutGlobalScopes()->whereIn('estado', Baja::EN_CURSO)

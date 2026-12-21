@@ -71,6 +71,11 @@ class Comprobante extends Model
         return $this->hasMany(ComprobanteCuota::class)->orderBy('numero');
     }
 
+    public function percepciones(): HasMany
+    {
+        return $this->hasMany(Percepcion::class);
+    }
+
     public function sucursal(): BelongsTo
     {
         return $this->belongsTo(Sucursal::class);

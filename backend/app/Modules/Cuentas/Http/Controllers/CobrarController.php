@@ -5,15 +5,20 @@ namespace App\Modules\Cuentas\Http\Controllers;
 use App\Core\Http\ListQuery;
 use App\Core\Tenancy\EmpresaContext;
 use App\Http\Controllers\Controller;
+use App\Integrations\SunatApi\Exceptions\ApiFacturacionException;
 use App\Models\CajaMovimiento;
 use App\Models\Comprobante;
+use App\Models\Percepcion;
 use App\Models\Tercero;
+use App\Modules\Cuentas\Jobs\ProcesarPercepcion;
 use App\Modules\Cuentas\Services\Cobranzas;
+use App\Modules\Cuentas\Services\EmisorPercepcion;
 use Brick\Math\BigDecimal;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Http\Response;
 use Illuminate\Validation\Rule;
 
 final class CobrarController extends Controller
@@ -48,10 +53,10 @@ final class CobrarController extends Controller
     public function show(int $id): JsonResponse
     {
         $c = Comprobante::query()->where('forma_pago', 'credito')->whereIn('tipo_comprobante', [Comprobante::FACTURA, Comprobante::BOLETA])
-            ->with(['cobros.usuario:id,name', 'notas:id,afectado_id,numero,total,estado,sunat_estado'])->findOrFail($id);
+            ->with(['cobros.usuario:id,name', 'notas:id,afectado_id,numero,total,estado,sunat_estado', 'percepciones'])->findOrFail($id);
 
         return response()->json(['data' => [
-            ...$c->only(['id', 'numero', 'tipo_comprobante', 'tercero_id', 'cliente_nombre', 'cliente_num_doc', 'total', 'estado', 'detraccion', 'cobros', 'notas']),
+            ...$c->only(['id', 'numero', 'tipo_comprobante', 'tercero_id', 'cliente_nombre', 'cliente_num_doc', 'total', 'estado', 'detraccion', 'percepcion', 'cobros', 'notas', 'percepciones']),
             'fecha_emision' => $c->fecha_emision->toDateString(),
             'saldo' => (string) $this->cobranzas->saldo($c)->toScale(2),
             'cuotas' => $this->cobranzas->cuotas($c),
@@ -89,5 +94,58 @@ final class CobrarController extends Controller
         ]);
 
         return response()->json(['data' => $this->cobranzas->cobrar($id, $d['metodo'], (string) $d['monto'], $d['referencia'] ?? null, $request->user())], 201);
+    }
+
+    /** Comprobantes de percepción emitidos al cobrar facturas al crédito. */
+    public function percepciones(Request $request): AnonymousResourceCollection
+    {
+        $f = $request->validate([
+            'estado' => ['nullable', Rule::in(Percepcion::ESTADOS)],
+            'desde' => ['nullable', 'date'],
+            'hasta' => ['nullable', 'date', 'after_or_equal:desde'],
+        ]);
+        $buscar = trim((string) $request->query('search', ''));
+        $query = Percepcion::query()->with(['comprobante:id,numero,tipo_comprobante,cliente_nombre,cliente_num_doc,total', 'usuario:id,name'])
+            ->when($f['estado'] ?? null, fn ($q, $v) => $q->where('sunat_estado', $v))
+            ->when($f['desde'] ?? null, fn ($q, $v) => $q->whereDate('fecha_emision', '>=', $v))
+            ->when($f['hasta'] ?? null, fn ($q, $v) => $q->whereDate('fecha_emision', '<=', $v))
+            ->when($buscar !== '', function ($q) use ($buscar) {
+                $like = '%'.addcslashes($buscar, '%_\\').'%';
+                $q->where(fn ($w) => $w->where('serie', 'like', $like)
+                    ->orWhereHas('comprobante', fn ($c) => $c->where('numero', 'like', $like)->orWhere('cliente_nombre', 'like', $like)->orWhere('cliente_num_doc', 'like', $like)));
+            });
+
+        return JsonResource::collection(ListQuery::paginate($query, $request, [], ['id', 'fecha_emision', 'monto'], '-id')
+            ->through(fn (Percepcion $p) => [
+                ...$p->only(['id', 'numero', 'importe', 'porcentaje', 'monto', 'sunat_estado', 'sunat_mensaje', 'envio_error', 'api_id']),
+                'fecha_emision' => $p->fecha_emision->toDateString(),
+                'comprobante' => $p->comprobante?->only(['id', 'numero', 'tipo_comprobante', 'cliente_nombre', 'cliente_num_doc', 'total']),
+                'usuario' => $p->usuario?->name,
+            ]));
+    }
+
+    /** Vuelve a enviar una percepción que la API rechazó por sus datos. */
+    public function reintentarPercepcion(int $id): JsonResponse
+    {
+        $p = Percepcion::query()->findOrFail($id);
+        abort_unless($p->sunat_estado === Percepcion::ERROR && $p->api_id === null, 422, 'Esta percepción no está pendiente de corrección.');
+        $p->update(['sunat_estado' => Percepcion::POR_ENVIAR, 'envio_error' => null]);
+        ProcesarPercepcion::dispatch($p->empresa_id, $p->id);
+
+        return response()->json(['data' => $p->refresh()]);
+    }
+
+    /** Representación impresa que genera la API. */
+    public function pdfPercepcion(Request $request, int $id, EmisorPercepcion $emisor): Response
+    {
+        abort_unless($request->user()->canAny(['cuentas.ver', 'facturacion.percepciones']), 403);
+        $p = Percepcion::query()->findOrFail($id);
+        abort_if($p->api_id === null, 422, 'La percepción todavía no está en la API.');
+        $res = ApiFacturacionException::exigir($emisor->api()->archivo($p, 'pdf'));
+        abort_if(str_contains((string) $res->contentType, 'json'), 422, 'La API todavía no tiene ese archivo.');
+
+        return response($res->cuerpo, 200, [
+            'Content-Type' => 'application/pdf', 'X-Content-Type-Options' => 'nosniff', 'Content-Disposition' => "inline; filename=\"{$p->numero}.pdf\"",
+        ]);
     }
 }

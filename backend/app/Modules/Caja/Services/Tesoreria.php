@@ -109,6 +109,15 @@ final class Tesoreria
         ]);
     }
 
+    /** Percepción cobrada junto con una cuota: entra a caja, pero no abona la factura. */
+    public function registrarPercepcion(Comprobante $c, string $metodo, BigDecimal $monto, ?string $referencia, User $user): CajaMovimiento
+    {
+        return $this->exigirTurno($user, true)->movimientos()->create([
+            'tipo' => 'ingreso', 'origen' => 'percepcion', 'metodo' => $metodo, 'monto' => (string) $monto,
+            'concepto' => "Percepción al cobrar {$c->numero}", 'referencia' => $referencia, 'user_id' => $user->id,
+        ]);
+    }
+
     /** Pago a un proveedor. Debe llamarse dentro de una transacción. */
     public function registrarPago(Compra $c, string $metodo, BigDecimal $monto, ?string $referencia, User $user, string $campo): CajaMovimiento
     {

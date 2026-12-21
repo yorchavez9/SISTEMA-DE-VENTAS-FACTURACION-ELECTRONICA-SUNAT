@@ -502,7 +502,7 @@ function Formulario({ opciones: o, correccion: c, cotizacion, conNota = false, n
                     <p className="text-muted-foreground text-xs">
                       Suman {formatMoneda(sumaCuotas)} de {formatMoneda(porPagar)}
                       {totales.detraccion && ' (total menos detracción)'}
-                      {totales.percepcion && ' (total más percepción)'}.
+                      {totales.percepcion && !totales.percepcion.en_cobro && ' (total más percepción)'}.
                     </p>
                   )}
                   <FieldError errors={[errorDe(errores.cuotas)]} />

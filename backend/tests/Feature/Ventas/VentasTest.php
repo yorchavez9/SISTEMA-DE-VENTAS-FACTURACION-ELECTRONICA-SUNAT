@@ -6,6 +6,7 @@ use App\Core\Tenancy\EmpresaContext;
 use App\Models\Almacen;
 use App\Models\Baja;
 use App\Models\Caja;
+use App\Models\CajaMovimiento;
 use App\Models\Comprobante;
 use App\Models\Empresa;
 use App\Models\EmpresaIntegracion;
@@ -18,6 +19,7 @@ use App\Models\TasaTributaria;
 use App\Models\Tercero;
 use App\Models\User;
 use App\Modules\Cuentas\Services\Cobranzas;
+use App\Modules\Cuentas\Services\EmisorPercepcion;
 use App\Modules\Ventas\Jobs\EmitirComprobante;
 use App\Modules\Ventas\Jobs\ProcesarBaja;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -51,6 +53,12 @@ class VentasTest extends TestCase
 
     /** @var array<int, array<string, mixed>> comprobantes que "tiene" la API simulada */
     private array $enApi = [];
+
+    /** @var list<array<string, mixed>> comprobantes de percepción recibidos */
+    private array $percepciones = [];
+
+    /** @var array<int, float> lo percibido según la API simulada, por id */
+    private array $percibidoApi = [];
 
     /** @var list<array<string, mixed>> cuerpos recibidos al crear */
     private array $recibidos = [];
@@ -173,6 +181,19 @@ class VentasTest extends TestCase
                 }
 
                 return Http::response(['estado' => 'exito', 'datos' => $this->enApi[$id]], 201);
+            }
+            if ($r->method() === 'POST' && $ruta === '/percepciones') {
+                $this->percepciones[] = $r->data();
+                $id = 900 + count($this->percepciones);
+                // Como la API real: calcula lo percibido sobre el total del documento, no sobre lo cobrado.
+                $percibido = $this->percibidoApi[$id] = round($r['documentos'][0]['imp_total'] * $r['tasa'] / 100, 2);
+
+                return Http::response(['estado' => 'exito', 'datos' => ['id' => $id, 'serie' => $r['serie'], 'correlativo' => count($this->percepciones),
+                    'imp_percibido' => $percibido, 'sunat_status' => 'enviado', 'sunat_code' => null]], 201);
+            }
+            if ($r->method() === 'GET' && preg_match('#^/percepciones/(\d+)$#', $ruta, $m)) {
+                return Http::response(['estado' => 'exito', 'datos' => ['id' => (int) $m[1], 'serie' => 'P001', 'correlativo' => (int) $m[1] - 900,
+                    'imp_percibido' => $this->percibidoApi[(int) $m[1]] ?? null, 'sunat_status' => 'aceptado', 'sunat_code' => '0']]);
             }
             if ($ruta === '/sunat/estado') {
                 return Http::response(['estado' => 'exito', 'sunat' => ['disponible' => false, 'circuit' => 'open', 'fallas' => 5, 'entorno' => 'beta']]);
@@ -445,10 +466,10 @@ class VentasTest extends TestCase
         $this->assertEquals(['tipo_operacion' => '2001', 'cod_regimen' => '01', 'porcentaje' => 2, 'base' => 236, 'monto' => 4.72], end($this->recibidos)['percepcion']);
         $this->assertSame('0.00', (string) $this->en(fn () => app(Cobranzas::class)->saldo(Comprobante::findOrFail($id))->toScale(2)));
 
-        // Cliente agente de percepción: 0.5 %. Al crédito todavía no.
+        // Cliente agente de percepción: 0.5 %. Al crédito no se mezclan productos que no están sujetos.
         $this->en(fn () => $this->cliente->update(['es_agente_percepcion' => true]));
         $this->vender([...$items, ...self::pagos(['efectivo' => 248.98])])->assertCreated()->assertJsonPath('data.percepcion.monto', '1.18');
-        $this->vender([...$items, 'forma_pago' => 'credito', 'cuotas' => [['monto' => 248.98, 'fecha_pago' => today()->addDays(30)->toDateString()]]])->assertJsonValidationErrors('forma_pago');
+        $this->vender([...$items, 'forma_pago' => 'credito', 'cuotas' => [['monto' => 248.98, 'fecha_pago' => today()->addDays(30)->toDateString()]]])->assertJsonValidationErrors(['items' => 'en otra factura']);
 
         // Boletas y notas de venta no la aplican: los productos sujetos solo se venden con factura. Tampoco va junto con detracción.
         $this->vender(['serie_id' => $this->boleta->id, 'tercero_id' => null, 'items' => [$items['items'][0]], ...self::pagos(['efectivo' => 236])])->assertJsonValidationErrors(['items' => 'solo se venden con factura']);
@@ -457,6 +478,56 @@ class VentasTest extends TestCase
         $this->empresa->update(['cuenta_detracciones' => '00-123-456789']);
         $s = $this->producto('S1', ['tipo' => 'servicio', 'unidad' => 'ZZ', 'detraccion_tasa_id' => $tasa->id, 'sujeto_percepcion' => true]);
         $this->vender(['items' => [['producto_id' => $s->id, 'cantidad' => 1, 'precio_unitario' => 1000]]])->assertJsonValidationErrors(['items' => 'detracción y percepción']);
+    }
+
+    public function test_percepcion_al_credito_se_emite_al_cobrar(): void
+    {
+        TasaTributaria::create(['tipo' => 'percepcion', 'codigo' => '01', 'descripcion' => 'Venta interna', 'porcentaje' => 2, 'activo' => true]);
+        $this->empresa->update(['es_agente_percepcion' => true]);
+        $sujeto = $this->producto('PS', ['sujeto_percepcion' => true]);
+        $this->stock($sujeto, 10);
+        $credito = ['forma_pago' => 'credito', 'items' => [['producto_id' => $sujeto->id, 'cantidad' => 2, 'precio_unitario' => 118]],
+            'cuotas' => [['monto' => 236, 'fecha_pago' => today()->addDays(30)->toDateString()]]];
+
+        // La factura no lleva la percepción: las cuotas suman el total y la percepción se cobra con cada una.
+        $id = $this->vender($credito)->assertCreated()->assertJsonPath('data.percepcion.en_cobro', true)->assertJsonPath('data.percepcion.monto', '4.72')->json('data.id');
+        $this->assertArrayNotHasKey('percepcion', end($this->recibidos));
+        $this->assertSame('0101', end($this->recibidos)['tipo_operacion']);
+
+        // Sin serie P sincronizada no se cobra: la percepción no tendría comprobante.
+        $turno = $this->abrirCaja();
+        $this->cobrar($id, 236)->assertJsonValidationErrors(['metodo' => 'P001']);
+        $this->en(fn () => Serie::create(['sucursal_id' => $this->factura->sucursal_id, 'tipo_comprobante' => '40', 'serie' => 'P001', 'correlativo_actual' => 0, 'activo' => true, 'api_serie_id' => 7]));
+
+        // Se cobra completa en un solo pago (la API calcula sobre el total): 236 y se perciben 4.72, que entran a caja sin abonar la factura.
+        $this->cobrar($id, 100)->assertJsonValidationErrors(['monto' => 'un solo pago de S/ 236.00']);
+        $this->cobrar($id, 236)->assertCreated()->assertJsonPath('data.monto', '236.00');
+        $this->assertEquals([
+            'serie' => 'P001', 'fecha_emision' => today()->toDateString(), 'cod_local' => '0000', 'regimen' => '01', 'tasa' => 2,
+            'cliente' => ['tipo_doc' => '6', 'num_doc' => $this->cliente->num_doc, 'razon_social' => $this->cliente->razon_social, ...($this->cliente->direccion ? ['direccion' => $this->cliente->direccion] : [])],
+            'documentos' => [[
+                'tipo_doc' => '01', 'num_doc' => 'F001-'.$this->en(fn () => Comprobante::findOrFail($id)->correlativo), 'fecha_emision' => today()->toDateString(),
+                'imp_total' => 236, 'moneda' => 'PEN', 'fecha_percepcion' => today()->toDateString(), 'cobros' => [['fecha' => today()->toDateString(), 'importe' => 236]],
+            ]],
+        ], $this->percepciones[0]);
+        $this->assertSame([['percepcion', '4.72', null]], $this->en(fn () => CajaMovimiento::query()->where('caja_turno_id', $turno)->where('origen', 'percepcion')
+            ->get()->map(fn ($m) => [$m->origen, $m->monto, $m->comprobante_id])->all()));
+        $this->llamar('GET', "cuentas/cobrar/{$id}")->assertJsonPath('data.saldo', '0.00')
+            ->assertJsonPath('data.percepciones.0.numero', 'P001-1')->assertJsonPath('data.percepciones.0.monto', '4.72');
+        // Coincide con lo que calcula la API: sin diferencias que revisar.
+        $this->llamar('GET', 'cuentas/cobrar/percepciones?search='.$this->cliente->num_doc)->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.comprobante.id', $id)->assertJsonPath('data.0.sunat_estado', 'enviado')->assertJsonPath('data.0.envio_error', null);
+
+        // Con comprobantes de percepción la factura ya no se da de baja. Al crédito con percepción hay una sola cuota.
+        $this->llamar('POST', "ventas/comprobantes/{$id}/baja", ['motivo' => 'Error'])->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'percepción'));
+        $this->vender([...$credito, 'cuotas' => [['monto' => 118, 'fecha_pago' => today()->addDays(15)->toDateString()], ['monto' => 118, 'fecha_pago' => today()->addDays(30)->toDateString()]]])
+            ->assertJsonValidationErrors(['cuotas' => 'una sola cuota']);
+
+        // Si la API informa otro monto que el de caja, queda a la vista para revisar.
+        $this->en(fn () => Comprobante::findOrFail($id)->percepciones()->update(['monto' => '2.00', 'sunat_estado' => 'enviado']));
+        $p = $this->en(fn () => Comprobante::findOrFail($id)->percepciones()->firstOrFail());
+        $this->en(fn () => app(EmisorPercepcion::class)->procesar($p));
+        $this->assertStringContainsString('S/ 2.00', (string) $p->refresh()->envio_error);
     }
 
     public function test_factura_de_exportacion(): void

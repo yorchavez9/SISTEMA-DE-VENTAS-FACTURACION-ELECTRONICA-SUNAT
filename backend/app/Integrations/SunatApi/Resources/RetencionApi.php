@@ -2,35 +2,34 @@
 
 namespace App\Integrations\SunatApi\Resources;
 
+use App\Integrations\SunatApi\Contracts\RecursoComprobanteTributario;
 use App\Integrations\SunatApi\SunatApiClient;
 use App\Integrations\SunatApi\SunatApiResponse;
-use App\Models\Retencion;
+use App\Models\ComprobanteTributario;
 
 /** Comprobantes de retención (carpeta 18 de la colección, tipo 20). */
-final class RetencionApi
+final class RetencionApi implements RecursoComprobanteTributario
 {
     public function __construct(private readonly SunatApiClient $client) {}
 
-    /** @param array<string, mixed> $payload */
-    public function crear(Retencion $r, array $payload): SunatApiResponse
+    public function crear(ComprobanteTributario $c, array $payload): SunatApiResponse
     {
-        return $this->client->post('/retenciones', $payload, $r);
+        return $this->client->post('/retenciones', $payload, $c);
     }
 
     /** Filtro documentado: proveedor_num_doc. */
-    public function listar(Retencion $r, string $proveedor): SunatApiResponse
+    public function listar(ComprobanteTributario $c, string $numDoc): SunatApiResponse
     {
-        return $this->client->get('/retenciones', ['proveedor_num_doc' => $proveedor, 'per_page' => 50], $r);
+        return $this->client->get('/retenciones', ['proveedor_num_doc' => $numDoc, 'per_page' => 50], $c);
     }
 
-    public function ver(Retencion $r): SunatApiResponse
+    public function ver(ComprobanteTributario $c): SunatApiResponse
     {
-        return $this->client->get("/retenciones/{$r->api_id}", [], $r);
+        return $this->client->get("/retenciones/{$c->api_id}", [], $c);
     }
 
-    /** @param 'xml'|'cdr'|'pdf' $archivo */
-    public function archivo(Retencion $r, string $archivo): SunatApiResponse
+    public function archivo(ComprobanteTributario $c, string $archivo): SunatApiResponse
     {
-        return $this->client->descargar("/retenciones/{$r->api_id}/{$archivo}", $archivo === 'pdf' ? ['format' => 'a4'] : [], $r);
+        return $this->client->descargar("/retenciones/{$c->api_id}/{$archivo}", $archivo === 'pdf' ? ['format' => 'a4'] : [], $c);
     }
 }

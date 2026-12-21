@@ -1,6 +1,7 @@
 import { http } from '@/lib/http'
 import type { Movimiento } from '@/features/caja/api'
-import type { EstadoSunat, Totales } from '@/features/ventas/api'
+import type { Retencion } from '@/features/compras/api'
+import { abrirEnPestana, pedirArchivo, type EstadoSunat, type Totales } from '@/features/ventas/api'
 import type { ListParams, Paginated } from '@/types/api'
 
 export interface PorCobrar {
@@ -20,9 +21,25 @@ export interface CuentaDetalle extends Omit<PorCobrar, 'fecha_vencimiento' | 've
   tercero_id: number | null
   estado: 'emitido' | 'anulado'
   detraccion: Totales['detraccion']
+  percepcion: Totales['percepcion']
+  /** Comprobantes de percepción (40) emitidos con cada cobro. */
+  percepciones: Percepcion[]
   cuotas: { numero: number; monto: string; fecha_pago: string; saldo: string; dias_atraso: number }[]
   cobros: Movimiento[]
   notas: { id: number; numero: string; total: string; estado: 'emitido' | 'anulado'; sunat_estado: EstadoSunat }[]
+}
+
+/** Comprobante de percepción (tipo 40): mismos datos que el de retención. */
+export type Percepcion = Retencion
+
+export interface PercepcionFila extends Percepcion {
+  comprobante: { id: number; numero: string; tipo_comprobante: string; cliente_nombre: string; cliente_num_doc: string; total: string } | null
+  usuario: string | null
+}
+
+/** Lo que se percibe además de un cobro, como lo calcula el sistema. */
+export function percepcionDelCobro(c: Pick<CuentaDetalle, 'percepcion'>, monto: number): number {
+  return c.percepcion?.en_cobro ? Math.round(monto * Number(c.percepcion.porcentaje)) / 100 : 0
 }
 
 export const TRAMOS = { por_vencer: 'Por vencer', '1_30': 'Vencido 1 a 30 días', '31_60': 'Vencido 31 a 60 días', mas_60: 'Vencido más de 60 días' } as const
@@ -41,6 +58,7 @@ export const cuentasKeys = {
   resumen: ['cuentas', 'resumen'] as const,
   detalle: (id: number) => ['cuentas', 'detalle', id] as const,
   estado: (terceroId: number) => ['cuentas', 'estado', terceroId] as const,
+  percepciones: ['cuentas', 'percepciones'] as const,
 }
 
 export interface EstadoCuenta {
@@ -59,4 +77,9 @@ export const cobrarApi = {
   cobrar: async (id: number, input: unknown, clave: string) => {
     await http.post(`/cuentas/cobrar/${id}/cobros`, input, { headers: { 'Idempotency-Key': clave } })
   },
+  percepciones: async (params: ListParams) => (await http.get<Paginated<PercepcionFila>>('/cuentas/cobrar/percepciones', { params })).data,
+  reintentarPercepcion: async (id: number) => {
+    await http.post(`/cuentas/cobrar/percepciones/${id}/reintentar`)
+  },
+  pdfPercepcion: (id: number) => abrirEnPestana(() => pedirArchivo(`/cuentas/cobrar/percepciones/${id}/pdf`)),
 }

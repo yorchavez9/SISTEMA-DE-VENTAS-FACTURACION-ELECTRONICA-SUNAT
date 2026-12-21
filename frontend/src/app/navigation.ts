@@ -53,7 +53,7 @@ export const navegacion: NavGroup[] = [
       { titulo: 'Resúmenes diarios', ruta: '/facturacion/resumenes', permiso: 'facturacion.resumenes' },
       { titulo: 'Bajas', ruta: '/facturacion/bajas', permiso: 'facturacion.bajas' },
       { titulo: 'Retenciones', ruta: '/facturacion/retenciones', permiso: 'facturacion.retenciones' },
-      { titulo: 'Percepciones', ruta: '/facturacion/percepciones', permiso: 'facturacion.percepciones', fase: 'F10' },
+      { titulo: 'Percepciones', ruta: '/facturacion/percepciones', permiso: 'facturacion.percepciones' },
       { titulo: 'Consultar CPE', ruta: '/facturacion/consultas', permiso: 'facturacion.consultas', fase: 'F4' },
     ],
   },

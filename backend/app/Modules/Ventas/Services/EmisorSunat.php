@@ -248,7 +248,8 @@ final class EmisorSunat
                 'porcentaje' => (float) $d['porcentaje'], 'monto' => (float) $d['monto'],
             ];
         }
-        if ($p = $c->percepcion) {
+        // Al crédito la percepción no va en la factura: se emite un comprobante 40 con cada cobro.
+        if (($p = $c->percepcion) && ! ($p['en_cobro'] ?? false)) {
             $payload['percepcion'] = [
                 'tipo_operacion' => '2001', 'cod_regimen' => $p['cod_regimen'], 'porcentaje' => (float) $p['porcentaje'], 'base' => (float) $p['base'], 'monto' => (float) $p['monto'],
             ];

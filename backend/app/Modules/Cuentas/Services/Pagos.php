@@ -5,14 +5,13 @@ namespace App\Modules\Cuentas\Services;
 use App\Core\Tenancy\EmpresaContext;
 use App\Models\CajaMovimiento;
 use App\Models\Compra;
-use App\Models\EmpresaIntegracion;
 use App\Models\Retencion;
-use App\Models\Serie;
 use App\Models\TasaTributaria;
 use App\Models\Tercero;
 use App\Models\User;
 use App\Modules\Caja\Services\Tesoreria;
 use App\Modules\Cuentas\Jobs\ProcesarRetencion;
+use App\Modules\Cuentas\Support\SerieTributaria;
 use App\Modules\Organizacion\Enums\TipoSerie;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
@@ -129,7 +128,7 @@ final class Pagos
             return [$this->tesoreria->registrarPago($c, $metodo, $importe, $referencia, $user, $campo), null];
         }
 
-        $serie = $this->serieRetencion($c, $campo);
+        $serie = SerieTributaria::exigir(TipoSerie::Retencion, $c->almacen()->value('sucursal_id'), $campo);
         $monto = $importe->multipliedBy((string) $tasa->porcentaje)->dividedBy(100, 2, RoundingMode::HalfUp);
         $movimiento = $this->tesoreria->registrarPago($c, $metodo, $importe->minus($monto), $referencia, $user, $campo);
         $retencion = $c->retenciones()->create([
@@ -147,20 +146,5 @@ final class Pagos
         if ($r !== null) {
             ProcesarRetencion::dispatch($r->empresa_id, $r->id);
         }
-    }
-
-    private function serieRetencion(Compra $c, string $campo): Serie
-    {
-        if (! EmpresaIntegracion::query()->first()?->estaVerificada()) {
-            throw ValidationException::withMessages([$campo => 'Este pago lleva retención: conecte la API de facturación en Configuración > Facturación electrónica.']);
-        }
-        $sucursal = $c->almacen()->value('sucursal_id');
-        $serie = Serie::query()->where('tipo_comprobante', TipoSerie::Retencion->value)->where('activo', true)->whereNotNull('api_serie_id')
-            ->orderByRaw('case when sucursal_id = ? then 0 else 1 end', [$sucursal])->orderBy('id')->first();
-        if ($serie === null) {
-            throw ValidationException::withMessages([$campo => 'Este pago lleva retención: cree y sincronice una serie de comprobante de retención (R001) en Sucursales y series.']);
-        }
-
-        return $serie;
     }
 }

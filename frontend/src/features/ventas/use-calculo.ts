@@ -20,6 +20,6 @@ export function useCalculo(venta: object | null, tipo: 'venta' | 'cotizacion' = 
     error: venta ? calculo.error : null,
     alDia: venta !== null && entrada === consultada && !calculo.isPlaceholderData && !calculo.isFetching && !calculo.error,
     /** Lo que paga el cliente: la detracción la deposita aparte y la percepción se cobra encima. */
-    porPagar: totales ? Math.round((Number(totales.total) - Number(totales.detraccion?.monto ?? 0) + Number(totales.percepcion?.monto ?? 0)) * 100) / 100 : 0,
+    porPagar: totales ? Math.round((Number(totales.total) - Number(totales.detraccion?.monto ?? 0) + (totales.percepcion?.en_cobro ? 0 : Number(totales.percepcion?.monto ?? 0))) * 100) / 100 : 0,
   }
 }
