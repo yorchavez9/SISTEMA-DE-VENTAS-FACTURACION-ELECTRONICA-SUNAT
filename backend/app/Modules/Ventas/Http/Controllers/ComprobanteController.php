@@ -38,14 +38,15 @@ final class ComprobanteController extends Controller
     public function index(Request $request): AnonymousResourceCollection
     {
         $f = $request->validate([
-            'tipo' => ['nullable', Rule::in([...self::TIPOS, Comprobante::NOTA_CREDITO])],
+            'tipo' => ['nullable', Rule::in([...self::TIPOS, Comprobante::NOTA_CREDITO, Comprobante::NOTA_VENTA])],
             'sunat_estado' => ['nullable', Rule::in(Comprobante::ESTADOS_SUNAT)],
             'sin_aceptar' => ['nullable', 'boolean'],
             'desde' => ['nullable', 'date_format:Y-m-d'],
             'hasta' => ['nullable', 'date_format:Y-m-d'],
         ]);
         $query = Comprobante::query()->with('usuario:id,name')
-            ->when($f['tipo'] ?? null, fn ($q, $v) => $q->where('tipo_comprobante', $v))
+            // Las notas de venta son internas: solo salen si se piden.
+            ->when($f['tipo'] ?? null, fn ($q, $v) => $q->where('tipo_comprobante', $v), fn ($q) => $q->where('tipo_comprobante', '!=', Comprobante::NOTA_VENTA))
             ->when($f['sunat_estado'] ?? null, fn ($q, $v) => $q->where('sunat_estado', $v))
             ->when($f['sin_aceptar'] ?? false, fn ($q) => $q->where('estado', 'emitido')->where('sunat_estado', '!=', Comprobante::ACEPTADO))
             ->when($f['desde'] ?? null, fn ($q, $v) => $q->whereDate('fecha_emision', '>=', $v))
@@ -95,7 +96,7 @@ final class ComprobanteController extends Controller
 
     public function calcular(Request $request, PreparadorVenta $preparador): JsonResponse
     {
-        $venta = $preparador->preparar($request->all(), $request->user(), completa: false);
+        $venta = $preparador->preparar($request->all(), $request->user(), completa: false, interna: $request->boolean('nota_venta'));
 
         return response()->json(['data' => [...$venta['cabecera'], 'lineas' => array_column($venta['items'], 'total')]]);
     }
@@ -105,11 +106,23 @@ final class ComprobanteController extends Controller
         return response()->json(['data' => $registrar->emitir($request->all(), $request->user())], 201);
     }
 
+    public function notaVenta(Request $request, RegistrarVenta $registrar): JsonResponse
+    {
+        return response()->json(['data' => $registrar->emitir($request->all(), $request->user(), interna: true)], 201);
+    }
+
+    public function convertir(Request $request, int $id, RegistrarVenta $registrar): JsonResponse
+    {
+        $registrar->convertir($id, $request->all());
+
+        return response()->json(['data' => $this->cargar($id)]);
+    }
+
     /** Reintenta uno con error, consulta uno sin respuesta o envía uno diferido. */
     public function enviar(int $id, EmisorSunat $emisor): JsonResponse
     {
         $c = Comprobante::query()->with(['items', 'cuotas'])->findOrFail($id);
-        abort_if($c->estado === 'anulado' || $c->sunat_estado === Comprobante::ACEPTADO, 422, 'Este comprobante no necesita enviarse.');
+        abort_if($c->estado === 'anulado' || in_array($c->sunat_estado, [Comprobante::ACEPTADO, Comprobante::INTERNO], true), 422, 'Este comprobante no necesita enviarse.');
 
         if ($c->api_id !== null && in_array($c->sunat_estado, [Comprobante::PENDIENTE, Comprobante::RECHAZADO], true)) {
             abort_if($c->resumen_id !== null && $c->sunat_estado === Comprobante::PENDIENTE
@@ -172,6 +185,10 @@ final class ComprobanteController extends Controller
         $c = Comprobante::query()->with(['items', 'cuotas', 'baja', 'cotizacion:id,numero', 'afectado:id,numero,tipo_comprobante', 'notas:id,afectado_id,numero,total,estado,sunat_estado', 'cobros:id,comprobante_id,tipo,metodo,monto,referencia', 'usuario:id,name', 'sucursal:id,nombre', 'almacen:id,nombre', 'resumen:id,fecha_resumen,estado'])->findOrFail($id);
         if ($c->tipo_comprobante === Comprobante::NOTA_CREDITO) {
             $c->setAttribute('por_devolver', (string) $this->notas->porDevolver($c));
+        }
+
+        if ($c->tipo_comprobante === Comprobante::NOTA_VENTA) { // para el encabezado de la impresión
+            $c->setAttribute('empresa', app(EmpresaContext::class)->require()->only(['ruc', 'razon_social', 'nombre_comercial', 'direccion', 'telefono']));
         }
 
         return $c;

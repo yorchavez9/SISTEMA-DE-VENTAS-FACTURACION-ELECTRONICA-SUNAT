@@ -40,18 +40,20 @@ final class PreparadorVenta
     /**
      * @param  array<string, mixed>  $entrada
      * @param  bool  $completa  false en la vista previa: aún pueden faltar cliente y cuotas
-     * @return array{serie: Serie, cabecera: array<string, mixed>, items: list<array<string, mixed>>, cuotas: list<array<string, mixed>>, pagos: list<array{metodo: string, monto: string, referencia: string|null}>|null, controla_stock: list<bool>}
+     * @param  bool  $interna  nota de venta: sin serie, al contado y sin las reglas de SUNAT
+     * @return array{serie: Serie|null, cabecera: array<string, mixed>, items: list<array<string, mixed>>, cuotas: list<array<string, mixed>>, pagos: list<array{metodo: string, monto: string, referencia: string|null}>|null, controla_stock: list<bool>}
      */
-    public function preparar(array $entrada, User $user, bool $completa = true): array
+    public function preparar(array $entrada, User $user, bool $completa = true, bool $interna = false): array
     {
-        $d = $this->validar($entrada);
-        $serie = Serie::query()->findOrFail($d['serie_id']);
-        $tipo = $serie->tipo_comprobante->value;
+        $d = $this->validar($entrada, $interna);
+        $serie = $interna ? null : Serie::query()->findOrFail($d['serie_id']);
+        $tipo = $serie?->tipo_comprobante->value ?? Comprobante::NOTA_VENTA;
         $factura = $tipo === Comprobante::FACTURA;
         if ($factura && $this->context->require()->tax_regime === 'rus') {
             $this->error('serie_id', 'El Nuevo RUS no emite facturas.');
         }
-        if (Almacen::query()->whereKey($d['almacen_id'])->value('sucursal_id') !== $serie->sucursal_id) {
+        $sucursalId = Almacen::query()->whereKey($d['almacen_id'])->value('sucursal_id');
+        if ($serie !== null && $sucursalId !== $serie->sucursal_id) {
             $this->error('almacen_id', 'El almacén debe ser de la misma sucursal que la serie.');
         }
 
@@ -73,9 +75,11 @@ final class PreparadorVenta
             $cuotas = $this->cuotas($d, $porPagar);
             $pagos = $this->pagos($d, $porPagar);
             $cabecera += [
-                ...$this->cliente($d['tercero_id'] ?? null, $factura, BigDecimal::of($t['total'])),
-                'almacen_id' => $d['almacen_id'], 'sucursal_id' => $serie->sucursal_id, 'tipo_comprobante' => $tipo,
-                'envio_modo' => $this->envioModo($d['envio_modo'] ?? null, $factura), 'forma_pago' => $d['forma_pago'], 'observacion' => $d['observacion'] ?? null,
+                ...($interna
+                    ? $this->datosCliente(isset($d['tercero_id']) ? Tercero::query()->findOrFail($d['tercero_id']) : null)
+                    : $this->cliente($d['tercero_id'] ?? null, $factura, BigDecimal::of($t['total']))),
+                'almacen_id' => $d['almacen_id'], 'sucursal_id' => $sucursalId, 'tipo_comprobante' => $tipo,
+                'envio_modo' => $interna ? 'interno' : $this->envioModo($d['envio_modo'] ?? null, $factura), 'forma_pago' => $d['forma_pago'], 'observacion' => $d['observacion'] ?? null,
                 ...($cotizacion ? ['cotizacion_id' => $cotizacion->id] : []),
                 'fecha_vencimiento' => $cuotas === [] ? null : max(array_column($cuotas, 'fecha_pago')),
             ];
@@ -172,18 +176,60 @@ final class PreparadorVenta
     }
 
     /**
+     * Datos para convertir una nota de venta en boleta o factura. Productos, precios y cobro no cambian.
+     *
+     * @param  array<string, mixed>  $entrada
+     * @return array{serie: Serie, cabecera: array<string, mixed>}
+     */
+    public function convertir(Comprobante $nota, array $entrada): array
+    {
+        $d = Validator::make($entrada, [
+            'serie_id' => $this->reglaSerie(),
+            'tercero_id' => $this->reglasLineas()['tercero_id'],
+            'envio_modo' => ['nullable', Rule::in(['individual', 'resumen'])],
+        ])->validate();
+        $serie = Serie::query()->findOrFail($d['serie_id']);
+        $factura = $serie->tipo_comprobante->value === Comprobante::FACTURA;
+        if ($factura && $this->context->require()->tax_regime === 'rus') {
+            $this->error('serie_id', 'El Nuevo RUS no emite facturas.');
+        }
+        if ($serie->sucursal_id !== $nota->sucursal_id) {
+            $this->error('serie_id', 'La serie debe ser de la misma sucursal que la nota de venta.');
+        }
+        if (! BigDecimal::of($nota->tasa_igv)->isEqualTo($this->tasaIgv())) {
+            $this->error('serie_id', 'La tasa de IGV cambió desde esa venta. Anule la nota de venta y emita el comprobante directamente.');
+        }
+        $total = BigDecimal::of($nota->total);
+        $productos = Producto::query()->findMany($nota->items()->pluck('producto_id'));
+        if ($factura && $this->detraccion($productos, $total, false) !== null) {
+            $this->error('serie_id', 'Esta factura lleva detracción, y el cobro ya registrado no la considera. Anule la nota de venta y emita la factura directamente.');
+        }
+
+        return ['serie' => $serie, 'cabecera' => [
+            ...$this->cliente($d['tercero_id'] ?? null, $factura, $total),
+            'tipo_comprobante' => $serie->tipo_comprobante->value, 'envio_modo' => $this->envioModo($d['envio_modo'] ?? null, $factura),
+        ]];
+    }
+
+    /** @return list<mixed> */
+    private function reglaSerie(): array
+    {
+        return ['required', 'integer', $this->propio('series')->where('activo', true)
+            ->where(fn ($q) => $q->whereIn('tipo_comprobante', [Comprobante::FACTURA, Comprobante::BOLETA]))];
+    }
+
+    /**
      * @param  array<string, mixed>  $entrada
      * @return array<string, mixed>
      */
-    private function validar(array $entrada): array
+    private function validar(array $entrada, bool $interna): array
     {
         return Validator::make($entrada, [
             ...$this->reglasLineas(),
             'cotizacion_id' => ['nullable', 'integer', $this->propio('cotizaciones')],
-            'serie_id' => ['required', 'integer', $this->propio('series')->where('activo', true)
-                ->where(fn ($q) => $q->whereIn('tipo_comprobante', [Comprobante::FACTURA, Comprobante::BOLETA]))],
+            'serie_id' => $interna ? ['exclude'] : $this->reglaSerie(),
             'almacen_id' => ['required', 'integer', $this->propio('almacenes')->where('activo', true)],
-            'forma_pago' => ['required', Rule::in(['contado', 'credito'])],
+            'forma_pago' => ['required', Rule::in($interna ? ['contado'] : ['contado', 'credito'])],
             'envio_modo' => ['nullable', Rule::in(['individual', 'resumen'])],
             'observacion' => ['nullable', 'string', 'max:250'],
             'cuotas' => ['nullable', 'array', 'list', 'max:60'],

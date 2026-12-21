@@ -20,12 +20,16 @@ import { PorCobrarPage } from '@/features/cuentas/PorCobrarPage'
 import { CotizacionesPage } from '@/features/ventas/CotizacionesPage'
 import { CotizacionFormPage } from '@/features/ventas/CotizacionFormPage'
 import { CotizacionImprimirPage } from '@/features/ventas/CotizacionImprimirPage'
+import { NotasVentaPage } from '@/features/ventas/NotasVentaPage'
+import { NotaVentaImprimirPage } from '@/features/ventas/NotaVentaImprimirPage'
 import { ComprobantesPage } from '@/features/ventas/ComprobantesPage'
 import { MonitorPage } from '@/features/ventas/MonitorPage'
 import { CorregirVentaPage, NuevaVentaPage } from '@/features/ventas/NuevaVentaPage'
 import { ResumenesPage } from '@/features/ventas/ResumenesPage'
 import { TercerosPage } from '@/features/terceros/TercerosPage'
 import { DashboardPage } from '@/features/dashboard/DashboardPage'
+import { ReportesComercialesPage } from '@/features/reportes/ReportesComercialesPage'
+import { ReportesTributariosPage } from '@/features/reportes/ReportesTributariosPage'
 import { UsuariosPage } from '@/features/seguridad/usuarios/UsuariosPage'
 import { RolesPage } from '@/features/seguridad/roles/RolesPage'
 import { RolFormPage } from '@/features/seguridad/roles/RolFormPage'
@@ -44,6 +48,14 @@ export const router = createBrowserRouter([
     element: <RequireAuth />,
     children: [
       // Sin menú, para imprimir
+      {
+        path: 'ventas/notas-venta/:id/imprimir',
+        element: (
+          <RequirePermiso permiso="ventas.ver">
+            <NotaVentaImprimirPage />
+          </RequirePermiso>
+        ),
+      },
       {
         path: 'ventas/cotizaciones/:id/imprimir',
         element: (
@@ -149,6 +161,22 @@ export const router = createBrowserRouter([
             ),
           },
           {
+            path: 'reportes/tributarios',
+            element: (
+              <RequirePermiso permiso="reportes.tributarios">
+                <ReportesTributariosPage />
+              </RequirePermiso>
+            ),
+          },
+          {
+            path: 'reportes/comerciales',
+            element: (
+              <RequirePermiso permiso="reportes.comerciales">
+                <ReportesComercialesPage />
+              </RequirePermiso>
+            ),
+          },
+          {
             path: 'cuentas/cobrar',
             element: (
               <RequirePermiso permiso="cuentas.ver">
@@ -177,6 +205,14 @@ export const router = createBrowserRouter([
             element: (
               <RequirePermiso permiso="cotizaciones.editar">
                 <CotizacionFormPage />
+              </RequirePermiso>
+            ),
+          },
+          {
+            path: 'ventas/notas-venta',
+            element: (
+              <RequirePermiso permiso="ventas.ver">
+                <NotasVentaPage />
               </RequirePermiso>
             ),
           },

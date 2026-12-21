@@ -40,6 +40,9 @@ final class EmitirComprobante implements ShouldQueue
         }
         $repetir = $context->run($empresa, function () use ($emisor): bool {
             $c = Comprobante::query()->with(['items', 'cuotas'])->find($this->comprobanteId);
+            if ($c?->tipo_comprobante === Comprobante::NOTA_VENTA) {
+                return false; // interna: nunca sale a la API
+            }
             try {
                 if ($this->enviar && $c?->sunat_estado === Comprobante::PENDIENTE && $c->api_id !== null) {
                     $r = $emisor->enviar($c);

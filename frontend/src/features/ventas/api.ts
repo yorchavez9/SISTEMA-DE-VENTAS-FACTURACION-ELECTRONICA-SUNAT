@@ -7,11 +7,14 @@ import type { ListParams, Paginated } from '@/types/api'
 export const FACTURA = '01'
 export const BOLETA = '03'
 export const NOTA_CREDITO = '07'
-export const TIPOS_COMPROBANTE: Record<string, string> = { '01': 'Factura', '03': 'Boleta', '07': 'Nota de crédito' }
+/** Venta interna: no es comprobante de pago ni va a SUNAT. */
+export const NOTA_VENTA = 'NV'
+export const TIPOS_COMPROBANTE: Record<string, string> = { '01': 'Factura', '03': 'Boleta', '07': 'Nota de crédito', NV: 'Nota de venta' }
 
-export type EstadoSunat = 'por_enviar' | 'error' | 'pendiente' | 'enviado' | 'aceptado' | 'rechazado' | 'anulado'
+export type EstadoSunat = 'interno' | 'por_enviar' | 'error' | 'pendiente' | 'enviado' | 'aceptado' | 'rechazado' | 'anulado'
 
 export const ESTADOS_SUNAT: Record<EstadoSunat, { titulo: string; variante: 'default' | 'secondary' | 'outline' | 'destructive' }> = {
+  interno: { titulo: 'Interna', variante: 'outline' },
   por_enviar: { titulo: 'Por enviar', variante: 'outline' },
   error: { titulo: 'Con error', variante: 'destructive' },
   pendiente: { titulo: 'Pendiente', variante: 'outline' },
@@ -80,8 +83,12 @@ export interface Totales {
 
 export interface Comprobante extends Totales {
   id: number
-  serie_id: number
+  serie_id: number | null
   almacen_id: number
+  /** Número que tenía como nota de venta. */
+  nota_venta: number | null
+  /** Solo en notas de venta. */
+  empresa?: { ruc: string; razon_social: string; nombre_comercial: string | null; direccion: string | null; telefono: string | null }
   tercero_id: number | null
   tipo_comprobante: string
   numero: string
@@ -105,6 +112,7 @@ export interface Comprobante extends Totales {
   envio_error: string | null
   created_at: string
   usuario?: { id: number; name: string } | null
+  sucursal_id: number
   sucursal?: { id: number; nombre: string }
   almacen?: { id: number; nombre: string }
   items?: {
@@ -194,6 +202,9 @@ export const ventasApi = {
     (await http.post<{ data: Totales & { lineas: string[] } }>(tipo === 'venta' ? '/ventas/calcular' : '/cotizaciones/calcular', input, { signal })).data.data,
   emitir: async (input: unknown, clave: string) =>
     (await http.post<{ data: Comprobante }>('/ventas/comprobantes', input, { headers: { 'Idempotency-Key': clave } })).data.data,
+  notaVenta: async (input: unknown, clave: string) =>
+    (await http.post<{ data: Comprobante }>('/ventas/notas-venta', input, { headers: { 'Idempotency-Key': clave } })).data.data,
+  convertir: async (id: number, input: unknown) => (await http.post<{ data: Comprobante }>(`/ventas/notas-venta/${id}/convertir`, input)).data.data,
   listar: async (params: ListParams) => (await http.get<Paginated<Comprobante>>('/ventas/comprobantes', { params })).data,
   ver: async (id: number) => (await http.get<{ data: Comprobante }>(`/ventas/comprobantes/${id}`)).data.data,
   corregir: async (id: number, input: unknown) => (await http.put<{ data: Comprobante }>(`/ventas/comprobantes/${id}`, input)).data.data,

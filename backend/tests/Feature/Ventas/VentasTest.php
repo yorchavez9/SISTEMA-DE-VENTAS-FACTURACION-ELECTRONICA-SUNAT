@@ -1013,6 +1013,76 @@ class VentasTest extends TestCase
         $vender($linea(2, 9, 1))->assertCreated()->assertJsonPath('data.total', '16.82');
     }
 
+    private function notaVenta(array $extra = [], ?User $user = null)
+    {
+        return $this->llamar('POST', 'ventas/notas-venta', [
+            'almacen_id' => $this->almacen, 'forma_pago' => 'contado', 'items' => [['producto_id' => $this->producto->id, 'cantidad' => 2, 'precio_unitario' => 11.80]], ...$extra,
+        ], $user);
+    }
+
+    private function convertir(int $id, array $datos = [])
+    {
+        return $this->llamar('POST', "ventas/notas-venta/{$id}/convertir", ['serie_id' => $this->factura->id, 'tercero_id' => $this->cliente->id, ...$datos]);
+    }
+
+    public function test_nota_de_venta_es_interna_y_se_convierte_sin_mover_otra_vez_stock_ni_caja(): void
+    {
+        $turno = $this->abrirCaja();
+        $this->notaVenta()->assertJsonValidationErrors('pagos');
+        $id = $this->notaVenta(self::pagos(['yape' => 23.60]))->assertCreated()->assertJsonPath('data.numero', 'NV-1')->assertJsonPath('data.sunat_estado', 'interno')
+            ->assertJsonPath('data.cliente_nombre', 'CONSUMIDOR FINAL')->json('data.id');
+        $caja = fn () => $this->llamar('GET', "caja/turnos/{$turno}")->json('data.resumen.metodos');
+        $this->assertSame(8.0, $this->hay($this->producto));
+        $this->assertSame(['yape' => ['ingresos' => '23.60', 'egresos' => '0.00']], $caja());
+
+        // Nada la lleva a SUNAT.
+        $this->procesar($id);
+        $this->llamar('POST', "ventas/comprobantes/{$id}/enviar")->assertUnprocessable();
+        $this->artisan('ventas:pendientes');
+        $this->darDeBaja($id)->assertUnprocessable();
+        $this->acreditar($id, ['cod_motivo' => '01'])->assertUnprocessable();
+        $this->llamar('PUT', "ventas/comprobantes/{$id}", $this->correccion([]))->assertUnprocessable();
+        $this->assertSame([], $this->recibidos);
+        $this->llamar('GET', 'facturacion/monitor')->assertJsonPath('data.conteos', []);
+        $this->llamar('GET', 'ventas/comprobantes')->assertJsonCount(0, 'data');
+        $this->llamar('GET', 'ventas/comprobantes?tipo=NV')->assertJsonCount(1, 'data');
+        $this->llamar('GET', "ventas/comprobantes/{$id}")->assertJsonPath('data.empresa.ruc', '20100000001');
+
+        $this->convertir($id, ['tercero_id' => null])->assertJsonValidationErrors('tercero_id');
+        $this->travel(1)->days();
+        $this->convertir($id)->assertOk()->assertJsonPath('data.numero', 'F001-6')->assertJsonPath('data.nota_venta', 1)->assertJsonPath('data.cliente_nombre', 'CLIENTE SAC')
+            ->assertJsonPath('data.fecha_emision', today()->toDateString());
+        $this->convertir($id)->assertUnprocessable();
+        $this->assertCount(1, $this->recibidos);
+        $this->assertSame('aceptado', $this->procesar($id)->sunat_estado);
+        $this->assertSame(8.0, $this->hay($this->producto));
+        $this->assertSame(['yape' => ['ingresos' => '23.60', 'egresos' => '0.00']], $caja());
+        $this->notaVenta(self::pagos(['yape' => 23.60]))->assertCreated()->assertJsonPath('data.numero', 'NV-2'); // no reutiliza el número
+    }
+
+    public function test_nota_de_venta_anular_y_restricciones(): void
+    {
+        $turno = $this->abrirCaja();
+        $id = $this->notaVenta(self::pagos(['efectivo' => 23.60]))->assertCreated()->json('data.id');
+        $this->llamar('POST', "ventas/comprobantes/{$id}/anular")->assertOk()->assertJsonPath('data.estado', 'anulado');
+        $this->assertSame(10.0, $this->hay($this->producto));
+        $this->llamar('GET', "caja/turnos/{$turno}")->assertJsonPath('data.resumen.efectivo', '0.00');
+        $this->convertir($id)->assertUnprocessable();
+
+        $pago = self::pagos(['yape' => 23.60]);
+        $this->notaVenta(['forma_pago' => 'credito', ...$pago])->assertJsonValidationErrors('forma_pago');
+        $this->notaVenta(['items' => [['producto_id' => $this->producto->id, 'cantidad' => 11, 'precio_unitario' => 11.80]], ...self::pagos(['yape' => 129.80])])->assertJsonValidationErrors('items.0.cantidad');
+        $this->notaVenta($pago, $this->crearUsuarioConRol($this->empresa, 'Cajero'))->assertForbidden();
+        $this->llamar('POST', 'ventas/calcular', ['nota_venta' => true, 'almacen_id' => $this->almacen, 'forma_pago' => 'contado', 'items' => [['producto_id' => $this->producto->id, 'cantidad' => 1, 'precio_unitario' => 11.80]]])
+            ->assertOk()->assertJsonPath('data.total', '11.80');
+
+        // Funciona aunque la empresa todavía no tenga facturación electrónica, pero sin ella no se convierte.
+        $this->en(fn () => EmpresaIntegracion::query()->firstOrFail()->update(['estado' => 'pendiente']));
+        $id = $this->notaVenta($pago)->assertCreated()->json('data.id');
+        $this->convertir($id)->assertUnprocessable();
+        $this->assertSame('interno', $this->en(fn () => Comprobante::findOrFail($id)->sunat_estado));
+    }
+
     public function test_corregir_requiere_permiso(): void
     {
         $id = $this->rechazada();

@@ -20,6 +20,11 @@ class Comprobante extends Model
 
     public const NOTA_CREDITO = '07';
 
+    /** Venta interna: no es un comprobante de pago ni va a SUNAT. Al convertirla, esta misma fila pasa a ser la boleta o factura. */
+    public const NOTA_VENTA = 'NV';
+
+    public const INTERNO = 'interno';
+
     public const POR_ENVIAR = 'por_enviar';
 
     /** La API rechazó los datos: requiere que alguien intervenga. */
@@ -40,7 +45,7 @@ class Comprobante extends Model
     ];
 
     protected $fillable = [
-        'sucursal_id', 'almacen_id', 'serie_id', 'cotizacion_id', 'afectado_id', 'cod_motivo', 'des_motivo', 'tipo_comprobante', 'serie', 'correlativo', 'numero', 'fecha_emision',
+        'sucursal_id', 'almacen_id', 'serie_id', 'cotizacion_id', 'afectado_id', 'cod_motivo', 'des_motivo', 'tipo_comprobante', 'serie', 'correlativo', 'numero', 'nota_venta', 'fecha_emision',
         'fecha_vencimiento', 'moneda', 'forma_pago', 'tercero_id', 'cliente_tipo_doc', 'cliente_num_doc', 'cliente_nombre',
         'cliente_direccion', 'gravadas', 'exoneradas', 'inafectas', 'descuentos', 'isc', 'igv', 'icbper', 'total', 'tasa_igv',
         'detraccion', 'observacion', 'estado', 'envio_modo', 'sunat_estado', 'sunat_codigo', 'sunat_mensaje', 'sunat_notas',

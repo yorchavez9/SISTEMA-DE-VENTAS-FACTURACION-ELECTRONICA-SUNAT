@@ -7,7 +7,7 @@ import { isAxiosError } from 'axios'
 import { Trash2Icon, UserPlusIcon, XIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { z } from 'zod'
-import { cobradoPorMetodo, corregible, cotizacionesApi, FACTURA, precioDe, TIPOS_COMPROBANTE, ventasApi, ventasKeys, type Comprobante, type CotizacionDetalle, type OpcionesVenta } from './api'
+import { cobradoPorMetodo, corregible, cotizacionesApi, FACTURA, NOTA_VENTA, precioDe, TIPOS_COMPROBANTE, ventasApi, ventasKeys, type Comprobante, type CotizacionDetalle, type OpcionesVenta } from './api'
 import { ResumenTotales } from './ResumenTotales'
 import { useCalculo } from './use-calculo'
 import { BuscadorCliente, BuscadorProductoVenta, type ClienteVenta } from './Selectores'
@@ -66,7 +66,8 @@ type FormValues = z.infer<typeof schema>
 function aEntrada(v: FormValues) {
   const lista = v.lista_precio_id === SIN_LISTA ? null : Number(v.lista_precio_id)
   return {
-    serie_id: Number(v.serie_id),
+    serie_id: v.serie_id === NOTA_VENTA ? null : Number(v.serie_id),
+    nota_venta: v.serie_id === NOTA_VENTA,
     almacen_id: Number(v.almacen_id),
     lista_precio_id: lista,
     tercero_id: v.tercero_id,
@@ -106,9 +107,10 @@ export function CorregirVentaPage() {
 }
 
 export function NuevaVentaPage() {
-  const id = Number(useSearchParams()[0].get('cotizacion')) || null
+  const [params] = useSearchParams()
+  const id = Number(params.get('cotizacion')) || null
   const q = useQuery({ queryKey: ventasKeys.cotizacion(id ?? 0), queryFn: () => cotizacionesApi.ver(id ?? 0), enabled: id !== null, staleTime: 0 })
-  if (id === null) return <VentaPage key="nueva" />
+  if (id === null) return <VentaPage key={params.get('nota') ?? 'nueva'} notaVenta={params.has('nota')} />
   if (q.error)
     return (
       <Alert variant="destructive">
@@ -118,9 +120,12 @@ export function NuevaVentaPage() {
   return q.data && q.isFetchedAfterMount ? <VentaPage key={id} cotizacion={q.data} /> : <Skeleton className="h-64" />
 }
 
-function VentaPage({ correccion: c, cotizacion }: { correccion?: Comprobante; cotizacion?: CotizacionDetalle }) {
+function VentaPage({ correccion: c, cotizacion, notaVenta }: { correccion?: Comprobante; cotizacion?: CotizacionDetalle; notaVenta?: boolean }) {
+  const { puede } = useSesion()
   const opciones = useQuery({ queryKey: ventasKeys.opciones, queryFn: ventasApi.opciones, staleTime: 0 })
-  const o = opciones.data
+  // Sin la API conectada no hay series utilizables, pero sí se pueden hacer notas de venta.
+  const o = opciones.data && (opciones.data.puede_emitir ? opciones.data : { ...opciones.data, series: [] })
+  const conNota = !c && puede('cotizaciones.crear')
 
   return (
     <>
@@ -132,7 +137,7 @@ function VentaPage({ correccion: c, cotizacion }: { correccion?: Comprobante; co
       ) : (
         <PageHeader
           titulo={cotizacion ? `Facturar cotización ${cotizacion.numero}` : 'Nueva venta'}
-          descripcion="Emite una factura o boleta y descuenta el stock."
+          descripcion="Registra la venta y descuenta el stock."
         />
       )}
       {c && (c.envio_error ?? c.sunat_mensaje) && (
@@ -146,9 +151,13 @@ function VentaPage({ correccion: c, cotizacion }: { correccion?: Comprobante; co
         </Alert>
       ) : !o ? (
         <Skeleton className="h-64" />
-      ) : !o.puede_emitir ? null : c ? (
+      ) : !o.puede_emitir && !conNota ? (
+        <Alert>
+          <AlertDescription>Conecte la API de facturación en Configuración &gt; Facturación electrónica antes de emitir.</AlertDescription>
+        </Alert>
+      ) : c ? (
         <Formulario opciones={o} correccion={c} />
-      ) : o.series.length === 0 || o.almacenes.length === 0 ? (
+      ) : (o.series.length === 0 && !conNota) || o.almacenes.length === 0 ? (
         <Alert>
           <AlertDescription>
             Para emitir necesita un almacén activo y una serie de factura o boleta sincronizada con la API.{' '}
@@ -158,13 +167,23 @@ function VentaPage({ correccion: c, cotizacion }: { correccion?: Comprobante; co
           </AlertDescription>
         </Alert>
       ) : (
-        <Formulario opciones={o} cotizacion={cotizacion} />
+        <Formulario opciones={o} cotizacion={cotizacion} conNota={conNota} notaVenta={notaVenta} />
       )}
     </>
   )
 }
 
-function Formulario({ opciones: o, correccion: c, cotizacion }: { opciones: OpcionesVenta; correccion?: Comprobante; cotizacion?: CotizacionDetalle }) {
+interface FormularioProps {
+  opciones: OpcionesVenta
+  correccion?: Comprobante
+  cotizacion?: CotizacionDetalle
+  /** Ofrece "Nota de venta" entre los comprobantes. */
+  conNota?: boolean
+  /** Empieza con ella elegida. */
+  notaVenta?: boolean
+}
+
+function Formulario({ opciones: o, correccion: c, cotizacion, conNota = false, notaVenta = false }: FormularioProps) {
   /** De dónde salen los datos iniciales. */
   const base = c ?? cotizacion
   const { puede } = useSesion()
@@ -178,10 +197,11 @@ function Formulario({ opciones: o, correccion: c, cotizacion }: { opciones: Opci
   const [porConfirmar, setPorConfirmar] = useState<FormValues | null>(null)
 
   const almacenesDe = (serieId: string) => {
+    if (serieId === NOTA_VENTA) return o.almacenes
     const sucursal = o.series.find((s) => String(s.id) === serieId)?.sucursal_id
     return o.almacenes.filter((a) => a.sucursal_id === sucursal)
   }
-  const serieInicial = String(c?.serie_id ?? (o.series.find((s) => (s.tipo_comprobante === FACTURA) === (cotizacion?.cliente_tipo_doc === '6')) ?? o.series[0]).id)
+  const serieInicial = conNota && (notaVenta || o.series.length === 0) ? NOTA_VENTA : String(c?.serie_id ?? (o.series.find((s) => (s.tipo_comprobante === FACTURA) === (cotizacion?.cliente_tipo_doc === '6')) ?? o.series[0]).id)
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
@@ -216,6 +236,8 @@ function Formulario({ opciones: o, correccion: c, cotizacion }: { opciones: Opci
   const v = useWatch({ control }) as FormValues
   const errores = form.formState.errors
   const factura = (c ?? o.series.find((s) => String(s.id) === v.serie_id))?.tipo_comprobante === FACTURA
+  const interna = !c && v.serie_id === NOTA_VENTA
+  const documento = interna ? 'nota de venta' : factura ? 'factura' : 'boleta'
   const lista = v.lista_precio_id === SIN_LISTA ? null : Number(v.lista_precio_id)
   const almacenId = Number(v.almacen_id)
 
@@ -260,12 +282,14 @@ function Formulario({ opciones: o, correccion: c, cotizacion }: { opciones: Opci
     try {
       const guardado = c
         ? await ventasApi.corregir(c.id, { ...aEntrada(porConfirmar), pagos })
-        : await ventasApi.emitir({ ...entradaDe(porConfirmar), pagos, envio_modo: factura ? null : porConfirmar.envio_modo }, clave.current)
+        : interna
+          ? await ventasApi.notaVenta({ ...entradaDe(porConfirmar), pagos }, clave.current)
+          : await ventasApi.emitir({ ...entradaDe(porConfirmar), pagos, envio_modo: factura ? null : porConfirmar.envio_modo }, clave.current)
       queryClient.invalidateQueries({ queryKey: ventasKeys.todo })
       queryClient.invalidateQueries({ queryKey: inventarioKeys.todo })
       queryClient.invalidateQueries({ queryKey: cajaKeys.todo })
       toast.success(`${TIPOS_COMPROBANTE[guardado.tipo_comprobante]} ${guardado.numero} ${c ? 'corregida' : 'registrada'}.`)
-      navigate(`/ventas/comprobantes?ver=${guardado.id}`)
+      navigate(`/ventas/${interna ? 'notas-venta' : 'comprobantes'}?ver=${guardado.id}`)
     } catch (e) {
       // Rechazada: al corregir es otra venta. Sin respuesta (o error 5xx) se conserva la clave, para no vender dos veces.
       if (isAxiosError(e) && e.response && e.response.status < 500 && e.response.status !== 409) clave.current = nuevaIdempotencyKey()
@@ -291,13 +315,18 @@ function Formulario({ opciones: o, correccion: c, cotizacion }: { opciones: Opci
                     control={control}
                     name="serie_id"
                     label="Comprobante"
-                    opciones={o.series.map((s) => ({
-                      value: String(s.id),
-                      label: `${TIPOS_COMPROBANTE[s.tipo_comprobante]} ${s.serie} · ${s.sucursal.nombre}`,
-                    }))}
+                    opciones={[
+                      ...o.series.map((s) => ({
+                        value: String(s.id),
+                        label: `${TIPOS_COMPROBANTE[s.tipo_comprobante]} ${s.serie} · ${s.sucursal.nombre}`,
+                      })),
+                      ...(conNota ? [{ value: NOTA_VENTA, label: 'Nota de venta (interna)' }] : []),
+                    ]}
+                    descripcion={interna ? 'No va a SUNAT ni es un comprobante de pago. Después puede convertirla en boleta o factura.' : undefined}
                     alCambiar={(id) => {
                       const disponibles = almacenesDe(id)
                       if (!disponibles.some((a) => String(a.id) === form.getValues('almacen_id'))) setValue('almacen_id', String(disponibles[0]?.id ?? ''))
+                      if (id === NOTA_VENTA) setValue('forma_pago', 'contado')
                       form.clearErrors('tercero_id')
                     }}
                   />
@@ -433,10 +462,10 @@ function Formulario({ opciones: o, correccion: c, cotizacion }: { opciones: Opci
                 label="Forma de pago"
                 opciones={[
                   { value: 'contado', label: 'Contado' },
-                  { value: 'credito', label: 'Crédito' },
+                  ...(interna ? [] : [{ value: 'credito', label: 'Crédito' }]),
                 ]}
               />
-              {!factura && !c && (
+              {!factura && !interna && !c && (
                 <CampoSelect
                   control={control}
                   name="envio_modo"
@@ -518,7 +547,7 @@ function Formulario({ opciones: o, correccion: c, cotizacion }: { opciones: Opci
               </div>
             )}
             <Button type="submit" size="lg" disabled={items.fields.length > 0 && !alDia}>
-              {c ? 'Corregir y reenviar' : `Emitir ${factura ? 'factura' : 'boleta'}`}
+              {c ? 'Corregir y reenviar' : interna ? 'Registrar nota de venta' : `Emitir ${documento}`}
             </Button>
           </CardContent>
         </Card>
@@ -526,11 +555,11 @@ function Formulario({ opciones: o, correccion: c, cotizacion }: { opciones: Opci
       {nuevoCliente && <TerceroDialog tercero={null} rol="cliente" onGuardado={elegirCliente} onCerrar={() => setNuevoCliente(false)} />}
       {porConfirmar && seCobra && (
         <CobroDialog
-          titulo={`${c ? 'Corregir' : 'Cobrar'} ${factura ? 'factura' : 'boleta'}`}
+          titulo={`${c ? 'Corregir' : 'Cobrar'} ${documento}`}
           descripcion={`Cliente: ${cliente?.razon_social ?? 'Consumidor final'}.${cobrosPrevios.length > 0 ? ' En su caja solo se registrará la diferencia con lo ya cobrado.' : ''}`}
           total={porPagar}
           iniciales={cobrosPrevios}
-          textoConfirmar={c ? 'Corregir y reenviar' : 'Cobrar y emitir'}
+          textoConfirmar={c ? 'Corregir y reenviar' : interna ? 'Cobrar' : 'Cobrar y emitir'}
           onConfirmar={(pagos) => emitir(pagos)}
           onCerrar={() => setPorConfirmar(null)}
         />
@@ -538,9 +567,9 @@ function Formulario({ opciones: o, correccion: c, cotizacion }: { opciones: Opci
       <ConfirmDialog
         abierto={porConfirmar !== null && !seCobra}
         onAbiertoChange={(x) => !x && setPorConfirmar(null)}
-        titulo={`¿${c ? 'Corregir' : 'Emitir'} ${factura ? 'factura' : 'boleta'} por ${formatMoneda(totales?.total ?? 0)}?`}
-        descripcion={`Cliente: ${cliente?.razon_social ?? 'Consumidor final'}. ${c ? 'Se ajustará el stock' : 'Se descontará el stock'} y ${!factura && !c && v.envio_modo === 'resumen' ? 'irá en el resumen diario' : 'se enviará a SUNAT'}; después no se puede editar.${v.forma_pago === 'contado' && !c ? ' No tiene un turno de caja abierto: el cobro no se registrará en caja.' : ''}`}
-        textoConfirmar={c ? 'Corregir' : 'Emitir'}
+        titulo={`¿${c ? 'Corregir' : interna ? 'Registrar' : 'Emitir'} ${documento} por ${formatMoneda(totales?.total ?? 0)}?`}
+        descripcion={`Cliente: ${cliente?.razon_social ?? 'Consumidor final'}. ${c ? 'Se ajustará el stock' : 'Se descontará el stock'} ${interna ? 'y no se enviará a SUNAT' : !factura && !c && v.envio_modo === 'resumen' ? 'e irá en el resumen diario' : 'y se enviará a SUNAT'}; después no se puede editar.${v.forma_pago === 'contado' && !c ? ' No tiene un turno de caja abierto: el cobro no se registrará en caja.' : ''}`}
+        textoConfirmar={c ? 'Corregir' : interna ? 'Registrar' : 'Emitir'}
         onConfirmar={() => emitir()}
       />
     </>

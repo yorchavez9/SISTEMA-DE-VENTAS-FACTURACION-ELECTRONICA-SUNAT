@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { PlusIcon } from 'lucide-react'
-import { ESTADOS_SUNAT, TIPOS_COMPROBANTE, type EstadoSunat } from './api'
+import { ESTADOS_SUNAT, NOTA_VENTA, TIPOS_COMPROBANTE, type EstadoSunat } from './api'
 import { TablaComprobantes } from './TablaComprobantes'
 import { useSesion } from '@/features/auth/sesion-context'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
 const TODOS = 'todos'
-const estados = Object.entries(ESTADOS_SUNAT) as [EstadoSunat, (typeof ESTADOS_SUNAT)[EstadoSunat]][]
+const estados = (Object.entries(ESTADOS_SUNAT) as [EstadoSunat, (typeof ESTADOS_SUNAT)[EstadoSunat]][]).filter(([valor]) => valor !== 'interno')
 
 export function ComprobantesPage() {
   const { puede } = useSesion()
@@ -37,7 +37,7 @@ export function ComprobantesPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={TODOS}>Todos los tipos</SelectItem>
-                {Object.entries(TIPOS_COMPROBANTE).map(([valor, titulo]) => (
+                {Object.entries(TIPOS_COMPROBANTE).filter(([valor]) => valor !== NOTA_VENTA).map(([valor, titulo]) => (
                   <SelectItem key={valor} value={valor}>
                     {titulo}
                   </SelectItem>

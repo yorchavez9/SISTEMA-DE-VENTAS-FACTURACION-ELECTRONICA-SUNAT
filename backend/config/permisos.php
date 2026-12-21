@@ -42,7 +42,7 @@ return [
         ]],
         'pos' => ['label' => 'Punto de venta', 'acciones' => ['usar' => 'Usar POS']],
         'cotizaciones' => ['label' => 'Cotizaciones y notas de venta', 'acciones' => [
-            'ver' => 'Ver', 'crear' => 'Crear', 'editar' => 'Editar', 'anular' => 'Anular',
+            'ver' => 'Ver', 'crear' => 'Crear', 'editar' => 'Editar cotizaciones', 'anular' => 'Descartar cotizaciones',
         ]],
         'facturacion' => ['label' => 'Facturación electrónica', 'acciones' => [
             'ver' => 'Monitor SUNAT', 'enviar' => 'Enviar/reenviar', 'resumenes' => 'Resúmenes diarios',

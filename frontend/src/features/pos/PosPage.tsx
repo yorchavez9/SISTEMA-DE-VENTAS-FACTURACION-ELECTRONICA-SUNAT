@@ -10,7 +10,7 @@ import { CobroDialog } from '@/features/caja/CobroDialog'
 import { useSesion } from '@/features/auth/sesion-context'
 import { inventarioKeys } from '@/features/inventario/api'
 import { TerceroDialog } from '@/features/terceros/TerceroDialog'
-import { abrirPdf, FACTURA, precioDe, TIPOS_COMPROBANTE, ventasApi, ventasKeys, type Comprobante, type OpcionesVenta, type ProductoVenta } from '@/features/ventas/api'
+import { abrirPdf, FACTURA, NOTA_VENTA, precioDe, TIPOS_COMPROBANTE, ventasApi, ventasKeys, type Comprobante, type OpcionesVenta, type ProductoVenta } from '@/features/ventas/api'
 import { ResumenTotales } from '@/features/ventas/ResumenTotales'
 import { BuscadorCliente, type ClienteVenta } from '@/features/ventas/Selectores'
 import { useCalculo } from '@/features/ventas/use-calculo'
@@ -30,9 +30,11 @@ import { nuevaIdempotencyKey } from '@/lib/http'
 type Turno = NonNullable<OpcionesVenta['turno']>
 
 export function PosPage() {
+  const { puede } = useSesion()
+  const conNota = puede('cotizaciones.crear')
   const opciones = useQuery({ queryKey: ventasKeys.opciones, queryFn: ventasApi.opciones, staleTime: 0 })
   const o = opciones.data
-  const series = o?.series.filter((s) => s.sucursal_id === o.turno?.caja.sucursal_id) ?? []
+  const series = (o?.puede_emitir ? o.series : []).filter((s) => s.sucursal_id === o?.turno?.caja.sucursal_id)
   const almacenes = o?.almacenes.filter((a) => a.sucursal_id === o.turno?.caja.sucursal_id) ?? []
 
   return (
@@ -42,14 +44,14 @@ export function PosPage() {
         <Aviso texto={mensajeError(opciones.error)} />
       ) : !o ? (
         <Skeleton className="h-64" />
-      ) : !o.puede_emitir ? (
+      ) : !o.puede_emitir && !conNota ? (
         <Aviso texto="Conecte la API de facturación en Configuración > Facturación electrónica antes de vender." />
       ) : !o.turno ? (
         <SinTurno />
-      ) : series.length === 0 || almacenes.length === 0 ? (
+      ) : (series.length === 0 && !conNota) || almacenes.length === 0 ? (
         <Aviso texto="La sucursal de su caja necesita un almacén activo y una serie de boleta o factura sincronizada con la API." />
       ) : (
-        <Venta key={o.turno.id} o={{ ...o, series, almacenes }} turno={o.turno} />
+        <Venta key={o.turno.id} o={{ ...o, series, almacenes }} turno={o.turno} conNota={conNota} />
       )}
     </>
   )
@@ -78,12 +80,12 @@ interface Linea {
 
 const cantidadValida = (c: string) => /^\d{1,9}(\.\d{1,6})?$/.test(c) && Number(c) > 0
 
-function Venta({ o, turno }: { o: OpcionesVenta; turno: Turno }) {
+function Venta({ o, turno, conNota }: { o: OpcionesVenta; turno: Turno; conNota: boolean }) {
   const { puede } = useSesion()
   const queryClient = useQueryClient()
   const buscador = useRef<HTMLInputElement>(null)
   const clave = useRef(nuevaIdempotencyKey())
-  const [serieId, setSerieId] = useState((o.series.find((s) => s.tipo_comprobante !== FACTURA) ?? o.series[0]).id)
+  const [serieId, setSerieId] = useState(String((o.series.find((s) => s.tipo_comprobante !== FACTURA) ?? o.series[0])?.id ?? NOTA_VENTA))
   const [almacenId, setAlmacenId] = useState(o.almacenes[0].id)
   const [listaId, setListaId] = useState<number | null>(null)
   const [envio, setEnvio] = useState(o.boleta_envio)
@@ -93,11 +95,13 @@ function Venta({ o, turno }: { o: OpcionesVenta; turno: Turno }) {
   const [cobrando, setCobrando] = useState(false)
   const [hecha, setHecha] = useState<{ venta: Comprobante; vuelto: number } | null>(null)
 
-  const factura = o.series.find((s) => s.id === serieId)?.tipo_comprobante === FACTURA
+  const interna = serieId === NOTA_VENTA
+  const factura = o.series.find((s) => String(s.id) === serieId)?.tipo_comprobante === FACTURA
   const faltaStock = (l: Linea) => l.producto.stock !== null && Number(l.cantidad) > Number(l.producto.stock)
   const validas = lineas.length > 0 && lineas.every((l) => cantidadValida(l.cantidad))
   const venta = {
-    serie_id: serieId,
+    serie_id: interna ? null : Number(serieId),
+    nota_venta: interna,
     almacen_id: almacenId,
     lista_precio_id: listaId,
     forma_pago: 'contado',
@@ -131,7 +135,8 @@ function Venta({ o, turno }: { o: OpcionesVenta; turno: Turno }) {
 
   const emitir = async (pagos: Pago[], vuelto: number) => {
     try {
-      const c = await ventasApi.emitir({ ...venta, tercero_id: cliente?.id ?? null, envio_modo: factura ? null : envio, pagos }, clave.current)
+      const datos = { ...venta, tercero_id: cliente?.id ?? null, pagos }
+      const c = await (interna ? ventasApi.notaVenta(datos, clave.current) : ventasApi.emitir({ ...datos, envio_modo: factura ? null : envio }, clave.current))
       clave.current = nuevaIdempotencyKey()
       setCobrando(false)
       setHecha({ venta: c, vuelto })
@@ -173,11 +178,14 @@ function Venta({ o, turno }: { o: OpcionesVenta; turno: Turno }) {
           <div className="grid grid-cols-2 gap-2">
             <Opciones
               etiqueta="Comprobante"
-              valor={String(serieId)}
-              alCambiar={(v) => setSerieId(Number(v))}
-              opciones={o.series.map((s) => [String(s.id), `${TIPOS_COMPROBANTE[s.tipo_comprobante]} ${s.serie}`])}
+              valor={serieId}
+              alCambiar={setSerieId}
+              opciones={[
+                ...o.series.map((s): [string, string] => [String(s.id), `${TIPOS_COMPROBANTE[s.tipo_comprobante]} ${s.serie}`]),
+                ...(conNota ? [[NOTA_VENTA, 'Nota de venta (interna)'] as [string, string]] : []),
+              ]}
             />
-            {!factura && (
+            {!factura && !interna && (
               <Opciones
                 etiqueta="Envío a SUNAT"
                 valor={envio}
@@ -287,10 +295,10 @@ function Venta({ o, turno }: { o: OpcionesVenta; turno: Turno }) {
       {nuevoCliente && <TerceroDialog tercero={null} rol="cliente" onGuardado={setCliente} onCerrar={() => setNuevoCliente(false)} />}
       {cobrando && (
         <CobroDialog
-          titulo={`Cobrar ${factura ? 'factura' : 'boleta'}`}
+          titulo={`Cobrar ${interna ? 'nota de venta' : factura ? 'factura' : 'boleta'}`}
           descripcion={`${cliente?.razon_social ?? 'Consumidor final'} · ${turno.caja.nombre}`}
           total={porPagar}
-          textoConfirmar="Cobrar y emitir"
+          textoConfirmar={interna ? 'Cobrar' : 'Cobrar y emitir'}
           onConfirmar={emitir}
           onCerrar={() => setCobrando(false)}
         />
@@ -427,12 +435,13 @@ function Catalogo({ ref, almacenId, listaId, onElegir }: CatalogoProps) {
 
 function VentaHecha({ venta, vuelto, onCerrar }: { venta: Comprobante; vuelto: number; onCerrar: () => void }) {
   const { puede } = useSesion()
+  const interna = venta.tipo_comprobante === NOTA_VENTA
   const [abriendo, setAbriendo] = useState(false)
   // El ticket existe cuando la API recibe el comprobante, unos segundos después de cobrar.
   const q = useQuery({
     queryKey: ventasKeys.detalle(venta.id),
     queryFn: () => ventasApi.ver(venta.id),
-    enabled: puede('ventas.ver'),
+    enabled: puede('ventas.ver') && !interna,
     refetchInterval: ({ state }) => (state.data && (state.data.api_id !== null || state.data.sunat_estado === 'error') ? false : 1500),
   })
   const c = q.data
@@ -473,7 +482,15 @@ function VentaHecha({ venta, vuelto, onCerrar }: { venta: Comprobante; vuelto: n
           </Alert>
         )}
         <DialogFooter>
-          {puede('ventas.ver') && c?.sunat_estado !== 'error' && (
+          {puede('ventas.ver') && interna && (
+            <Button variant="outline" asChild>
+              <Link to={`/ventas/notas-venta/${venta.id}/imprimir`} target="_blank">
+                <PrinterIcon />
+                Imprimir ticket
+              </Link>
+            </Button>
+          )}
+          {puede('ventas.ver') && !interna && c?.sunat_estado !== 'error' && (
             <Button variant="outline" disabled={!imprimible || abriendo} onClick={imprimir}>
               {!imprimible || abriendo ? <Loader2Icon className="animate-spin" /> : <PrinterIcon />}
               {imprimible ? 'Imprimir ticket' : 'Preparando ticket…'}

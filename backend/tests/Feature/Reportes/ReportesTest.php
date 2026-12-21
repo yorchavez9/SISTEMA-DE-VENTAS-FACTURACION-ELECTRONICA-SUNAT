@@ -1,0 +1,190 @@
+<?php
+
+namespace Tests\Feature\Reportes;
+
+use App\Core\Tenancy\EmpresaContext;
+use App\Models\Almacen;
+use App\Models\Comprobante;
+use App\Models\Empresa;
+use App\Models\Producto;
+use App\Models\Stock;
+use App\Models\Tercero;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Spatie\Permission\PermissionRegistrar;
+use Tests\TestCase;
+
+class ReportesTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Empresa $empresa;
+
+    private User $owner;
+
+    private Almacen $almacen;
+
+    private Producto $producto;
+
+    private int $n = 0;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        ['empresa' => $this->empresa, 'owner' => $this->owner] = $this->crearEscenario();
+        $this->en(function (): void {
+            $this->almacen = Almacen::query()->where('es_principal', true)->firstOrFail();
+            $this->producto = Producto::create(['tipo' => 'bien', 'sku' => 'P1', 'nombre' => 'Cable', 'unidad' => 'NIU', 'precio_venta' => 11.80, 'tip_afe_igv' => '10', 'stock_minimo' => 5])->refresh();
+        });
+    }
+
+    private function en(callable $f): mixed
+    {
+        return app(EmpresaContext::class)->run($this->empresa, $f);
+    }
+
+    private function llamar(string $ruta, ?User $user = null)
+    {
+        return $this->actingAs($user ?? $this->owner)->getJson('/api/'.$ruta, $this->headersEmpresa($this->empresa));
+    }
+
+    /** Venta de $cantidad a 11.80 con IGV y costo 5 por unidad en el kardex. */
+    private function venta(string $tipo, int $cantidad, array $extra = [], ?float $costo = 5): int
+    {
+        $this->n++;
+        $total = round(11.80 * $cantidad, 2);
+        $igv = round($total - $total / 1.18, 2);
+        $id = DB::table('comprobantes')->insertGetId([
+            'empresa_id' => $this->empresa->id, 'sucursal_id' => $this->almacen->sucursal_id, 'almacen_id' => $this->almacen->id,
+            'tipo_comprobante' => $tipo, 'serie' => $tipo === 'NV' ? 'NV' : 'X001', 'correlativo' => $this->n, 'numero' => "X-{$this->n}",
+            'fecha_emision' => today()->toDateString(), 'forma_pago' => 'contado', 'cliente_tipo_doc' => '6', 'cliente_num_doc' => '20100070970',
+            'cliente_nombre' => 'CLIENTE SAC', 'gravadas' => $total - $igv, 'igv' => $igv, 'total' => $total, 'tasa_igv' => 18,
+            'estado' => 'emitido', 'envio_modo' => 'individual', 'sunat_estado' => 'aceptado', 'user_id' => $this->owner->id,
+            'created_at' => now(), 'updated_at' => now(), ...$extra,
+        ]);
+        DB::table('comprobante_items')->insert([
+            'comprobante_id' => $id, 'producto_id' => $this->producto->id, 'codigo' => 'P1', 'descripcion' => 'Cable', 'unidad' => 'NIU',
+            'cantidad' => $cantidad, 'precio_unitario' => 11.80, 'tip_afe_igv' => '10', 'valor_venta' => $total - $igv, 'isc' => 0, 'igv' => $igv, 'icbper' => 0, 'total' => $total,
+        ]);
+        DB::table('movimientos_inventario')->insert([
+            'empresa_id' => $this->empresa->id, 'almacen_id' => $this->almacen->id, 'producto_id' => $this->producto->id,
+            'tipo' => $tipo === '07' ? 'entrada' : 'salida', 'motivo' => 'venta', 'cantidad' => $cantidad, 'costo_unitario' => $costo,
+            'costo_total' => $costo === null ? null : $costo * $cantidad, 'saldo_cantidad' => 0, 'documento_type' => (new Comprobante)->getMorphClass(), 'documento_id' => $id,
+        ]);
+
+        return $id;
+    }
+
+    public function test_reporte_de_ventas_resta_notas_de_credito_y_excluye_lo_que_no_cuenta(): void
+    {
+        $this->venta('01', 2);           // 23.60
+        $this->venta('NV', 1);           // 11.80, nota de venta interna
+        $this->venta('07', 1);           // nota de crédito aceptada: -11.80 y devuelve 1 unidad al costo
+        $this->venta('07', 1, ['sunat_estado' => 'pendiente']);  // aún no aceptada: no cuenta
+        $this->venta('03', 3, ['estado' => 'anulado']);          // anulada: no cuenta
+        $this->venta('03', 1, ['fecha_emision' => today()->subMonths(2)->toDateString()]); // fuera del rango
+
+        $q = 'desde='.today()->startOfMonth()->toDateString().'&hasta='.today()->toDateString();
+        $this->llamar("reportes/ventas?{$q}&agrupar=dia")->assertOk()
+            ->assertJsonPath('data.totales.documentos', 2)->assertJsonPath('data.totales.total', '23.60')
+            ->assertJsonPath('data.totales.base', '20.00')->assertJsonPath('data.totales.costo', '10.00')->assertJsonPath('data.totales.utilidad', '10.00')
+            ->assertJsonPath('data.filas.0.total', '23.60')->assertJsonCount(1, 'data.filas');
+        $this->llamar("reportes/ventas?{$q}&agrupar=producto")->assertOk()
+            ->assertJsonPath('data.filas.0.nombre', 'Cable')->assertJsonPath('data.filas.0.cantidad', '2.000000')->assertJsonPath('data.filas.0.costo', '10.00');
+        $this->llamar("reportes/ventas?{$q}&agrupar=cliente")->assertJsonPath('data.filas.0.clave', '20100070970')->assertJsonPath('data.filas.0.total', '23.60');
+        $this->llamar("reportes/ventas?{$q}&agrupar=comprobante")->assertJsonCount(3, 'data.filas');
+        foreach (['vendedor', 'sucursal', 'mes'] as $g) {
+            $this->llamar("reportes/ventas?{$q}&agrupar={$g}")->assertOk()->assertJsonPath('data.filas.0.total', '23.60');
+        }
+
+        $excel = $this->llamar("reportes/ventas/excel?{$q}&agrupar=producto")->assertOk();
+        $this->assertStringStartsWith('PK', $excel->streamedContent());
+
+        $this->llamar('reportes/ventas?desde=2026-01-01&hasta=2027-01-01&agrupar=dia')->assertJsonValidationErrors('hasta');
+        $this->llamar("reportes/ventas?{$q}&agrupar=otro")->assertJsonValidationErrors('agrupar');
+    }
+
+    public function test_costos_solo_con_permiso_y_costo_desconocido(): void
+    {
+        $this->venta('01', 1, [], null);
+        $q = 'desde='.today()->toDateString().'&hasta='.today()->toDateString().'&agrupar=producto';
+        $this->llamar("reportes/ventas?{$q}")->assertJsonPath('data.filas.0.sin_costo', true);
+
+        $contador = $this->crearUsuarioConRol($this->empresa, 'Contador');
+        $this->en(fn () => $contador->roles()->firstOrFail()->revokePermissionTo('productos.ver_costos'));
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        $r = $this->llamar("reportes/ventas?{$q}", $contador->refresh())->assertOk()->assertJsonPath('data.con_costos', false)->json('data');
+        $this->assertArrayNotHasKey('costo', $r['filas'][0]);
+        $this->assertArrayNotHasKey('utilidad', $r['totales']);
+
+        $this->llamar("reportes/ventas?{$q}", $this->crearUsuarioConRol($this->empresa, 'Vendedor', 'v@test.pe'))->assertForbidden();
+    }
+
+    /** 10 unidades a 11.80 con IGV: entran al kardex a 10.00 */
+    private function comprar(string $correlativo, int $cantidad = 10)
+    {
+        $proveedor = $this->en(fn () => Tercero::query()->firstOrCreate(['num_doc' => '20100070970'], ['tipo_doc' => '6', 'razon_social' => 'PROVEEDOR SAC', 'es_proveedor' => true, 'activo' => true]));
+        $total = round(11.80 * $cantidad, 2);
+
+        return $this->actingAs($this->owner)->postJson('/api/compras', [
+            'almacen_id' => $this->almacen->id, 'tercero_id' => $proveedor->id, 'tipo_comprobante' => '01', 'serie' => 'F001', 'correlativo' => $correlativo,
+            'fecha_emision' => today()->toDateString(), 'forma_pago' => 'contado', 'credito_fiscal' => true, 'tasa_igv' => 18, 'precios_con_igv' => true, 'total_documento' => $total,
+            'items' => [['producto_id' => $this->producto->id, 'cantidad' => $cantidad, 'precio' => 11.80, 'gravado' => true]],
+        ], [...$this->headersEmpresa($this->empresa), 'Idempotency-Key' => "compra-{$correlativo}"])->assertCreated();
+    }
+
+    public function test_reporte_de_compras_e_inventario_valorizado_a_una_fecha(): void
+    {
+        $this->comprar('1');
+        $anulada = $this->comprar('2', 2)->json('data.id');
+        $this->actingAs($this->owner)->postJson("/api/compras/{$anulada}/anular", ['motivo' => 'Error de digitación'], $this->headersEmpresa($this->empresa))->assertOk();
+        $q = 'desde='.today()->toDateString().'&hasta='.today()->toDateString();
+
+        $this->llamar("reportes/compras?{$q}&agrupar=proveedor")->assertOk()
+            ->assertJsonPath('data.totales.documentos', 1)->assertJsonPath('data.totales.base', '100.00')->assertJsonPath('data.totales.total', '118.00')
+            ->assertJsonPath('data.filas.0.nombre', 'PROVEEDOR SAC');
+        $this->llamar("reportes/compras?{$q}&agrupar=producto")->assertJsonPath('data.filas.0.cantidad', '10.000000')->assertJsonPath('data.filas.0.costo', '100.00');
+        foreach (['dia', 'mes', 'comprobante'] as $g) {
+            $this->llamar("reportes/compras?{$q}&agrupar={$g}")->assertOk()->assertJsonPath('data.filas.0.total', '118.00');
+        }
+        $this->assertStringStartsWith('PK', $this->llamar("reportes/compras/excel?{$q}&agrupar=producto")->assertOk()->streamedContent());
+
+        $ayer = today()->toDateString();
+        $this->travel(1)->days();
+        $this->comprar('3', 5);
+        $this->llamar("reportes/inventario?fecha={$ayer}&agrupar=producto")->assertOk()
+            ->assertJsonPath('data.filas.0.cantidad', '10.000000')->assertJsonPath('data.filas.0.costo_promedio', '10.000000')->assertJsonPath('data.totales.valor', '100.00');
+        $this->llamar('reportes/inventario?fecha='.today()->toDateString().'&agrupar=almacen')->assertJsonPath('data.totales.valor', '150.00')
+            ->assertJsonPath('data.filas.0.existencias', 1);
+        $this->llamar('reportes/inventario?fecha='.today()->toDateString().'&agrupar=categoria')->assertJsonPath('data.filas.0.nombre', 'Sin categoría');
+        $this->llamar('reportes/inventario?fecha='.today()->addDay()->toDateString().'&agrupar=producto')->assertJsonValidationErrors('fecha');
+        $this->assertStringStartsWith('PK', $this->llamar("reportes/inventario/excel?fecha={$ayer}&agrupar=producto")->assertOk()->streamedContent());
+
+        // Sin permiso de costos no hay inventario valorizado; sin compras no hay reporte de compras.
+        $contador = $this->crearUsuarioConRol($this->empresa, 'Contador');
+        $this->en(fn () => $contador->roles()->firstOrFail()->revokePermissionTo(['productos.ver_costos', 'compras.ver']));
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        $this->llamar("reportes/inventario?fecha={$ayer}&agrupar=producto", $contador->refresh())->assertForbidden();
+        $this->llamar("reportes/compras?{$q}&agrupar=dia", $contador)->assertForbidden();
+    }
+
+    public function test_dashboard_por_permisos_y_alcance(): void
+    {
+        $this->venta('03', 2);
+        $this->en(fn () => Stock::create(['almacen_id' => $this->almacen->id, 'producto_id' => $this->producto->id, 'cantidad' => 3]));
+
+        $this->llamar('dashboard')->assertOk()->assertJsonPath('data.alcance', 'empresa')
+            ->assertJsonPath('data.hoy.total', '23.60')->assertJsonPath('data.mes.documentos', 1)
+            ->assertJsonCount(30, 'data.serie')->assertJsonPath('data.serie.29.total', '23.60')
+            ->assertJsonPath('data.top_productos.0.nombre', 'Cable')->assertJsonPath('data.top_clientes.0.total', '23.60')
+            ->assertJsonPath('data.stock_bajo.cantidad', 1)->assertJsonPath('data.stock_bajo.productos.0.stock', '3.000000')
+            ->assertJsonPath('data.sunat.por_atender', 0)->assertJsonPath('data.por_cobrar.total', '0.00');
+
+        // El cajero no tiene reportes: solo ve lo que él vendió, y nada de inventario ni SUNAT.
+        $cajero = $this->crearUsuarioConRol($this->empresa, 'Cajero', 'c@test.pe');
+        $this->llamar('dashboard', $cajero)->assertOk()->assertJsonPath('data.alcance', 'propias')
+            ->assertJsonPath('data.hoy.total', '0.00')->assertJsonPath('data.stock_bajo', null)->assertJsonPath('data.sunat', null);
+        $this->llamar('dashboard', $this->crearUsuarioConRol($this->empresa, 'Almacenero', 'a@test.pe'))->assertForbidden();
+    }
+}

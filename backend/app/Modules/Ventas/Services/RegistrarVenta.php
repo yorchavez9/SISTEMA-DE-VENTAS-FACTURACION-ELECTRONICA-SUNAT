@@ -5,6 +5,7 @@ namespace App\Modules\Ventas\Services;
 use App\Core\Tenancy\EmpresaContext;
 use App\Models\Comprobante;
 use App\Models\Cotizacion;
+use App\Models\Empresa;
 use App\Models\EmpresaIntegracion;
 use App\Models\MovimientoInventario;
 use App\Models\Serie;
@@ -33,15 +34,16 @@ final class RegistrarVenta
         private readonly Cobranzas $cobranzas,
     ) {}
 
-    /** @param array<string, mixed> $entrada */
-    public function emitir(array $entrada, User $user): Comprobante
+    /**
+     * @param  array<string, mixed>  $entrada
+     * @param  bool  $interna  true = nota de venta: mueve stock y caja, pero no va a SUNAT
+     */
+    public function emitir(array $entrada, User $user, bool $interna = false): Comprobante
     {
         $empresa = $this->context->require();
-        $venta = $this->preparador->preparar($entrada, $user);
-        abort_unless((bool) EmpresaIntegracion::query()->first()?->estaVerificada(), 422,
-            'Conecte la API de facturación en Configuración > Facturación electrónica antes de emitir.');
-        if ($venta['serie']->api_serie_id === null) {
-            throw ValidationException::withMessages(['serie_id' => 'La serie no está sincronizada con la API. Sincronícela en Sucursales y series.']);
+        $venta = $this->preparador->preparar($entrada, $user, interna: $interna);
+        if (! $interna) {
+            $this->exigirEmisionElectronica($venta['serie']);
         }
 
         // Con la caja abierta, toda venta al contado se registra en ella; si no, el arqueo no cuadraría.
@@ -49,28 +51,24 @@ final class RegistrarVenta
             if ($venta['pagos'] === null) {
                 throw ValidationException::withMessages(['pagos' => 'Indique cómo se cobró la venta.']);
             }
-            if ($venta['pagos'] !== [] && $turno->caja()->value('sucursal_id') !== $venta['serie']->sucursal_id) {
-                throw ValidationException::withMessages(['serie_id' => 'La serie debe ser de la misma sucursal que su caja abierta.']);
+            if ($venta['pagos'] !== [] && $turno->caja()->value('sucursal_id') !== $venta['cabecera']['sucursal_id']) {
+                throw ValidationException::withMessages([$interna ? 'almacen_id' : 'serie_id' => ($interna ? 'El almacén' : 'La serie').' debe ser de la misma sucursal que su caja abierta.']);
             }
         }
 
-        $comprobante = DB::transaction(function () use ($empresa, $venta, $user): Comprobante {
-            $this->limites->exigirComprobante($empresa);
+        $comprobante = DB::transaction(function () use ($empresa, $venta, $user, $interna): Comprobante {
+            if (! $interna) {
+                $this->limites->exigirComprobante($empresa);
+            }
             $this->exigirCredito($venta, null, $user);
             if ($cotizacionId = $venta['cabecera']['cotizacion_id'] ?? null) {
                 // Dos cajeros no pueden facturar la misma cotización.
                 $impedimento = Cotizacion::query()->lockForUpdate()->findOrFail($cotizacionId)->impedimento();
                 abort_if($impedimento !== null, 422, (string) $impedimento);
             }
-            // El bloqueo de la serie garantiza números consecutivos y sin repetir.
-            $serie = Serie::query()->lockForUpdate()->findOrFail($venta['serie']->id);
-            $serie->correlativo_actual++;
-            $serie->saveQuietly();
 
             $c = Comprobante::create([
-                ...$venta['cabecera'],
-                'serie_id' => $serie->id, 'serie' => $serie->serie, 'correlativo' => $serie->correlativo_actual,
-                'numero' => "{$serie->serie}-{$serie->correlativo_actual}", 'fecha_emision' => today()->toDateString(),
+                ...$venta['cabecera'], ...($interna ? $this->numerarNotaVenta($empresa) : $this->numerar($venta['serie'])), 'fecha_emision' => today()->toDateString(),
                 'user_id' => $user->id,
             ]);
             $c->items()->createMany($venta['items']);
@@ -82,9 +80,77 @@ final class RegistrarVenta
         }, 3);
 
         // La venta ya está guardada: si la cola falla no se devuelve error (se repetiría la venta); lo retoma ventas:pendientes.
-        rescue(fn () => Bus::dispatch(new EmitirComprobante($empresa->id, $comprobante->id)));
+        if (! $interna) {
+            rescue(fn () => Bus::dispatch(new EmitirComprobante($empresa->id, $comprobante->id)));
+        }
 
         return $comprobante->refresh();
+    }
+
+    /**
+     * La nota de venta pasa a ser la boleta o factura. Es la misma venta: el stock y el cobro ya registrados no se tocan.
+     *
+     * @param  array<string, mixed>  $entrada
+     */
+    public function convertir(int $id, array $entrada): Comprobante
+    {
+        $empresa = $this->context->require();
+        $c = DB::transaction(function () use ($id, $entrada, $empresa): Comprobante {
+            $c = Comprobante::query()->lockForUpdate()->findOrFail($id);
+            abort_unless($c->tipo_comprobante === Comprobante::NOTA_VENTA && $c->estado === 'emitido', 422, 'Solo se convierte una nota de venta vigente.');
+            $datos = $this->preparador->convertir($c, $entrada);
+            $this->exigirEmisionElectronica($datos['serie']);
+            $this->limites->exigirComprobante($empresa);
+            $antes = $c->numero;
+            $c->update([
+                ...$datos['cabecera'], ...$this->numerar($datos['serie']),
+                'fecha_emision' => today()->toDateString(), 'sunat_estado' => Comprobante::POR_ENVIAR,
+            ]);
+            activity('ventas')->performedOn($c)->log("Nota de venta {$antes} convertida en {$c->numero}");
+
+            return $c;
+        }, 3);
+        rescue(fn () => Bus::dispatch(new EmitirComprobante($empresa->id, $c->id)));
+
+        return $c->refresh();
+    }
+
+    private function exigirEmisionElectronica(Serie $serie): void
+    {
+        abort_unless((bool) EmpresaIntegracion::query()->first()?->estaVerificada(), 422,
+            'Conecte la API de facturación en Configuración > Facturación electrónica antes de emitir.');
+        if ($serie->api_serie_id === null) {
+            throw ValidationException::withMessages(['serie_id' => 'La serie no está sincronizada con la API. Sincronícela en Sucursales y series.']);
+        }
+    }
+
+    /**
+     * El bloqueo de la serie garantiza números consecutivos y sin repetir.
+     *
+     * @return array<string, mixed>
+     */
+    private function numerar(Serie $serie): array
+    {
+        $serie = Serie::query()->lockForUpdate()->findOrFail($serie->id);
+        $serie->correlativo_actual++;
+        $serie->saveQuietly();
+
+        return [
+            'serie_id' => $serie->id, 'serie' => $serie->serie, 'correlativo' => $serie->correlativo_actual,
+            'numero' => "{$serie->serie}-{$serie->correlativo_actual}",
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function numerarNotaVenta(Empresa $empresa): array
+    {
+        Empresa::query()->lockForUpdate()->findOrFail($empresa->id);
+        $n = (int) Comprobante::query()->max('nota_venta') + 1; // cuenta también las ya convertidas
+
+        return [
+            'serie_id' => null, 'serie' => Comprobante::NOTA_VENTA, 'correlativo' => $n, 'numero' => "NV-{$n}", 'nota_venta' => $n,
+            'sunat_estado' => Comprobante::INTERNO,
+        ];
     }
 
     /**
@@ -153,7 +219,7 @@ final class RegistrarVenta
             $this->ajustarStock($c, ['items' => [], 'controla_stock' => []], 'anulacion_venta', $user->id);
             $this->tesoreria->ajustarCobro($c, [], 'anulacion', $user);
             $c->update(['estado' => 'anulado', 'sunat_estado' => Comprobante::ANULADO, 'resumen_id' => null]);
-            activity('ventas')->performedOn($c)->log("Anulación de {$c->numero} (no aceptado por SUNAT)");
+            activity('ventas')->performedOn($c)->log("Anulación de {$c->numero}".($c->tipo_comprobante === Comprobante::NOTA_VENTA ? '' : ' (no aceptado por SUNAT)'));
 
             return $c;
         }, 3);
@@ -208,7 +274,7 @@ final class RegistrarVenta
     {
         $boletaPendiente = $c->sunat_estado === Comprobante::PENDIENTE
             && ResumenBoletas::pendientes(Comprobante::query())->whereKey($c->id)->exists();
-        abort_unless($c->estado === 'emitido' && ($boletaPendiente || in_array($c->sunat_estado, [Comprobante::ERROR, Comprobante::RECHAZADO], true)), 422,
+        abort_unless($c->estado === 'emitido' && ($boletaPendiente || in_array($c->sunat_estado, [Comprobante::INTERNO, Comprobante::ERROR, Comprobante::RECHAZADO], true)), 422,
             'Solo se puede anular aquí un comprobante con error, rechazado o una boleta aún sin enviar.');
     }
 

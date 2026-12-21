@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { DownloadIcon, FileTextIcon, Loader2Icon, PencilIcon, SendIcon } from 'lucide-react'
+import { DownloadIcon, FileTextIcon, Loader2Icon, PencilIcon, PrinterIcon, SendIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { BajaDialog } from './BajaDialog'
+import { ConvertirDialog } from './ConvertirDialog'
 import { DevolucionDialog, NotaCreditoDialog } from './NotaCreditoDialog'
-import { abrirPdf, BOLETA, cobradoPorMetodo, corregible, enCurso, enPlazoDeBaja, ESTADOS_SUNAT, guardarArchivo, NOTA_CREDITO, noAceptado, resumenEnCurso, TIPOS_COMPROBANTE, ventasApi, ventasKeys, type Comprobante } from './api'
+import { abrirPdf, BOLETA, cobradoPorMetodo, corregible, enCurso, enPlazoDeBaja, ESTADOS_SUNAT, guardarArchivo, NOTA_CREDITO, NOTA_VENTA, noAceptado, resumenEnCurso, TIPOS_COMPROBANTE, ventasApi, ventasKeys, type Comprobante } from './api'
 import { ResumenTotales } from './ResumenTotales'
 import { cajaKeys, METODOS } from '@/features/caja/api'
 import { useSesion } from '@/features/auth/sesion-context'
@@ -58,7 +59,7 @@ function Detalle({ c }: { c: Comprobante }) {
   const { puede } = useSesion()
   const queryClient = useQueryClient()
   const [dandoBaja, setDandoBaja] = useState(false)
-  const [abierto, setAbierto] = useState<'nota' | 'devolucion' | null>(null)
+  const [abierto, setAbierto] = useState<'nota' | 'devolucion' | 'convertir' | null>(null)
   const [descargando, setDescargando] = useState<string | null>(null)
   const refrescar = () => queryClient.invalidateQueries({ queryKey: ventasKeys.todo })
 
@@ -104,7 +105,8 @@ function Detalle({ c }: { c: Comprobante }) {
   // Una boleta enviada en resumen no tiene XML ni CDR propios: son los del resumen.
   const deResumen = c.envio_modo === 'resumen' || !!c.resumen
   const diferencia = c.api_total !== null && Number(c.api_total) !== Number(c.total)
-  const enviable = c.estado === 'emitido' && c.sunat_estado !== 'aceptado' && c.sunat_estado !== 'anulado' && !(c.sunat_estado === 'pendiente' && c.resumen && resumenEnCurso(c.resumen))
+  const notaVenta = c.tipo_comprobante === NOTA_VENTA && c.estado === 'emitido'
+  const enviable = c.sunat_estado !== 'interno' && c.estado === 'emitido' && c.sunat_estado !== 'aceptado' && c.sunat_estado !== 'anulado' && !(c.sunat_estado === 'pendiente' && c.resumen && resumenEnCurso(c.resumen))
   const boletaEnEspera = enviable && c.tipo_comprobante === BOLETA && c.sunat_estado === 'pendiente' && c.envio_modo !== 'individual'
   const esNota = c.tipo_comprobante === NOTA_CREDITO
   const notas = c.notas?.filter((n) => n.estado === 'emitido') ?? []
@@ -163,6 +165,20 @@ function Detalle({ c }: { c: Comprobante }) {
       )}
 
       <div className="flex flex-wrap gap-2">
+        {c.tipo_comprobante === NOTA_VENTA && (
+          <Button size="sm" variant="outline" asChild>
+            <Link to={`/ventas/notas-venta/${c.id}/imprimir`} target="_blank">
+              <PrinterIcon />
+              Imprimir
+            </Link>
+          </Button>
+        )}
+        {notaVenta && puede('ventas.crear') && (
+          <Button size="sm" onClick={() => setAbierto('convertir')}>
+            Convertir en boleta o factura
+          </Button>
+        )}
+        {abierto === 'convertir' && <ConvertirDialog c={c} onCerrar={() => setAbierto(null)} />}
         {c.api_id !== null && (
           <>
             <Button size="sm" variant="outline" disabled={!!descargando} onClick={() => verPdf('a4')}>
@@ -229,7 +245,7 @@ function Detalle({ c }: { c: Comprobante }) {
             Registrar devolución
           </Button>
         )}
-        {(noAceptado(c) || boletaEnEspera) && puede('ventas.anular') && (
+        {(noAceptado(c) || boletaEnEspera || notaVenta) && puede('ventas.anular') && (
           <ConfirmDialog
             trigger={
               <Button size="sm" variant="destructive">
@@ -237,7 +253,7 @@ function Detalle({ c }: { c: Comprobante }) {
               </Button>
             }
             titulo={`¿Anular ${c.numero}?`}
-            descripcion={`SUNAT no lo aceptó. ${esNota ? 'La nota queda sin efecto' : 'Se devolverá el stock, lo cobrado saldrá de su caja'} y el número quedará sin usar. Esta acción no se puede deshacer.`}
+            descripcion={`${notaVenta ? '' : 'SUNAT no lo aceptó. '}${esNota ? 'La nota queda sin efecto' : 'Se devolverá el stock, lo cobrado saldrá de su caja'} y el número quedará sin usar. Esta acción no se puede deshacer.`}
             textoConfirmar="Anular"
             destructivo
             onConfirmar={async () => {
@@ -284,6 +300,7 @@ function Detalle({ c }: { c: Comprobante }) {
             por {formatMoneda(n.total)} · {ESTADOS_SUNAT[n.sunat_estado].titulo}
           </p>
         ))}
+        {c.nota_venta && c.tipo_comprobante !== NOTA_VENTA && <p className="mt-1">Antes fue la nota de venta NV-{c.nota_venta}.</p>}
         {c.observacion && <p className="mt-1">{c.observacion}</p>}
       </div>
 

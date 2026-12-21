@@ -20,6 +20,10 @@ use App\Modules\Organizacion\Http\Controllers\AlmacenController;
 use App\Modules\Organizacion\Http\Controllers\CajaController;
 use App\Modules\Organizacion\Http\Controllers\SerieController;
 use App\Modules\Organizacion\Http\Controllers\SucursalController;
+use App\Modules\Reportes\Http\Controllers\DashboardController;
+use App\Modules\Reportes\Http\Controllers\ReporteAlmacenController;
+use App\Modules\Reportes\Http\Controllers\ReporteTributarioController;
+use App\Modules\Reportes\Http\Controllers\ReporteVentasController;
 use App\Modules\Saas\Http\Controllers\CuentaController;
 use App\Modules\Saas\Http\Controllers\PlataformaController;
 use App\Modules\Saas\Http\Controllers\RegistroController;
@@ -235,6 +239,8 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
             Route::get('productos', 'productos');
             Route::post('calcular', 'calcular');
             Route::post('comprobantes', 'store')->middleware('idempotente');
+            Route::post('notas-venta', 'notaVenta')->middleware(['can:cotizaciones.crear', 'idempotente']);
+            Route::post('notas-venta/{id}/convertir', 'convertir')->whereNumber('id');
         });
         Route::get('comprobantes', 'index')->middleware('can:ventas.ver');
         Route::prefix('comprobantes/{id}')->whereNumber('id')->group(function () {
@@ -267,6 +273,23 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
         Route::get('{id}', 'show')->whereNumber('id');
         Route::post('{id}/consultar', 'consultar')->whereNumber('id')->middleware('throttle:integracion');
         Route::get('{id}/{archivo}', 'archivo')->whereNumber('id')->whereIn('archivo', ['xml', 'cdr'])->middleware('throttle:consulta');
+    });
+
+    // Panel y reportes
+    Route::get('dashboard', DashboardController::class)->middleware('can:dashboard.ver');
+    Route::controller(ReporteVentasController::class)->prefix('reportes/ventas')->middleware('can:reportes.comerciales')->group(function () {
+        Route::get('/', 'index');
+        Route::get('excel', 'excel');
+    });
+    Route::controller(ReporteTributarioController::class)->prefix('reportes/sunat')->middleware(['can:reportes.tributarios', 'throttle:integracion'])->group(function () {
+        Route::get('registro-ventas/excel', 'registroVentasExcel');
+        Route::get('{reporte}', 'show');
+    });
+    Route::controller(ReporteAlmacenController::class)->prefix('reportes')->middleware('can:reportes.comerciales')->group(function () {
+        Route::get('compras', 'compras')->middleware('can:compras.ver');
+        Route::get('compras/excel', 'comprasExcel')->middleware('can:compras.ver');
+        Route::get('inventario', 'inventario')->middleware('can:productos.ver_costos');
+        Route::get('inventario/excel', 'inventarioExcel')->middleware('can:productos.ver_costos');
     });
 
     // Organización

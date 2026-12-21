@@ -41,7 +41,7 @@ export const navegacion: NavGroup[] = [
       { titulo: 'Comprobantes', ruta: '/ventas/comprobantes', permiso: 'ventas.ver' },
       { titulo: 'Notas de crédito', ruta: '/ventas/notas', permiso: 'ventas.ver' },
       { titulo: 'Cotizaciones', ruta: '/ventas/cotizaciones', permiso: 'cotizaciones.ver' },
-      { titulo: 'Notas de venta', ruta: '/ventas/notas-venta', permiso: 'cotizaciones.ver', fase: 'F9' },
+      { titulo: 'Notas de venta', ruta: '/ventas/notas-venta', permiso: 'ventas.ver' },
       { titulo: 'Guías de remisión', ruta: '/ventas/guias', permiso: 'guias.ver', fase: 'F11' },
     ],
   },
@@ -97,8 +97,8 @@ export const navegacion: NavGroup[] = [
     titulo: 'Reportes',
     icono: BarChart3Icon,
     items: [
-      { titulo: 'Comerciales', ruta: '/reportes/comerciales', permiso: 'reportes.comerciales', fase: 'F12' },
-      { titulo: 'Tributarios', ruta: '/reportes/tributarios', permiso: 'reportes.tributarios', fase: 'F12' },
+      { titulo: 'Comerciales', ruta: '/reportes/comerciales', permiso: 'reportes.comerciales' },
+      { titulo: 'Tributarios', ruta: '/reportes/tributarios', permiso: 'reportes.tributarios' },
     ],
   },
   {

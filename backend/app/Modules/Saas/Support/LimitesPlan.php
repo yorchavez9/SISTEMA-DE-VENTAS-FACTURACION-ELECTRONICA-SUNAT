@@ -42,6 +42,7 @@ final class LimitesPlan
     {
         $this->exigir($empresa->cuenta, 'max_comprobantes_mes', fn () => Comprobante::query()->withoutGlobalScopes()
             ->whereIn('empresa_id', $empresa->cuenta->empresas()->select('id'))
+            ->where('tipo_comprobante', '!=', Comprobante::NOTA_VENTA)
             ->whereDate('fecha_emision', '>=', now()->startOfMonth())->count(), 'comprobantes por mes');
     }
 

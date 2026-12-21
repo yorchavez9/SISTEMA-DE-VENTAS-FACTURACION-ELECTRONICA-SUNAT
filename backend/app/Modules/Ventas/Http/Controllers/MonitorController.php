@@ -23,7 +23,7 @@ final class MonitorController extends Controller
 
     public function index(): JsonResponse
     {
-        $abiertos = Comprobante::query()->where('estado', 'emitido')->where('sunat_estado', '!=', Comprobante::ACEPTADO);
+        $abiertos = Comprobante::query()->where('estado', 'emitido')->whereNotIn('sunat_estado', [Comprobante::ACEPTADO, Comprobante::INTERNO]);
         $limite = today()->subDays(ResumenBoletas::PLAZO_DIAS)->toDateString();
 
         return response()->json(['data' => [
