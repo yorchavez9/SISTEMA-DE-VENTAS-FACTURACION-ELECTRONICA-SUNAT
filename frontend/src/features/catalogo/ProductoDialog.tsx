@@ -79,7 +79,7 @@ export function ProductoDialog({ producto: p, opciones: o, onCerrar }: { product
     },
   })
   const { control } = form
-  const [tipo, isc] = useWatch({ control, name: ['tipo', 'tip_sis_isc'] })
+  const [tipo, isc, tipAfe] = useWatch({ control, name: ['tipo', 'tip_sis_isc', 'tip_afe_igv'] })
   const precios = useFieldArray({ control, name: 'precios' })
   const detracciones = o.detracciones.filter((d) => d.activo || d.id === p?.detraccion_tasa_id)
 
@@ -157,7 +157,13 @@ export function ProductoDialog({ producto: p, opciones: o, onCerrar }: { product
 
       <Titulo>Impuestos y SUNAT</Titulo>
       <CampoProductoSunat control={control} name="cod_producto_sunat" className="sm:col-span-2" />
-      <CampoSelect control={control} name="tip_afe_igv" label="Afectación al IGV" opciones={o.afectaciones} />
+      <CampoSelect
+        control={control}
+        name="tip_afe_igv"
+        label="Afectación al IGV"
+        opciones={o.afectaciones}
+        descripcion={tipAfe === '40' ? 'Solo se vende con factura de exportación, a un cliente del exterior y sin mezclar con otros productos.' : undefined}
+      />
       <CampoSelect control={control} name="tip_sis_isc" label="ISC" opciones={[{ value: NINGUNO, label: 'No afecto' }, ...o.sistemas_isc]} />
       {isc !== NINGUNO && <CampoTexto control={control} name="porcentaje_isc" label="Porcentaje de ISC" inputMode="decimal" />}
       <CampoSelect

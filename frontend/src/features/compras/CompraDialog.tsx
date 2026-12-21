@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
 import { z } from 'zod'
-import { comprasApi, comprasKeys, TIPOS_COMPRA, type CompraDetalle } from './api'
+import { comprasApi, comprasKeys, ESTADOS_RETENCION, EXCLUSIONES_RETENCION, TIPOS_COMPRA, type CompraDetalle, type Retencion } from './api'
 import { cajaKeys, METODOS, type Metodo } from '@/features/caja/api'
 import { inventarioKeys } from '@/features/inventario/api'
 import { useSesion } from '@/features/auth/sesion-context'
@@ -131,6 +132,7 @@ export function CompraDialog({ id, onCerrar }: { id: number; onCerrar: () => voi
                 ))}
               </div>
             )}
+            {(c.retenciones?.length ?? 0) > 0 && <Retenciones lista={c.retenciones ?? []} compraId={c.id} />}
             {(c.observacion || c.usuario) && (
               <p className="text-muted-foreground">
                 {c.observacion} {c.usuario && `Registrada por ${c.usuario.name}.`}
@@ -156,8 +158,15 @@ function PagoDialog({ c, onCerrar }: { c: CompraDetalle; onCerrar: () => void })
       .refine((v) => Number(v) > 0, 'Debe ser mayor que cero.')
       .refine((v) => Number(v) <= Number(saldo), `Se debe ${formatMoneda(saldo)}.`),
     referencia: z.string().trim().max(50),
+    sin_retencion: z.string(),
   })
-  const form = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { metodo: 'transferencia', monto: saldo, referencia: '' } })
+  const form = useForm<z.infer<typeof schema>>({
+    resolver: zodResolver(schema),
+    defaultValues: { metodo: 'transferencia', monto: saldo, referencia: '', sin_retencion: RETENER },
+  })
+  const [monto, sinRetencion] = useWatch({ control: form.control, name: ['monto', 'sin_retencion'] })
+  const tasa = c.retencion && sinRetencion === RETENER ? Number(c.retencion) : 0
+  const retenido = Math.round(Number(monto || 0) * tasa) / 100
 
   return (
     <FormDialog
@@ -170,14 +179,89 @@ function PagoDialog({ c, onCerrar }: { c: CompraDetalle; onCerrar: () => void })
         // Reintentar lo mismo conserva la clave: no se paga dos veces.
         const datos = JSON.stringify(v)
         if (clave.current.datos !== datos) clave.current = { datos, valor: nuevaIdempotencyKey() }
-        await comprasApi.pagar(c.id, { metodo: v.metodo as Metodo, monto: v.monto, referencia: v.referencia || null }, clave.current.valor)
+        await comprasApi.pagar(
+          c.id,
+          { metodo: v.metodo as Metodo, monto: v.monto, referencia: v.referencia || null, sin_retencion: v.sin_retencion === RETENER ? null : v.sin_retencion },
+          clave.current.valor,
+        )
         queryClient.invalidateQueries({ queryKey: cajaKeys.todo })
       }}
     >
       <CampoTexto control={form.control} name="monto" label="Monto (S/)" inputMode="decimal" autoComplete="off" autoFocus />
       <CampoSelect control={form.control} name="metodo" label="Medio" opciones={Object.entries(METODOS).map(([value, label]) => ({ value, label }))} />
       <CampoTexto control={form.control} name="referencia" label="N.º de operación (opcional)" maxLength={50} className="sm:col-span-2" />
+      {c.retencion && (
+        <>
+          <CampoSelect
+            control={form.control}
+            name="sin_retencion"
+            label="Retención"
+            className="sm:col-span-2"
+            opciones={[
+              { value: RETENER, label: `Retener ${Number(c.retencion)}% (régimen general)` },
+              ...Object.entries(EXCLUSIONES_RETENCION).map(([value, label]) => ({ value, label: `No retener: ${label.toLowerCase()}` })),
+            ]}
+          />
+          {tasa > 0 && (
+            <Alert className="sm:col-span-2">
+              <AlertDescription>
+                Se cancelan {formatMoneda(monto || 0)} de la factura: se entregan {formatMoneda(Number(monto || 0) - retenido)} al proveedor y se retienen{' '}
+                {formatMoneda(retenido)}. Se emitirá el comprobante de retención y se enviará a SUNAT.
+              </AlertDescription>
+            </Alert>
+          )}
+        </>
+      )}
     </FormDialog>
+  )
+}
+
+const RETENER = 'retener'
+
+function Retenciones({ lista, compraId }: { lista: Retencion[]; compraId: number }) {
+  const queryClient = useQueryClient()
+  const reintentar = useMutation({
+    mutationFn: comprasApi.reintentarRetencion,
+    onSuccess: () => toast.success('Retención enviada de nuevo.'),
+    onError: (e) => toast.error(mensajeError(e)),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: comprasKeys.detalle(compraId) }),
+  })
+  const pdf = async (id: number) => {
+    try {
+      await comprasApi.pdfRetencion(id)
+    } catch (e) {
+      toast.error(mensajeError(e))
+    }
+  }
+  return (
+    <div className="grid gap-1">
+      <p className="font-medium">Comprobantes de retención</p>
+      {lista.map((r) => (
+        <div key={r.id} className="flex flex-wrap items-center justify-between gap-2">
+          <div className="grid leading-tight">
+            <span className="tabular-nums">
+              {r.numero} · {formatFecha(r.fecha_emision)} · {Number(r.porcentaje)}% de {formatMoneda(r.importe)} = <strong>{formatMoneda(r.monto)}</strong>
+            </span>
+            <span className={r.sunat_estado === 'error' || r.sunat_estado === 'rechazado' ? 'text-destructive text-xs' : 'text-muted-foreground text-xs'}>
+              {ESTADOS_RETENCION[r.sunat_estado]}
+              {(r.envio_error || r.sunat_mensaje) && `: ${r.envio_error ?? r.sunat_mensaje}`}
+            </span>
+          </div>
+          <div className="flex gap-2">
+            {r.sunat_estado === 'error' && r.api_id === null && (
+              <Button size="sm" variant="outline" disabled={reintentar.isPending} onClick={() => reintentar.mutate(r.id)}>
+                Reintentar
+              </Button>
+            )}
+            {r.api_id !== null && (
+              <Button size="sm" variant="outline" onClick={() => pdf(r.id)}>
+                PDF
+              </Button>
+            )}
+          </div>
+        </div>
+      ))}
+    </div>
   )
 }
 

@@ -45,6 +45,7 @@ final class ValidadorTercero
                 }
             }],
             'es_agente_retencion' => ['required', 'boolean'],
+            'es_buen_contribuyente' => ['sometimes', 'boolean'],
             'es_agente_percepcion' => ['required', 'boolean'],
             'limite_credito' => ['nullable', 'decimal:0,2', 'min:0', 'max:999999999'],
             'dias_credito' => ['required', 'integer', 'min:0', 'max:365'],

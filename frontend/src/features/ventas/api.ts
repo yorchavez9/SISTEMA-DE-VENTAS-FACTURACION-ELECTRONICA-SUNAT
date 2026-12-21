@@ -72,6 +72,8 @@ export interface Totales {
   gravadas: string
   exoneradas: string
   inafectas: string
+  /** Solo en ventas: valor de las líneas de exportación. */
+  exportacion?: string
   descuentos: string
   isc: string
   igv: string
@@ -176,7 +178,7 @@ export const ventasKeys = {
   cotizacion: (id: number) => ['ventas', 'cotizacion', id] as const,
 }
 
-async function pedirArchivo(url: string, formato?: string): Promise<Blob> {
+export async function pedirArchivo(url: string, formato?: string): Promise<Blob> {
   try {
     return (await http.get<Blob>(url, { params: { formato }, responseType: 'blob' })).data
   } catch (e) {
@@ -222,10 +224,15 @@ export const ventasApi = {
 }
 
 /** Abre el PDF en otra pestaña. Debe llamarse desde un clic: la pestaña se abre antes de esperar para que no la bloquee el navegador. */
-export async function abrirPdf(id: number, formato: string) {
+export function abrirPdf(id: number, formato: string) {
+  return abrirEnPestana(() => ventasApi.archivo(id, 'pdf', formato))
+}
+
+/** Igual que abrirPdf, para cualquier archivo que devuelva el servidor. */
+export async function abrirEnPestana(obtener: () => Promise<Blob>) {
   const pestana = window.open('', '_blank')
   try {
-    const url = URL.createObjectURL(await ventasApi.archivo(id, 'pdf', formato))
+    const url = URL.createObjectURL(await obtener())
     if (pestana) pestana.location.href = url
     setTimeout(() => URL.revokeObjectURL(url), 60_000)
   } catch (e) {

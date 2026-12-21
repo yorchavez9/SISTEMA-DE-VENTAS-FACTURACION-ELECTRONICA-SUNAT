@@ -6,6 +6,7 @@ export function ResumenTotales({ t }: { t: Totales }) {
     ['Op. gravadas', t.gravadas],
     ['Op. exoneradas', t.exoneradas],
     ['Op. inafectas', t.inafectas],
+    ['Op. exportación', t.exportacion ?? '0'],
     ['Descuentos', t.descuentos],
     ['ISC', t.isc],
     ['IGV', t.igv],

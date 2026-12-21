@@ -6,9 +6,11 @@ use App\Core\Tenancy\EmpresaContext;
 use App\Models\Compra;
 use App\Models\CompraItem;
 use App\Models\Producto;
+use App\Models\Retencion;
 use App\Models\Tercero;
 use App\Models\User;
 use App\Modules\Caja\Services\Tesoreria;
+use App\Modules\Cuentas\Services\Pagos;
 use App\Modules\Inventario\Services\Kardex;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
@@ -26,6 +28,7 @@ final class RegistrarCompra
         private readonly EmpresaContext $context,
         private readonly Kardex $kardex,
         private readonly Tesoreria $tesoreria,
+        private readonly Pagos $pagos,
     ) {}
 
     /** @param array<string, mixed> $d validados por CompraController */
@@ -58,18 +61,22 @@ final class RegistrarCompra
             'redondeo' => (string) $redondeo, 'total' => (string) $d['total_documento'], 'observacion' => $d['observacion'] ?? null, 'user_id' => $user->id,
         ];
 
+        $retencion = null;
         try {
-            return DB::transaction(function () use ($cabecera, $items, $productos, $d, $user): Compra {
+            $compra = DB::transaction(function () use ($cabecera, $items, $productos, $d, $user, &$retencion): Compra {
                 $compra = Compra::create($cabecera);
                 $compra->items()->createMany($items);
                 $this->ingresar($compra, $items, $productos, $user);
                 if ($d['pago'] ?? null) {
-                    $this->tesoreria->registrarPago($compra, $d['pago']['metodo'], BigDecimal::of($compra->total), $d['pago']['referencia'] ?? null, $user, 'pago.metodo');
+                    [, $retencion] = $this->pagos->aplicar($compra, $d['pago']['metodo'], BigDecimal::of($compra->total), $d['pago']['referencia'] ?? null, $user, 'pago.metodo', $d['pago']['sin_retencion'] ?? null);
                 }
                 activity('compras')->performedOn($compra)->withProperties($compra->only(['proveedor_num_doc', 'total']))->log("Compra {$compra->numero}");
 
                 return $compra->refresh();
             }, 3);
+            $this->pagos->despachar($retencion);
+
+            return $compra;
         } catch (UniqueConstraintViolationException) {
             $this->error('correlativo', "{$cabecera['numero']} de este proveedor ya está registrado.");
         }
@@ -81,6 +88,9 @@ final class RegistrarCompra
         return DB::transaction(function () use ($id, $motivo, $user): Compra {
             $compra = Compra::query()->with('items.producto')->lockForUpdate()->findOrFail($id);
             abort_unless($compra->estado === 'registrada', 422, 'Esta compra ya está anulada.');
+            $emitida = $compra->retenciones()->where(fn ($q) => $q->whereNotNull('api_id')->orWhereNotNull('enviado_at'))->first();
+            abort_if($emitida !== null, 422, "No se puede anular: tiene el comprobante de retención {$emitida?->numero}, y su reversión aún no está disponible.");
+            $compra->retenciones()->update(['sunat_estado' => Retencion::ANULADO]);
 
             $bienes = $compra->items->filter(fn (CompraItem $i) => $i->producto->tipo === 'bien');
             $stocks = $this->kardex->bloquear($bienes->map(fn (CompraItem $i) => [$compra->almacen_id, $i->producto_id])->values()->all());

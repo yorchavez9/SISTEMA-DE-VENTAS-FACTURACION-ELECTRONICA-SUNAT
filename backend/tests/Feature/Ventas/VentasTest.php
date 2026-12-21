@@ -459,6 +459,36 @@ class VentasTest extends TestCase
         $this->vender(['items' => [['producto_id' => $s->id, 'cantidad' => 1, 'precio_unitario' => 1000]]])->assertJsonValidationErrors(['items' => 'detracción y percepción']);
     }
 
+    public function test_factura_de_exportacion(): void
+    {
+        $exp = $this->producto('EX', ['tip_afe_igv' => '40']);
+        $this->stock($exp, 20);
+        $extranjero = $this->en(fn () => Tercero::create([
+            'tipo_doc' => '0', 'num_doc' => 'US-998877', 'razon_social' => 'FOREIGN CLIENT INC', 'direccion' => '5TH AVENUE 1000, NEW YORK', 'es_cliente' => true, 'activo' => true,
+        ]));
+        $linea = ['producto_id' => $exp->id, 'cantidad' => 12, 'precio_unitario' => 50];
+
+        // Solo con factura, sin mezclar con productos internos y a un cliente del exterior.
+        $this->vender(['serie_id' => $this->boleta->id, 'tercero_id' => null, 'items' => [$linea]])->assertJsonValidationErrors(['items' => 'solo se venden con factura']);
+        $this->vender(['tercero_id' => $extranjero->id, 'items' => [$linea, ['producto_id' => $this->producto->id, 'cantidad' => 1, 'precio_unitario' => 11.80]]])
+            ->assertJsonValidationErrors(['items' => 'solo lleva productos de exportación']);
+        $this->vender(['items' => [$linea]])->assertJsonValidationErrors(['tercero_id' => 'exterior']);
+
+        // Sin IGV, ni detracción ni percepción. Se informa como operación 0200.
+        $this->empresa->update(['es_agente_percepcion' => true]);
+        $this->vender(['tercero_id' => $extranjero->id, 'items' => [$linea]])->assertCreated()
+            ->assertJsonPath('data.exportacion', '600.00')->assertJsonPath('data.igv', '0.00')->assertJsonPath('data.total', '600.00')->assertJsonPath('data.percepcion', null);
+        $enviado = end($this->recibidos);
+        $this->assertSame(['0200', '40'], [$enviado['tipo_operacion'], $enviado['items'][0]['tip_afe_igv']]);
+        $this->assertSame(['tipo_doc' => '0', 'num_doc' => 'US-998877', 'razon_social' => 'FOREIGN CLIENT INC', 'direccion' => '5TH AVENUE 1000, NEW YORK'], $enviado['cliente']);
+
+        // Las facturas internas siguen en 0101; las exportaciones todavía no se cotizan.
+        $this->vender()->assertCreated();
+        $this->assertSame('0101', end($this->recibidos)['tipo_operacion']);
+        $this->llamar('POST', 'cotizaciones', ['tercero_id' => $extranjero->id, 'valida_hasta' => today()->toDateString(), 'items' => [$linea]])
+            ->assertJsonValidationErrors(['items' => 'no se cotizan']);
+    }
+
     public function test_vendedor_no_rebaja_ni_ve_costos(): void
     {
         $vendedor = $this->crearUsuarioConRol($this->empresa, 'Vendedor');

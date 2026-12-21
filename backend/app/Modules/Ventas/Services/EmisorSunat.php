@@ -237,7 +237,7 @@ final class EmisorSunat
         }
         // En boletas la API decide el tipo de operación (0113 en el Nuevo RUS).
         if ($c->tipo_comprobante === Comprobante::FACTURA) {
-            $payload['tipo_operacion'] = '0101';
+            $payload['tipo_operacion'] = (float) $c->exportacion > 0 ? '0200' : '0101';
         }
         if ($c->cuotas->isNotEmpty()) {
             $payload['cuotas'] = $c->cuotas->map(fn ($q) => ['monto' => (float) $q->monto, 'fecha_pago' => $q->fecha_pago->toDateString()])->all();

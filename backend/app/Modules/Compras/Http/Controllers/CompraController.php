@@ -87,6 +87,7 @@ final class CompraController extends Controller
             'pago' => ['nullable', 'array', 'prohibited_if:forma_pago,credito'],
             'pago.metodo' => ['required_with:pago', Rule::in(CajaMovimiento::METODOS)],
             'pago.referencia' => ['nullable', 'string', 'max:50'],
+            'pago.sin_retencion' => ['nullable', Rule::in(array_keys(Pagos::EXCLUSIONES))],
         ], [], ['tercero_id' => 'proveedor', 'correlativo' => 'número', 'items.*.precio' => 'precio', 'total_documento' => 'total', 'observacion' => 'observación']);
         abort_if(($d['pago'] ?? null) && ! $request->user()->can('cuentas.pagar'), 403, 'No tiene permiso para registrar pagos.');
 
@@ -103,8 +104,10 @@ final class CompraController extends Controller
 
     private function cargar(Request $request, int $id): Compra
     {
-        $c = Compra::query()->with(['items', 'almacen:id,nombre', 'usuario:id,name', 'pagos.usuario:id,name'])->findOrFail($id);
+        $c = Compra::query()->with(['items', 'almacen:id,nombre', 'usuario:id,name', 'pagos.usuario:id,name', 'retenciones'])->findOrFail($id);
         $c->setAttribute('saldo', $c->estado === 'registrada' ? (string) $this->pagos->saldo($c) : '0.00');
+        // Porcentaje que se retendrá en el próximo pago, si corresponde.
+        $c->setAttribute('retencion', $c->estado === 'registrada' ? $this->pagos->tasaRetencion($c)?->porcentaje : null);
 
         return $this->ocultar($request, $c);
     }
@@ -119,6 +122,6 @@ final class CompraController extends Controller
             $c->items->each->makeHidden(['valor', 'igv', 'total', 'costo_unitario']);
         }
 
-        return $c->makeHidden(['gravadas', 'no_gravadas', 'igv', 'redondeo', 'total', 'saldo', 'pagos']);
+        return $c->makeHidden(['gravadas', 'no_gravadas', 'igv', 'redondeo', 'total', 'saldo', 'pagos', 'retenciones', 'retencion']);
     }
 }

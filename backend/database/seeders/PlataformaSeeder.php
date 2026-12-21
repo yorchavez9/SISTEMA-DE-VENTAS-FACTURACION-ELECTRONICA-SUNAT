@@ -45,7 +45,8 @@ class PlataformaSeeder extends Seeder
             ['01', 'Percepción venta interna', 2], ['02', 'Percepción a la adquisición de combustible', 1],
             ['03', 'Percepción a agente de percepción con tasa especial', 0.5],
         ]);
-        $this->tasas('retencion', true, null, [['01', 'Tasa 3%', 3]]);
+        // Se retiene si el comprobante supera S/ 700.
+        $this->tasas('retencion', true, 700, [['01', 'Tasa 3%', 3]]);
     }
 
     /** @param list<array{0: string, 1: string, 2: int|float}> $filas */

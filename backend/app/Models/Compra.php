@@ -49,6 +49,11 @@ class Compra extends Model
         return $this->belongsTo(User::class, 'user_id');
     }
 
+    public function retenciones(): HasMany
+    {
+        return $this->hasMany(Retencion::class)->orderBy('id');
+    }
+
     public function pagos(): HasMany
     {
         return $this->hasMany(CajaMovimiento::class)->orderBy('id');

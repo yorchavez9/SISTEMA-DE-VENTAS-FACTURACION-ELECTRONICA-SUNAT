@@ -37,6 +37,7 @@ const schema = z
     es_proveedor: z.boolean(),
     es_agente_retencion: z.boolean(),
     es_agente_percepcion: z.boolean(),
+    es_buen_contribuyente: z.boolean(),
     limite_credito: z.string().regex(/^(\d{1,9}(\.\d{1,2})?)?$/, 'Monto inválido.'),
     dias_credito: z.string().regex(/^\d{1,3}$/, 'Entre 0 y 365.'),
     estado_ruc: z.string(),
@@ -88,6 +89,7 @@ export function TerceroDialog({ tercero: t, rol, onGuardado, onCerrar }: Props) 
       es_proveedor: t?.es_proveedor ?? rol === 'proveedor',
       es_agente_retencion: t?.es_agente_retencion ?? false,
       es_agente_percepcion: t?.es_agente_percepcion ?? false,
+      es_buen_contribuyente: t?.es_buen_contribuyente ?? false,
       limite_credito: t?.limite_credito ?? '',
       dias_credito: String(t?.dias_credito ?? 0),
       estado_ruc: t?.estado_ruc ?? '',
@@ -166,6 +168,7 @@ export function TerceroDialog({ tercero: t, rol, onGuardado, onCerrar }: Props) 
       <CampoCheck control={control} name="es_proveedor" label="Es proveedor" />
       <CampoCheck control={control} name="es_agente_retencion" label="Agente de retención" />
       <CampoCheck control={control} name="es_agente_percepcion" label="Agente de percepción" />
+      <CampoCheck control={control} name="es_buen_contribuyente" label="Buen contribuyente (no se le retiene)" />
       <CampoCheck control={control} name="activo" label="Activo" />
     </FormDialog>
   )

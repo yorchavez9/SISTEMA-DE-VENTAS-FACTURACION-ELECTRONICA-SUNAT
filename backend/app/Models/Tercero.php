@@ -29,14 +29,14 @@ class Tercero extends Model
 
     protected $fillable = [
         'tipo_doc', 'num_doc', 'razon_social', 'nombre_comercial', 'direccion', 'ubigeo', 'departamento', 'provincia',
-        'distrito', 'email', 'telefono', 'es_cliente', 'es_proveedor', 'es_agente_retencion', 'es_agente_percepcion',
+        'distrito', 'email', 'telefono', 'es_cliente', 'es_proveedor', 'es_agente_retencion', 'es_agente_percepcion', 'es_buen_contribuyente',
         'limite_credito', 'dias_credito', 'estado_ruc', 'condicion_ruc', 'activo',
     ];
 
     protected function casts(): array
     {
         return [
-            'es_cliente' => 'boolean', 'es_proveedor' => 'boolean', 'es_agente_retencion' => 'boolean',
+            'es_cliente' => 'boolean', 'es_proveedor' => 'boolean', 'es_agente_retencion' => 'boolean', 'es_buen_contribuyente' => 'boolean',
             'es_agente_percepcion' => 'boolean', 'limite_credito' => 'decimal:2', 'activo' => 'boolean',
         ];
     }

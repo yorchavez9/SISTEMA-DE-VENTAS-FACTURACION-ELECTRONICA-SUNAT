@@ -64,8 +64,10 @@ final class PreparadorVenta
 
         [$productos, $items, $t, $tasa] = $this->lineas($d, $user, $cotizacion);
 
-        $detraccion = $factura ? $this->detraccion($productos, BigDecimal::of($t['total']), $completa) : null;
-        $percepcion = $factura ? $this->percepcion($productos, $items, $d['tercero_id'] ?? null, $detraccion) : null;
+        $exportacion = $this->exportacion($productos, $factura);
+        // Detracción y percepción son del IGV de operaciones internas: no alcanzan a la exportación.
+        $detraccion = $factura && ! $exportacion ? $this->detraccion($productos, BigDecimal::of($t['total']), $completa) : null;
+        $percepcion = $factura && ! $exportacion ? $this->percepcion($productos, $items, $d['tercero_id'] ?? null, $detraccion) : null;
         if (! $factura && $this->context->require()->es_agente_percepcion && $productos->contains('sujeto_percepcion', true)) {
             // La API documenta la percepción solo en facturas (y en el comprobante 40, aún no disponible).
             $this->error('items', 'Hay productos sujetos a percepción: por ahora solo se venden con factura.');
@@ -85,7 +87,7 @@ final class PreparadorVenta
             $cabecera += [
                 ...($interna
                     ? $this->datosCliente(isset($d['tercero_id']) ? Tercero::query()->findOrFail($d['tercero_id']) : null)
-                    : $this->cliente($d['tercero_id'] ?? null, $factura, BigDecimal::of($t['total']))),
+                    : $this->cliente($d['tercero_id'] ?? null, $factura, BigDecimal::of($t['total']), $exportacion)),
                 'almacen_id' => $d['almacen_id'], 'sucursal_id' => $sucursalId, 'tipo_comprobante' => $tipo,
                 'envio_modo' => $interna ? 'interno' : $this->envioModo($d['envio_modo'] ?? null, $factura), 'forma_pago' => $d['forma_pago'], 'observacion' => $d['observacion'] ?? null,
                 ...($cotizacion ? ['cotizacion_id' => $cotizacion->id] : []),
@@ -113,10 +115,14 @@ final class PreparadorVenta
             'valida_hasta' => [$completa ? 'required' : 'nullable', 'date_format:Y-m-d', 'after_or_equal:today'],
             'condiciones' => ['nullable', 'string', 'max:500'],
         ], [], ['valida_hasta' => 'vigencia', 'condiciones' => 'condiciones'])->validate();
-        [, $items, $t, $tasa] = $this->lineas($d, $user, null);
+        [$productos, $items, $t, $tasa] = $this->lineas($d, $user, null);
+        if ($productos->contains('tip_afe_igv', '40')) {
+            $this->error('items', 'Las exportaciones todavía no se cotizan: emita la factura directamente.');
+        }
 
+        // Sin exportaciones (ver arriba), la cotización no guarda ese importe.
         return ['items' => $items, 'cabecera' => [
-            ...$this->importes($t), 'tasa_igv' => $tasa,
+            ...array_diff_key($this->importes($t), ['exportacion' => true]), 'tasa_igv' => $tasa,
             ...$this->datosCliente(isset($d['tercero_id']) ? Tercero::query()->findOrFail($d['tercero_id']) : null),
             ...($completa ? ['valida_hasta' => $d['valida_hasta'], 'condiciones' => $d['condiciones'] ?? null] : []),
         ]];
@@ -158,7 +164,7 @@ final class PreparadorVenta
      */
     private function importes(array $totales): array
     {
-        return array_intersect_key($totales, array_flip(['gravadas', 'exoneradas', 'inafectas', 'descuentos', 'isc', 'igv', 'icbper', 'total']));
+        return array_intersect_key($totales, array_flip(['gravadas', 'exoneradas', 'inafectas', 'exportacion', 'descuentos', 'isc', 'igv', 'icbper', 'total']));
     }
 
     /** @return array<string, list<mixed>> cliente, productos y descuentos: comunes a ventas y cotizaciones */
@@ -272,9 +278,6 @@ final class PreparadorVenta
             $cantidad = BigDecimal::of((string) $x['cantidad']);
             $descuento = (string) ($x['descuento'] ?? 0);
 
-            if ($p->tip_afe_igv === '40') {
-                $errores["items.{$i}.producto_id"] = 'Es un producto de exportación: ese tipo de venta aún no está disponible.';
-            }
             if ($p->afecto_icbper && ! $cantidad->isEqualTo($cantidad->toScale(0, RoundingMode::Down))) {
                 $errores["items.{$i}.cantidad"] = 'Las bolsas se venden por unidades enteras.';
             }
@@ -414,10 +417,38 @@ final class PreparadorVenta
         ];
     }
 
+    /**
+     * Factura de exportación (operación 0200): todas sus líneas con tip_afe_igv 40. Solo se emite con factura.
+     *
+     * @param  Collection<int, Producto>  $productos
+     */
+    private function exportacion(Collection $productos, bool $factura): bool
+    {
+        if (! $productos->contains('tip_afe_igv', '40')) {
+            return false;
+        }
+        if (! $factura) {
+            $this->error('items', 'Los productos de exportación solo se venden con factura.');
+        }
+        if ($productos->contains(fn (Producto $p) => $p->tip_afe_igv !== '40')) {
+            $this->error('items', 'Una factura de exportación solo lleva productos de exportación. Emita los demás en otra factura.');
+        }
+
+        return true;
+    }
+
     /** @return array<string, mixed> */
-    private function cliente(?int $terceroId, bool $factura, BigDecimal $total): array
+    private function cliente(?int $terceroId, bool $factura, BigDecimal $total, bool $exportacion = false): array
     {
         $t = $terceroId === null ? null : Tercero::query()->findOrFail($terceroId);
+        if ($exportacion) {
+            // El comprador está en el exterior: sin RUC ni DNI (doc. tributario no domiciliado, pasaporte o carné de extranjería).
+            if ($t === null || in_array($t->tipo_doc, [Tercero::RUC, Tercero::DNI], true)) {
+                $this->error('tercero_id', 'La factura de exportación necesita un cliente del exterior: registre su documento del extranjero, pasaporte o carné de extranjería.');
+            }
+
+            return $this->datosCliente($t);
+        }
         if ($factura && $t?->tipo_doc !== Tercero::RUC) {
             $this->error('tercero_id', 'La factura necesita un cliente con RUC.');
         }

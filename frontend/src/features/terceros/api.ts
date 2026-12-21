@@ -27,6 +27,7 @@ export interface Tercero {
   es_proveedor: boolean
   es_agente_retencion: boolean
   es_agente_percepcion: boolean
+  es_buen_contribuyente: boolean
   limite_credito: string | null
   dias_credito: number
   estado_ruc: string | null
