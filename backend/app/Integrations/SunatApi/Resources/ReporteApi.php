@@ -18,6 +18,17 @@ final class ReporteApi
         return $this->client->get("/reportes/{$reporte}", $filtros);
     }
 
+    public const DOCUMENTOS_ZIP = ['facturas', 'boletas', 'notas-credito', 'notas-debito'];
+
+    /**
+     * GET /comprobantes/exportar-zip: XML de los comprobantes del rango (la descripción de la colección, que habla del CDR, es errónea).
+     * Verificado en beta (2026-12-21): un tipo por llamada; 404 si no hay archivos; con facturas la API corta la descarga.
+     */
+    public function exportarZip(string $desde, string $hasta, string $documentos): SunatApiResponse
+    {
+        return $this->client->descargar('/comprobantes/exportar-zip', ['fecha_desde' => $desde, 'fecha_hasta' => $hasta, 'documentos' => $documentos]);
+    }
+
     /**
      * Registro de ventas como archivo. El PDF responde 500 en beta (2026-12-21): solo se ofrece Excel.
      *

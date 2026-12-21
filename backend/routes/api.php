@@ -283,11 +283,14 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
     });
     Route::controller(ReporteTributarioController::class)->prefix('reportes/sunat')->middleware(['can:reportes.tributarios', 'throttle:integracion'])->group(function () {
         Route::get('registro-ventas/excel', 'registroVentasExcel');
+        Route::get('exportar-zip', 'exportarZip');
         Route::get('{reporte}', 'show');
     });
     Route::controller(ReporteAlmacenController::class)->prefix('reportes')->middleware('can:reportes.comerciales')->group(function () {
         Route::get('compras', 'compras')->middleware('can:compras.ver');
         Route::get('compras/excel', 'comprasExcel')->middleware('can:compras.ver');
+        Route::get('caja', 'caja')->middleware('can:caja.ver');
+        Route::get('caja/excel', 'cajaExcel')->middleware('can:caja.ver');
         Route::get('inventario', 'inventario')->middleware('can:productos.ver_costos');
         Route::get('inventario/excel', 'inventarioExcel')->middleware('can:productos.ver_costos');
     });

@@ -76,6 +76,15 @@ export interface FiltrosCompras {
   sucursal_id?: number
 }
 
+export const AGRUPACIONES_CAJA = { turno: 'Por turno', metodo: 'Por método de pago', dia: 'Por día' } as const
+
+export interface FiltrosCaja {
+  desde: string
+  hasta: string
+  agrupar: keyof typeof AGRUPACIONES_CAJA
+  sucursal_id?: number
+}
+
 export interface FiltrosInventario {
   fecha: string
   agrupar: keyof typeof AGRUPACIONES_INVENTARIO
@@ -99,6 +108,7 @@ export const reportesKeys = {
   ventas: (f: FiltrosVentas) => ['reportes', 'ventas', f] as const,
   compras: (f: FiltrosCompras) => ['reportes', 'compras', f] as const,
   inventario: (f: FiltrosInventario) => ['reportes', 'inventario', f] as const,
+  caja: (f: FiltrosCaja) => ['reportes', 'caja', f] as const,
 }
 
 export const reportesApi = {
@@ -108,5 +118,7 @@ export const reportesApi = {
   comprasExcel: async (f: FiltrosCompras) => (await http.get<Blob>('/reportes/compras/excel', { params: f, responseType: 'blob' })).data,
   inventario: async (f: FiltrosInventario) => (await http.get<{ data: Reporte }>('/reportes/inventario', { params: f })).data.data,
   inventarioExcel: async (f: FiltrosInventario) => (await http.get<Blob>('/reportes/inventario/excel', { params: f, responseType: 'blob' })).data,
+  caja: async (f: FiltrosCaja) => (await http.get<{ data: Reporte }>('/reportes/caja', { params: f })).data.data,
+  cajaExcel: async (f: FiltrosCaja) => (await http.get<Blob>('/reportes/caja/excel', { params: f, responseType: 'blob' })).data,
   ventasExcel: async (f: FiltrosVentas) => (await http.get<Blob>('/reportes/ventas/excel', { params: f, responseType: 'blob' })).data,
 }

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { AGRUPACIONES_COMPRAS, AGRUPACIONES_INVENTARIO, reportesApi, reportesKeys, type Fila, type FiltrosCompras, type FiltrosInventario } from './api'
+import { AGRUPACIONES_CAJA, AGRUPACIONES_COMPRAS, AGRUPACIONES_INVENTARIO, reportesApi, reportesKeys, type Fila, type FiltrosCaja, type FiltrosCompras, type FiltrosInventario } from './api'
 import { ReporteVentas } from './ReporteVentasPage'
 import { BotonExcel, TablaReporte, type Columna } from './TablaReporte'
 import { useSesion } from '@/features/auth/sesion-context'
@@ -14,7 +14,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { mensajeError } from '@/lib/errors'
-import { formatFecha, formatMoneda, hoyLima } from '@/lib/format'
+import { formatFecha, formatFechaHora, formatMoneda, hoyLima } from '@/lib/format'
+import { METODOS, type Metodo } from '@/features/caja/api'
 
 const TODAS = 'todas'
 
@@ -24,6 +25,7 @@ export function ReportesComercialesPage() {
   const pestanas = [
     { valor: 'ventas', titulo: 'Ventas', visible: true },
     { valor: 'compras', titulo: 'Compras', visible: puede('compras.ver') },
+    { valor: 'caja', titulo: 'Caja', visible: puede('caja.ver') },
     { valor: 'inventario', titulo: 'Inventario valorizado', visible: puede('productos.ver_costos') },
   ].filter((p) => p.visible)
   const actual = pestanas.find((p) => p.valor === params.get('reporte'))?.valor ?? 'ventas'
@@ -46,6 +48,9 @@ export function ReportesComercialesPage() {
         </TabsContent>
         <TabsContent value="compras" className="grid gap-4">
           <ReporteCompras />
+        </TabsContent>
+        <TabsContent value="caja" className="grid gap-4">
+          <ReporteCaja />
         </TabsContent>
         <TabsContent value="inventario" className="grid gap-4">
           <ReporteInventario />
@@ -169,6 +174,87 @@ function ReporteCompras() {
       ) : (
         <Estado error={q.error} cargando={!q.data}>
           {q.data && <TablaReporte columnas={columnas} filas={q.data.filas} totales={q.data.totales} truncado={q.data.truncado} vacio="No hay compras en ese periodo." atenuada={q.isPlaceholderData} />}
+        </Estado>
+      )}
+    </>
+  )
+}
+
+function ReporteCaja() {
+  const hoy = hoyLima()
+  const [desde, setDesde] = useState(`${hoy.slice(0, 8)}01`)
+  const [hasta, setHasta] = useState(hoy)
+  const [agrupar, setAgrupar] = useState<FiltrosCaja['agrupar']>('turno')
+  const [sucursal, setSucursal] = useState(TODAS)
+  const filtros: FiltrosCaja = { desde, hasta, agrupar, sucursal_id: sucursal === TODAS ? undefined : Number(sucursal) }
+  const valido = desde !== '' && hasta !== '' && desde <= hasta
+  const q = useQuery({ queryKey: reportesKeys.caja(filtros), queryFn: () => reportesApi.caja(filtros), enabled: valido, placeholderData: keepPreviousData })
+  const excel = useExcel(() => reportesApi.cajaExcel(filtros), `caja-${agrupar}-${desde}-al-${hasta}.xlsx`)
+
+  const montos: Columna[] = [
+    { clave: 'ingresos', titulo: 'Ingresos', tipo: 'moneda' },
+    { clave: 'egresos', titulo: 'Egresos', tipo: 'moneda' },
+    { clave: 'neto', titulo: 'Neto', tipo: 'moneda' },
+  ]
+  const columnas: Columna[] =
+    agrupar === 'turno'
+      ? [
+          {
+            clave: 'nombre',
+            titulo: 'Turno',
+            celda: (f) => (
+              <div className="grid leading-tight">
+                <span className="font-medium">{f.nombre}</span>
+                <span className="text-muted-foreground text-xs">
+                  {f.usuario} · {formatFechaHora(String(f.abierto_at))}
+                  {f.cerrado_at ? ` a ${formatFechaHora(String(f.cerrado_at))}` : ' · abierto'}
+                </span>
+              </div>
+            ),
+          },
+          { clave: 'monto_apertura', titulo: 'Monto inicial', tipo: 'moneda' },
+          ...montos,
+          { clave: 'monto_esperado', titulo: 'Efectivo esperado', tipo: 'moneda' },
+          { clave: 'monto_declarado', titulo: 'Efectivo contado', tipo: 'moneda' },
+          {
+            clave: 'diferencia',
+            titulo: 'Diferencia',
+            tipo: 'moneda',
+            celda: (f) =>
+              f.diferencia === null ? '' : <span className={Number(f.diferencia) !== 0 ? 'text-destructive' : ''}>{formatMoneda(String(f.diferencia))}</span>,
+          },
+        ]
+      : [
+          {
+            clave: 'nombre',
+            titulo: agrupar === 'metodo' ? 'Método' : 'Día',
+            celda: (f) => (agrupar === 'metodo' ? (METODOS[f.nombre as Metodo] ?? String(f.nombre)) : formatFecha(String(f.nombre))),
+          },
+          { clave: 'documentos', titulo: 'Movimientos', tipo: 'entero' },
+          ...montos,
+        ]
+
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-2">
+        <Elegir etiqueta="Agrupar" valor={agrupar} alCambiar={(v) => setAgrupar(v as FiltrosCaja['agrupar'])} opciones={Object.entries(AGRUPACIONES_CAJA)} />
+        <Input type="date" className="w-40" aria-label="Desde" value={desde} max={hasta} onChange={(e) => setDesde(e.target.value)} />
+        <Input type="date" className="w-40" aria-label="Hasta" value={hasta} min={desde} onChange={(e) => setHasta(e.target.value)} />
+        {(q.data?.sucursales?.length ?? 0) > 1 && (
+          <Elegir etiqueta="Sucursal" valor={sucursal} alCambiar={setSucursal} todas="Todas las sucursales" opciones={q.data!.sucursales!.map((s) => [String(s.id), s.nombre])} />
+        )}
+        <BotonExcel className="ml-auto" disabled={!valido} descargando={excel.descargando} onClick={excel.bajar} />
+      </div>
+      <p className="text-muted-foreground text-sm">
+        Movimientos de los turnos abiertos en el rango, por todos los medios de pago. El cuadre (esperado, contado y diferencia) es solo del efectivo.
+      </p>
+      {!valido ? (
+        <Alert>
+          <AlertDescription>Elija un rango de fechas válido.</AlertDescription>
+        </Alert>
+      ) : (
+        <Estado error={q.error} cargando={!q.data}>
+          {q.data && <TablaReporte columnas={columnas} filas={q.data.filas} totales={q.data.totales} truncado={q.data.truncado} vacio="No hubo turnos de caja en ese periodo." atenuada={q.isPlaceholderData} />}
         </Estado>
       )}
     </>

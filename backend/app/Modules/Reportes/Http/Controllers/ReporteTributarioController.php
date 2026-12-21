@@ -38,6 +38,21 @@ final class ReporteTributarioController extends Controller
         ]);
     }
 
+    public function exportarZip(Request $request, SunatApiFactory $factory): Response
+    {
+        $f = Periodo::validar($request, ['documentos' => ['required', Rule::in(ReporteApi::DOCUMENTOS_ZIP)]]);
+        $r = (new ReporteApi($factory->actual()))->exportarZip($f['desde'], $f['hasta'], $f['documentos']);
+        abort_if($r->status === null, 503, 'La API de facturación cortó la descarga del archivo. Pruebe con un rango de fechas más corto; si se repite, avise al proveedor de la API.');
+        abort_if($r->status === 404, 422, 'La API no tiene archivos de ese tipo en el rango elegido.');
+        ApiFacturacionException::exigir($r);
+        abort_if(str_contains((string) $r->contentType, 'json') || ! str_starts_with($r->cuerpo, 'PK'), 422, 'La API no devolvió un archivo ZIP.');
+
+        return response($r->cuerpo, 200, [
+            'Content-Type' => 'application/zip', 'X-Content-Type-Options' => 'nosniff',
+            'Content-Disposition' => "attachment; filename=\"{$f['documentos']}-{$f['desde']}-al-{$f['hasta']}.zip\"",
+        ]);
+    }
+
     /** @return array<string, mixed> parámetros con los nombres de la API */
     private function filtros(Request $request, string $reporte): array
     {

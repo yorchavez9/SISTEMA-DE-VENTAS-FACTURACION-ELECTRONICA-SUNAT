@@ -5,6 +5,7 @@ namespace Tests\Feature\Reportes;
 use App\Core\Tenancy\EmpresaContext;
 use App\Models\EmpresaIntegracion;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -52,5 +53,28 @@ class ReportesSunatTest extends TestCase
         $this->assertSame('PK-xlsx', $excel->getContent());
 
         $this->actingAs($this->crearUsuarioConRol($empresa, 'Vendedor'))->getJson("/api/reportes/sunat/notas?{$q}", $h)->assertForbidden();
+    }
+
+    public function test_exportar_zip_de_xml(): void
+    {
+        config(['services.sunat_api.allowed_hosts' => [], 'services.sunat_api.allow_private_hosts' => true]);
+        ['empresa' => $empresa, 'owner' => $owner] = $this->crearEscenario();
+        app(EmpresaContext::class)->run($empresa, fn () => EmpresaIntegracion::query()->firstOrFail()
+            ->update(['api_base_url' => self::URL, 'api_key' => 'K', 'api_secret' => 'S', 'estado' => 'verificada']));
+        Http::fake(function (Request $r) {
+            return match (true) {
+                str_contains($r->url(), 'documentos=boletas') => Http::response('PK-zip', 200, ['Content-Type' => 'application/zip']),
+                str_contains($r->url(), 'documentos=notas-credito') => Http::response(['estado' => 'error', 'mensaje' => 'No se encontraron archivos'], 404),
+                default => throw new ConnectionException('cURL error 18: end of response with 24115 bytes missing'),
+            };
+        });
+        $url = fn (string $doc) => "/api/reportes/sunat/exportar-zip?desde=2026-12-01&hasta=2026-12-31&documentos={$doc}";
+        $h = $this->headersEmpresa($empresa);
+
+        $r = $this->actingAs($owner)->get($url('boletas'), $h)->assertOk()->assertHeader('Content-Type', 'application/zip');
+        $this->assertSame('PK-zip', $r->getContent());
+        $this->actingAs($owner)->getJson($url('notas-credito'), $h)->assertUnprocessable()->assertJsonPath('message', 'La API no tiene archivos de ese tipo en el rango elegido.');
+        $this->actingAs($owner)->getJson($url('facturas'), $h)->assertStatus(503);
+        $this->actingAs($owner)->getJson($url('todos'), $h)->assertJsonValidationErrors('documentos');
     }
 }

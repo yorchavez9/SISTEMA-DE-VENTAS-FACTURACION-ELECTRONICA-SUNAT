@@ -4,6 +4,7 @@ namespace Tests\Feature\Reportes;
 
 use App\Core\Tenancy\EmpresaContext;
 use App\Models\Almacen;
+use App\Models\Caja;
 use App\Models\Comprobante;
 use App\Models\Empresa;
 use App\Models\Producto;
@@ -167,6 +168,30 @@ class ReportesTest extends TestCase
         app(PermissionRegistrar::class)->forgetCachedPermissions();
         $this->llamar("reportes/inventario?fecha={$ayer}&agrupar=producto", $contador->refresh())->assertForbidden();
         $this->llamar("reportes/compras?{$q}&agrupar=dia", $contador)->assertForbidden();
+    }
+
+    public function test_reporte_de_caja_por_turno_metodo_y_dia(): void
+    {
+        $h = fn (string $clave) => [...$this->headersEmpresa($this->empresa), 'Idempotency-Key' => $clave];
+        $caja = $this->en(fn () => Caja::query()->firstOrFail());
+        $turno = $this->actingAs($this->owner)->postJson('/api/caja/turnos', ['caja_id' => $caja->id, 'monto_apertura' => 100], $h('t'))->assertCreated()->json('data.id');
+        $mover = fn (string $tipo, string $metodo, float $monto, string $clave) => $this->actingAs($this->owner)
+            ->postJson('/api/caja/movimientos', ['tipo' => $tipo, 'metodo' => $metodo, 'monto' => $monto, 'concepto' => 'Prueba', 'referencia' => $metodo === 'efectivo' ? null : '123'], $h($clave))->assertCreated();
+        $mover('ingreso', 'efectivo', 50, 'a');
+        $mover('egreso', 'efectivo', 10, 'b');
+        $mover('ingreso', 'yape', 30, 'c');
+        $this->actingAs($this->owner)->postJson("/api/caja/turnos/{$turno}/cerrar", ['monto_declarado' => 139, 'observacion' => 'Faltó un sol'], $h('x'))->assertOk();
+        $q = 'desde='.today()->toDateString().'&hasta='.today()->toDateString();
+
+        $this->llamar("reportes/caja?{$q}&agrupar=turno")->assertOk()
+            ->assertJsonPath('data.filas.0.nombre', $caja->nombre)->assertJsonPath('data.filas.0.ingresos', '80.00')->assertJsonPath('data.filas.0.egresos', '10.00')
+            ->assertJsonPath('data.filas.0.efectivo', '40.00')->assertJsonPath('data.filas.0.monto_esperado', '140.00')->assertJsonPath('data.filas.0.diferencia', '-1.00')
+            ->assertJsonPath('data.totales.documentos', 1)->assertJsonPath('data.totales.neto', '70.00');
+        $this->llamar("reportes/caja?{$q}&agrupar=metodo")->assertJsonPath('data.filas.0.nombre', 'efectivo')->assertJsonPath('data.filas.0.neto', '40.00')
+            ->assertJsonPath('data.filas.1.nombre', 'yape')->assertJsonPath('data.filas.1.ingresos', '30.00');
+        $this->llamar("reportes/caja?{$q}&agrupar=dia")->assertJsonPath('data.filas.0.documentos', 3)->assertJsonPath('data.filas.0.neto', '70.00');
+        $this->assertStringStartsWith('PK', $this->llamar("reportes/caja/excel?{$q}&agrupar=turno")->assertOk()->streamedContent());
+        $this->llamar('reportes/caja?desde=2020-01-01&hasta=2020-01-31&agrupar=turno')->assertJsonCount(0, 'data.filas')->assertJsonPath('data.totales.neto', '0.00');
     }
 
     public function test_dashboard_por_permisos_y_alcance(): void

@@ -28,6 +28,7 @@ const REPORTES = {
   'por-cliente': 'Por cliente',
 } as const
 type Reporte = keyof typeof REPORTES
+const PESTANAS = { ...REPORTES, xml: 'Archivos XML' } as const
 
 const TIPOS = { '01': 'Facturas', '03': 'Boletas', '07': 'Notas de crédito', '08': 'Notas de débito' } as const
 const TODOS = 'todos'
@@ -40,7 +41,7 @@ const soles = (v: unknown) => formatMoneda(Number(v ?? 0))
 export function ReportesTributariosPage() {
   const hoy = hoyLima()
   const [params, setParams] = useSearchParams()
-  const actual = (Object.keys(REPORTES) as Reporte[]).find((r) => r === params.get('reporte')) ?? 'registro-ventas'
+  const actual = Object.keys(PESTANAS).find((r) => r === params.get('reporte')) ?? 'registro-ventas'
   const [desde, setDesde] = useState(`${hoy.slice(0, 8)}01`)
   const [hasta, setHasta] = useState(hoy)
   const valido = desde !== '' && hasta !== '' && desde <= hasta
@@ -57,7 +58,7 @@ export function ReportesTributariosPage() {
       </div>
       <Tabs value={actual} onValueChange={(v) => setParams({ reporte: v }, { replace: true })}>
         <TabsList className="flex-wrap">
-          {Object.entries(REPORTES).map(([v, t]) => (
+          {Object.entries(PESTANAS).map(([v, t]) => (
             <TabsTrigger key={v} value={v}>
               {t}
             </TabsTrigger>
@@ -80,6 +81,9 @@ export function ReportesTributariosPage() {
             </TabsContent>
             <TabsContent value="por-sucursal" className="grid gap-4">
               <Consulta reporte="por-sucursal" filtros={{ desde, hasta }} vista={PorSucursal} />
+            </TabsContent>
+            <TabsContent value="xml" className="grid gap-4">
+              <ArchivosXml desde={desde} hasta={hasta} />
             </TabsContent>
             <TabsContent value="por-cliente" className="grid gap-4">
               <PorClienteBuscar desde={desde} hasta={hasta} />
@@ -344,6 +348,35 @@ function PorCliente({ d }: { d: Datos }) {
         <Kpi titulo="Neto" valor={soles(r.neto)} detalle="Según la API" />
       </div>
       <TablaGenerica titulo="Documentos" filas={lista(d.detalle_documentos)} vacio="La API no tiene comprobantes de este cliente en el periodo." />
+    </>
+  )
+}
+
+const DOCUMENTOS_ZIP = { facturas: 'Facturas', boletas: 'Boletas', 'notas-credito': 'Notas de crédito', 'notas-debito': 'Notas de débito' } as const
+
+function ArchivosXml({ desde, hasta }: { desde: string; hasta: string }) {
+  const [documentos, setDocumentos] = useState<string>('facturas')
+  const [descargando, setDescargando] = useState(false)
+  const descargar = async () => {
+    setDescargando(true)
+    try {
+      const r = await http.get<Blob>('/reportes/sunat/exportar-zip', { params: { desde, hasta, documentos }, responseType: 'blob', timeout: 120_000 })
+      guardarArchivo(r.data, `${documentos}-${desde}-al-${hasta}.zip`)
+    } catch (e) {
+      toast.error(mensajeError(e))
+    } finally {
+      setDescargando(false)
+    }
+  }
+  return (
+    <>
+      <p className="text-muted-foreground text-sm">Descarga en un ZIP los XML firmados que guarda la API de facturación, de un tipo de documento a la vez.</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <Elegir etiqueta="Documentos" valor={documentos} alCambiar={setDocumentos} opciones={Object.entries(DOCUMENTOS_ZIP)} />
+        <Button disabled={descargando} onClick={descargar}>
+          {descargando ? 'Descargando…' : 'Descargar ZIP'}
+        </Button>
+      </div>
     </>
   )
 }
