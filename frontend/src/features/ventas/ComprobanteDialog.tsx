@@ -3,7 +3,8 @@ import { Link } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { DownloadIcon, FileTextIcon, Loader2Icon, PencilIcon, SendIcon } from 'lucide-react'
 import { toast } from 'sonner'
-import { abrirPdf, cobradoPorMetodo, corregible, enCurso, ESTADOS_SUNAT, FACTURA, guardarArchivo, resumenEnCurso, TIPOS_COMPROBANTE, ventasApi, ventasKeys, type Comprobante } from './api'
+import { BajaDialog } from './BajaDialog'
+import { abrirPdf, cobradoPorMetodo, corregible, enCurso, enPlazoDeBaja, ESTADOS_SUNAT, FACTURA, guardarArchivo, resumenEnCurso, TIPOS_COMPROBANTE, ventasApi, ventasKeys, type Comprobante } from './api'
 import { ResumenTotales } from './ResumenTotales'
 import { cajaKeys, METODOS } from '@/features/caja/api'
 import { useSesion } from '@/features/auth/sesion-context'
@@ -22,7 +23,7 @@ export function ComprobanteDialog({ id, onCerrar }: { id: number; onCerrar: () =
   const q = useQuery({
     queryKey: ventasKeys.detalle(id),
     queryFn: () => ventasApi.ver(id),
-    refetchInterval: ({ state }) => (state.data && enCurso(state.data) ? 4000 : false),
+    refetchInterval: ({ state }) => (state.data && (enCurso(state.data) || (state.data.baja && resumenEnCurso(state.data.baja))) ? 4000 : false),
   })
   const c = q.data
 
@@ -55,12 +56,23 @@ export function ComprobanteDialog({ id, onCerrar }: { id: number; onCerrar: () =
 function Detalle({ c }: { c: Comprobante }) {
   const { puede } = useSesion()
   const queryClient = useQueryClient()
+  const [dandoBaja, setDandoBaja] = useState(false)
   const [descargando, setDescargando] = useState<string | null>(null)
   const refrescar = () => queryClient.invalidateQueries({ queryKey: ventasKeys.todo })
 
   const enviar = useMutation({
     mutationFn: () => ventasApi.enviar(c.id),
     onSuccess: () => toast.success('Envío solicitado.'),
+    onError: (e) => toast.error(mensajeError(e)),
+    onSettled: refrescar,
+  })
+
+  const devolver = useMutation({
+    mutationFn: () => ventasApi.devolver(c.id),
+    onSuccess: () => {
+      toast.success('Devolución registrada en su caja.')
+      queryClient.invalidateQueries({ queryKey: cajaKeys.todo })
+    },
     onError: (e) => toast.error(mensajeError(e)),
     onSettled: refrescar,
   })
@@ -92,6 +104,8 @@ function Detalle({ c }: { c: Comprobante }) {
   const diferencia = c.api_total !== null && Number(c.api_total) !== Number(c.total)
   const enviable = c.estado === 'emitido' && c.sunat_estado !== 'aceptado' && c.sunat_estado !== 'anulado' && !(c.sunat_estado === 'pendiente' && c.resumen && resumenEnCurso(c.resumen))
   const boletaEnEspera = enviable && c.tipo_comprobante !== FACTURA && c.sunat_estado === 'pendiente' && c.envio_modo !== 'individual'
+  const aceptado = c.estado === 'emitido' && c.sunat_estado === 'aceptado'
+  const porDevolver = cobradoPorMetodo(c)
   const icono = (k: string, otro: React.ReactNode) => (descargando === k ? <Loader2Icon className="animate-spin" /> : otro)
 
   return (
@@ -116,6 +130,23 @@ function Detalle({ c }: { c: Comprobante }) {
           <AlertTitle>Respuesta de SUNAT{c.sunat_codigo && ` (${c.sunat_codigo})`}</AlertTitle>
           <AlertDescription>{[c.sunat_mensaje, ...(c.sunat_notas ?? [])].join(' ')}</AlertDescription>
         </Alert>
+      )}
+      {c.baja && c.baja.estado !== 'aceptado' && (
+        <Alert variant={resumenEnCurso(c.baja) ? 'default' : 'destructive'}>
+          <AlertTitle>{resumenEnCurso(c.baja) ? 'Baja en proceso' : 'SUNAT no anuló este comprobante'}</AlertTitle>
+          <AlertDescription>
+            {c.baja.envio_error ?? c.baja.sunat_mensaje ?? 'Esperando la respuesta de SUNAT. La venta sigue vigente hasta entonces.'}
+          </AlertDescription>
+        </Alert>
+      )}
+      {c.estado === 'anulado' && porDevolver.length > 0 && (
+        <Alert>
+          <AlertTitle>Falta devolver el dinero</AlertTitle>
+          <AlertDescription>{porDevolver.map((p) => `${METODOS[p.metodo]} ${formatMoneda(p.monto)}`).join(' · ')}. Saldrá de su turno de caja.</AlertDescription>
+        </Alert>
+      )}
+      {aceptado && !enPlazoDeBaja(c) && puede('facturacion.bajas') && (
+        <p className="text-muted-foreground text-xs">Pasaron más de 7 días: ya no se puede dar de baja, solo con nota de crédito.</p>
       )}
       {diferencia && (
         <Alert variant="destructive">
@@ -159,6 +190,18 @@ function Detalle({ c }: { c: Comprobante }) {
               <PencilIcon />
               Corregir
             </Link>
+          </Button>
+        )}
+        {aceptado && enPlazoDeBaja(c) && !(c.baja && resumenEnCurso(c.baja) && c.baja.estado !== 'sin_respuesta') && puede('facturacion.bajas') && (
+          <Button size="sm" variant="destructive" onClick={() => setDandoBaja(true)}>
+            Dar de baja
+          </Button>
+        )}
+        {dandoBaja && <BajaDialog c={c} onCerrar={() => setDandoBaja(false)} />}
+        {c.estado === 'anulado' && porDevolver.length > 0 && puede('ventas.anular') && (
+          <Button size="sm" disabled={devolver.isPending} onClick={() => devolver.mutate()}>
+            {devolver.isPending && <Loader2Icon className="animate-spin" />}
+            Registrar devolución
           </Button>
         )}
         {(corregible(c) || boletaEnEspera) && puede('ventas.anular') && (

@@ -132,6 +132,13 @@ final class ComprobanteController extends Controller
         return response()->json(['data' => $this->cargar($id)]);
     }
 
+    public function devolver(Request $request, int $id, RegistrarVenta $registrar): JsonResponse
+    {
+        $registrar->devolverCobro($id, $request->user());
+
+        return response()->json(['data' => $this->cargar($id)]);
+    }
+
     public function archivo(Request $request, int $id, string $archivo, EmisorSunat $emisor): Response
     {
         $formato = $request->validate(['formato' => ['nullable', Rule::in(['a4', 'a5', 'ticket-80', 'ticket-58'])]])['formato'] ?? 'a4';
@@ -150,6 +157,6 @@ final class ComprobanteController extends Controller
 
     private function cargar(int $id): Comprobante
     {
-        return Comprobante::query()->with(['items', 'cuotas', 'cobros:id,comprobante_id,tipo,metodo,monto,referencia', 'usuario:id,name', 'sucursal:id,nombre', 'almacen:id,nombre', 'resumen:id,fecha_resumen,estado'])->findOrFail($id);
+        return Comprobante::query()->with(['items', 'cuotas', 'baja', 'cobros:id,comprobante_id,tipo,metodo,monto,referencia', 'usuario:id,name', 'sucursal:id,nombre', 'almacen:id,nombre', 'resumen:id,fecha_resumen,estado'])->findOrFail($id);
     }
 }

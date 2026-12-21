@@ -2,9 +2,11 @@
 
 namespace App\Modules\Ventas\Console;
 
+use App\Models\Baja;
 use App\Models\Comprobante;
 use App\Models\ResumenDiario;
 use App\Modules\Ventas\Jobs\EmitirComprobante;
+use App\Modules\Ventas\Jobs\ProcesarBaja;
 use App\Modules\Ventas\Jobs\ProcesarResumen;
 use Illuminate\Console\Command;
 
@@ -35,6 +37,13 @@ final class RetomarPendientes extends Command
             ->orderBy('id')->limit(200)->get(['id', 'empresa_id'])
             ->each(function (ResumenDiario $r) use (&$n): void {
                 ProcesarResumen::dispatch($r->empresa_id, $r->id);
+                $n++;
+            });
+        Baja::query()->withoutGlobalScopes()->whereIn('estado', Baja::EN_CURSO)
+            ->where('created_at', '>', now()->subDays(8))->where('updated_at', '<', now()->subMinutes(10))
+            ->orderBy('id')->limit(200)->get(['id', 'empresa_id'])
+            ->each(function (Baja $b) use (&$n): void {
+                ProcesarBaja::dispatch($b->empresa_id, $b->id);
                 $n++;
             });
         $this->info("Reencolados: {$n}");

@@ -1,4 +1,5 @@
 import { isAxiosError } from 'axios'
+import { hoyLima } from '@/lib/format'
 import { http } from '@/lib/http'
 import type { Metodo } from '@/features/caja/api'
 import type { ListParams, Paginated } from '@/types/api'
@@ -35,6 +36,23 @@ export interface Resumen {
   /** null = lo generó la tarea nocturna. */
   usuario: { id: number; name: string } | null
   boletas?: { id: number; numero: string; cliente_nombre: string; total: string; sunat_estado: EstadoSunat; sunat_mensaje: string | null }[]
+}
+
+export interface Baja {
+  id: number
+  via: 'RA' | 'RC'
+  motivo: string
+  estado: EstadoResumen
+  api_id: number | null
+  identificador: string | null
+  sunat_mensaje: string | null
+  envio_error: string | null
+  created_at: string
+}
+
+export interface BajaFila extends Baja {
+  usuario: { id: number; name: string } | null
+  comprobante: { id: number; numero: string; tipo_comprobante: string; fecha_emision: string; cliente_nombre: string; total: string }
 }
 
 export interface Totales {
@@ -90,6 +108,7 @@ export interface Comprobante extends Totales {
     descuento: string
     total: string
   }[]
+  baja?: Baja | null
   cobros?: { id: number; tipo: 'ingreso' | 'egreso'; metodo: Metodo; monto: string; referencia: string | null }[]
   cuotas?: { id: number; numero: number; monto: string; fecha_pago: string }[]
 }
@@ -125,6 +144,7 @@ export const ventasKeys = {
   productos: ['ventas', 'productos'] as const,
   resumenes: ['ventas', 'resumenes'] as const,
   monitor: ['ventas', 'monitor'] as const,
+  bajas: ['ventas', 'bajas'] as const,
 }
 
 async function pedirArchivo(url: string, formato?: string): Promise<Blob> {
@@ -160,6 +180,8 @@ export const ventasApi = {
   corregir: async (id: number, input: unknown) => (await http.put<{ data: Comprobante }>(`/ventas/comprobantes/${id}`, input)).data.data,
   enviar: async (id: number) => (await http.post<{ data: Comprobante }>(`/ventas/comprobantes/${id}/enviar`)).data.data,
   anular: async (id: number) => (await http.post<{ data: Comprobante }>(`/ventas/comprobantes/${id}/anular`)).data.data,
+  baja: async (id: number, motivo: string) => (await http.post<{ data: Baja }>(`/ventas/comprobantes/${id}/baja`, { motivo })).data.data,
+  devolver: async (id: number) => (await http.post<{ data: Comprobante }>(`/ventas/comprobantes/${id}/devolver`)).data.data,
   archivo: (id: number, archivo: 'pdf' | 'xml' | 'cdr', formato?: string) => pedirArchivo(`/ventas/comprobantes/${id}/${archivo}`, formato),
 }
 
@@ -199,6 +221,18 @@ export const resumenesApi = {
   archivo: (id: number, archivo: 'xml' | 'cdr') => pedirArchivo(`/facturacion/resumenes/${id}/${archivo}`),
 }
 
+export const bajasApi = {
+  listar: async (params: ListParams) => (await http.get<Paginated<BajaFila>>('/facturacion/bajas', { params })).data,
+  consultar: async (id: number) => {
+    await http.post(`/facturacion/bajas/${id}/consultar`)
+  },
+  archivo: (id: number, archivo: 'xml' | 'cdr') => pedirArchivo(`/facturacion/bajas/${id}/${archivo}`),
+}
+
+/** SUNAT permite dar de baja hasta 7 días después de emitir. */
+export const enPlazoDeBaja = (c: Pick<Comprobante, 'fecha_emision'>) =>
+  (Date.parse(hoyLima()) - Date.parse(c.fecha_emision.slice(0, 10))) / 86_400_000 <= 7
+
 export interface Monitor {
   conteos: Partial<Record<EstadoSunat, number>>
   mas_antiguo: string | null
@@ -219,6 +253,7 @@ export const monitorApi = {
   reenviar: async () => (await http.post<{ data: { cantidad: number } }>('/facturacion/monitor/reenviar')).data.data.cantidad,
 }
 
+/** Vale para resúmenes y bajas. */
 export const resumenEnCurso = (r: Pick<Resumen, 'estado'>) => r.estado === 'por_enviar' || r.estado === 'enviado' || r.estado === 'sin_respuesta'
 
 /** Todavía puede cambiar solo: conviene seguir consultando. */

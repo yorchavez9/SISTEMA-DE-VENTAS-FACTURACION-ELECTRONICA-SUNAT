@@ -11,6 +11,7 @@ import { MovimientosPage } from '@/features/inventario/MovimientosPage'
 import { StockPage } from '@/features/inventario/StockPage'
 import { CajaPage } from '@/features/caja/CajaPage'
 import { PosPage } from '@/features/pos/PosPage'
+import { BajasPage } from '@/features/ventas/BajasPage'
 import { ComprobantesPage } from '@/features/ventas/ComprobantesPage'
 import { MonitorPage } from '@/features/ventas/MonitorPage'
 import { CorregirVentaPage, NuevaVentaPage } from '@/features/ventas/NuevaVentaPage'
@@ -103,6 +104,14 @@ export const router = createBrowserRouter([
             element: (
               <RequirePermiso permiso="caja.ver">
                 <CajaPage />
+              </RequirePermiso>
+            ),
+          },
+          {
+            path: 'facturacion/bajas',
+            element: (
+              <RequirePermiso permiso="facturacion.bajas">
+                <BajasPage />
               </RequirePermiso>
             ),
           },

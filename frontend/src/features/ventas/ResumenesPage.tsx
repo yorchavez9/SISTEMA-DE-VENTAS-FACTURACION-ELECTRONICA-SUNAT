@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { DownloadIcon, EyeIcon, Loader2Icon, RefreshCwIcon, SendIcon } from 'lucide-react'
 import { toast } from 'sonner'
-import { ESTADOS_SUNAT, guardarArchivo, resumenEnCurso, resumenesApi, ventasKeys, type EstadoResumen, type Resumen } from './api'
+import { ESTADOS_SUNAT, guardarArchivo, resumenEnCurso, resumenesApi, ventasKeys, type Resumen } from './api'
+import { EstadoEnvio } from './EstadoEnvio'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -15,11 +16,6 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { mensajeError } from '@/lib/errors'
 import { formatFecha, formatFechaHora, formatMoneda } from '@/lib/format'
-
-function Estado({ estado }: { estado: EstadoResumen }) {
-  const e = estado === 'sin_respuesta' ? { titulo: 'Sin respuesta', variante: 'outline' as const } : ESTADOS_SUNAT[estado]
-  return <Badge variant={e.variante}>{e.titulo}</Badge>
-}
 
 const boletas = (n: number) => `${n} ${n === 1 ? 'boleta' : 'boletas'}`
 
@@ -35,7 +31,7 @@ export function ResumenesPage() {
       { id: 'total', header: 'Total', cell: ({ row }) => <span className="tabular-nums">{formatMoneda(row.original.total)}</span> },
       { id: 'generado', header: 'Generado', sortKey: 'id', cell: ({ row }) => formatFechaHora(row.original.created_at) },
       { id: 'usuario', header: 'Por', cell: ({ row }) => row.original.usuario?.name ?? 'Automático' },
-      { id: 'estado', header: 'SUNAT', cell: ({ row }) => <Estado estado={row.original.estado} /> },
+      { id: 'estado', header: 'SUNAT', cell: ({ row }) => <EstadoEnvio estado={row.original.estado} /> },
       {
         id: 'acciones',
         header: '',
@@ -138,7 +134,7 @@ function DetalleDialog({ id, onCerrar }: { id: number; onCerrar: () => void }) {
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="flex flex-wrap items-center gap-2">
-            Resumen diario {r && formatFecha(r.fecha_resumen)} {r && <Estado estado={r.estado} />}
+            Resumen diario {r && formatFecha(r.fecha_resumen)} {r && <EstadoEnvio estado={r.estado} />}
           </DialogTitle>
           <DialogDescription>
             {r ? [r.identificador, boletas(r.cantidad), formatMoneda(r.total)].filter(Boolean).join(' · ') : 'Cargando…'}

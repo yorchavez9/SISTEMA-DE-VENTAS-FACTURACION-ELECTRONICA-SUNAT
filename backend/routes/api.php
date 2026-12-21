@@ -24,6 +24,7 @@ use App\Modules\Seguridad\Http\Controllers\PermisoController;
 use App\Modules\Seguridad\Http\Controllers\RolController;
 use App\Modules\Seguridad\Http\Controllers\UsuarioController;
 use App\Modules\Terceros\Http\Controllers\TerceroController;
+use App\Modules\Ventas\Http\Controllers\BajaController;
 use App\Modules\Ventas\Http\Controllers\ComprobanteController;
 use App\Modules\Ventas\Http\Controllers\MonitorController;
 use App\Modules\Ventas\Http\Controllers\ResumenController;
@@ -196,6 +197,8 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
             Route::put('/', 'corregir')->middleware('can:ventas.corregir');
             Route::post('enviar', 'enviar')->middleware(['can:facturacion.enviar', 'throttle:integracion']);
             Route::post('anular', 'anular')->middleware('can:ventas.anular');
+            Route::post('devolver', 'devolver')->middleware('can:ventas.anular');
+            Route::post('baja', [BajaController::class, 'store'])->middleware(['can:facturacion.bajas', 'throttle:integracion']);
         });
     });
 
@@ -203,6 +206,11 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
         Route::get('/', 'index')->middleware('can:facturacion.ver');
         Route::get('api', 'api')->middleware('can:facturacion.ver');
         Route::post('reenviar', 'reenviar')->middleware(['can:facturacion.enviar', 'throttle:integracion']);
+    });
+    Route::controller(BajaController::class)->prefix('facturacion/bajas')->middleware('can:facturacion.bajas')->group(function () {
+        Route::get('/', 'index');
+        Route::post('{id}/consultar', 'consultar')->whereNumber('id')->middleware('throttle:integracion');
+        Route::get('{id}/{archivo}', 'archivo')->whereNumber('id')->whereIn('archivo', ['xml', 'cdr'])->middleware('throttle:consulta');
     });
     Route::controller(ResumenController::class)->prefix('facturacion/resumenes')->middleware('can:facturacion.resumenes')->group(function () {
         Route::get('/', 'index');

@@ -66,7 +66,7 @@ final class RegistrarVenta
             ]);
             $c->items()->createMany($venta['items']);
             $c->cuotas()->createMany($venta['cuotas']);
-            $this->ajustarStock($c, $venta, 'venta', $user);
+            $this->ajustarStock($c, $venta, 'venta', $user->id);
             $this->tesoreria->ajustarCobro($c, $venta['pagos'] ?? [], 'venta', $user);
 
             return $c;
@@ -109,7 +109,7 @@ final class RegistrarVenta
             $c->cuotas()->delete();
             $c->items()->createMany($venta['items']);
             $c->cuotas()->createMany($venta['cuotas']);
-            $this->ajustarStock($c, $venta, 'correccion_venta', $user);
+            $this->ajustarStock($c, $venta, 'correccion_venta', $user->id);
             $this->tesoreria->ajustarCobro($c, $venta['pagos'] ?? [], 'correccion', $user);
             activity('ventas')->performedOn($c)->withProperties(['antes' => $antes, 'ahora' => $c->only(array_keys($antes))])->log("Corrección de {$c->numero}");
 
@@ -133,12 +133,36 @@ final class RegistrarVenta
         return DB::transaction(function () use ($id, $user): Comprobante {
             $c = Comprobante::query()->lockForUpdate()->findOrFail($id);
             $this->exigirAnulable($c);
-            $this->ajustarStock($c, ['items' => [], 'controla_stock' => []], 'anulacion_venta', $user);
+            $this->ajustarStock($c, ['items' => [], 'controla_stock' => []], 'anulacion_venta', $user->id);
             $this->tesoreria->ajustarCobro($c, [], 'anulacion', $user);
             $c->update(['estado' => 'anulado', 'sunat_estado' => Comprobante::ANULADO, 'resumen_id' => null]);
             activity('ventas')->performedOn($c)->log("Anulación de {$c->numero} (no aceptado por SUNAT)");
 
             return $c;
+        }, 3);
+    }
+
+    /** SUNAT aceptó la baja: devuelve el stock. El dinero lo devuelve después un cajero, porque sale de su turno. */
+    public function anularAceptado(int $id, ?int $userId): void
+    {
+        DB::transaction(function () use ($id, $userId): void {
+            $c = Comprobante::query()->lockForUpdate()->findOrFail($id);
+            if ($c->estado === 'anulado') {
+                return;
+            }
+            $this->ajustarStock($c, ['items' => [], 'controla_stock' => []], 'anulacion_venta', $userId);
+            $c->update(['estado' => 'anulado', 'sunat_estado' => Comprobante::ANULADO]);
+            activity('ventas')->performedOn($c)->log("Baja de {$c->numero} aceptada por SUNAT");
+        }, 3);
+    }
+
+    /** Registra en la caja del usuario la devolución de lo cobrado por una venta ya anulada. */
+    public function devolverCobro(int $id, User $user): void
+    {
+        DB::transaction(function () use ($id, $user): void {
+            $c = Comprobante::query()->lockForUpdate()->findOrFail($id);
+            abort_unless($c->estado === 'anulado' && $this->tesoreria->tieneCobros($c), 422, 'Esta venta no tiene dinero por devolver.');
+            $this->tesoreria->ajustarCobro($c, [], 'anulacion', $user);
         }, 3);
     }
 
@@ -161,7 +185,7 @@ final class RegistrarVenta
      *
      * @param  array{items: list<array<string, mixed>>, controla_stock: list<bool>}  $venta
      */
-    private function ajustarStock(Comprobante $c, array $venta, string $motivo, User $user): void
+    private function ajustarStock(Comprobante $c, array $venta, string $motivo, ?int $userId): void
     {
         /** @var array<int, array{indice: int|null, sale: BigDecimal, costo: BigDecimal|null}> $cambios por producto */
         $cambios = [];
@@ -195,7 +219,7 @@ final class RegistrarVenta
             throw ValidationException::withMessages($errores);
         }
         foreach ($cambios as $producto => $x) {
-            $this->kardex->mover($stocks["{$c->almacen_id}-{$producto}"], $x['sale']->negated(), $motivo, $c, $user->id,
+            $this->kardex->mover($stocks["{$c->almacen_id}-{$producto}"], $x['sale']->negated(), $motivo, $c, $userId,
                 $x['sale']->isNegative() ? $x['costo'] : null);
         }
     }

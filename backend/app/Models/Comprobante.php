@@ -6,6 +6,7 @@ use App\Core\Tenancy\BelongsToEmpresa;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 /** Factura o boleta. Los importes y datos del cliente no cambian después de emitir. */
@@ -81,6 +82,17 @@ class Comprobante extends Model
     public function usuario(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');
+    }
+
+    public function bajas(): HasMany
+    {
+        return $this->hasMany(Baja::class)->orderBy('id');
+    }
+
+    /** El último pedido de baja. */
+    public function baja(): HasOne
+    {
+        return $this->hasOne(Baja::class)->latestOfMany();
     }
 
     /** Movimientos de caja: lo cobrado y lo devuelto. */

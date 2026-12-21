@@ -4,6 +4,7 @@ namespace Tests\Feature\Ventas;
 
 use App\Core\Tenancy\EmpresaContext;
 use App\Models\Almacen;
+use App\Models\Baja;
 use App\Models\Caja;
 use App\Models\Comprobante;
 use App\Models\Empresa;
@@ -17,12 +18,14 @@ use App\Models\TasaTributaria;
 use App\Models\Tercero;
 use App\Models\User;
 use App\Modules\Ventas\Jobs\EmitirComprobante;
+use App\Modules\Ventas\Jobs\ProcesarBaja;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class VentasTest extends TestCase
@@ -64,6 +67,11 @@ class VentasTest extends TestCase
 
     /** Si SUNAT rechaza lo que se le envía. */
     private bool $sunatRechaza = false;
+
+    /** @var list<array<string, mixed>> bajas pedidas a la API */
+    private array $bajas = [];
+
+    private string $estadoBaja = 'aceptado';
 
     /** @var list<array<string, mixed>> cuerpos recibidos al corregir */
     private array $correcciones = [];
@@ -170,6 +178,30 @@ class VentasTest extends TestCase
             }
             if ($ruta === '/suscripcion/uso') {
                 return Http::response(['estado' => 'exito', 'datos' => ['usage' => ['documents_month' => ['current' => 18, 'limit' => 30, 'unlimited' => false]]]]);
+            }
+            if ($r->method() === 'POST' && ($ruta === '/anulaciones' || isset($r['anular']))) {
+                $this->bajas[] = $r->data();
+                if ($this->falla === 'rechaza') {
+                    return Http::response(['estado' => 'error', 'mensaje' => 'Fuera de plazo'], 422);
+                }
+                $ids = isset($r['anular']) ? array_column($r['anular'], 'id') : array_keys(array_filter($this->enApi,
+                    fn ($c) => $c['serie'] === $r['detalles'][0]['serie'] && (string) $c['correlativo'] === $r['detalles'][0]['correlativo']));
+                $this->documentos[700] = array_map(fn ($id) => ['id' => $id], $ids);
+                $this->enApi[$ids[0]]['sunat']['estado'] = 'anulado'; // la API lo marca antes de que SUNAT responda
+                if ($this->falla === 'pierde') {
+                    $this->falla = null;
+                    throw new ConnectionException('timeout');
+                }
+
+                return Http::response(['estado' => 'exito', 'datos' => [isset($r['anular']) ? 'id_resumen' : 'id_anulacion' => 700, 'identifier' => 'RA-700', 'estado_sunat' => 'enviado']], 201);
+            }
+            if (preg_match('#/700/estado$#', $ruta)) {
+                return Http::response(['estado' => 'exito', 'datos' => ['estado_sunat' => $this->estadoBaja, 'documentos' => $this->documentos[700], 'codigo_sunat' => '0', 'descripcion_sunat' => 'Baja procesada']]);
+            }
+            if ($r->method() === 'GET' && in_array($ruta, ['/anulaciones', '/resumenes'], true)) {
+                return Http::response(['estado' => 'exito', 'datos' => array_map(fn ($b) => [
+                    'id' => 700, 'fecha_referencia' => $b['fecha_resumen'] ?? null, 'detalles' => $b['detalles'] ?? null,
+                ], $this->bajas)]);
             }
             if ($ruta === '/resumenes') { // toma todas las boletas pendientes de la fecha
                 $this->resumenes[] = $r->data();
@@ -643,6 +675,95 @@ class VentasTest extends TestCase
         $this->assertSame('0.00', $efectivo());
         $this->assertSame(10.0, $this->hay($this->producto));
         $this->llamar('GET', "caja/turnos/{$turno}")->assertJsonPath('data.resumen.metodos.tarjeta', ['ingresos' => '10.00', 'egresos' => '10.00']);
+    }
+
+    private function aceptada(array $extra = []): int
+    {
+        $id = $this->vender($extra)->assertCreated()->json('data.id');
+        $this->assertSame('aceptado', $this->procesar($id)->sunat_estado);
+
+        return $id;
+    }
+
+    private function darDeBaja(int $id, ?User $user = null)
+    {
+        return $this->llamar('POST', "ventas/comprobantes/{$id}/baja", ['motivo' => 'Error en el cliente'], $user);
+    }
+
+    public function test_baja_de_factura_devuelve_stock_al_aceptarla_sunat_y_el_dinero_despues(): void
+    {
+        $turno = $this->abrirCaja();
+        $id = $this->aceptada(self::pagos(['efectivo' => 20, 'yape' => 3.60]));
+        $this->darDeBaja($id, $this->crearUsuarioConRol($this->empresa, 'Vendedor'))->assertForbidden();
+        $this->llamar('POST', "ventas/comprobantes/{$id}/baja")->assertJsonValidationErrors('motivo');
+
+        $baja = $this->darDeBaja($id)->assertCreated()->assertJsonPath('data.via', 'RA')->assertJsonPath('data.estado', 'enviado')->json('data.id');
+        $this->assertSame([
+            'fecha_generacion' => today()->toDateString(), 'fecha_comunicacion' => today()->toDateString(),
+            'detalles' => [['tipo_documento' => '01', 'serie' => 'F001', 'correlativo' => '6', 'motivo' => 'Error en el cliente']],
+        ], $this->bajas[0]);
+        $this->assertSame([8.0, 'aceptado'], [$this->hay($this->producto), $this->estado($id)], 'nada cambia hasta que SUNAT acepte');
+        $this->darDeBaja($id)->assertUnprocessable();
+        $this->llamar('POST', "ventas/comprobantes/{$id}/devolver")->assertUnprocessable();
+        $this->estadoBaja = 'enviado';
+        $this->llamar('POST', "facturacion/bajas/{$baja}/consultar")->assertJsonPath('data.estado', 'enviado');
+        $this->assertSame([8.0, 'aceptado'], [$this->hay($this->producto), $this->estado($id)], 'la API ya lo marca anulado, pero SUNAT no respondió');
+        $this->estadoBaja = 'aceptado';
+
+        $this->llamar('POST', "facturacion/bajas/{$baja}/consultar")->assertOk()->assertJsonPath('data.estado', 'aceptado');
+        ProcesarBaja::dispatchSync($this->empresa->id, $baja);
+        $this->assertSame([10.0, 'anulado'], [$this->hay($this->producto), $this->estado($id)]);
+        $this->assertCount(1, $this->bajas);
+        $this->llamar('GET', 'facturacion/bajas')->assertJsonPath('data.0.comprobante.numero', 'F001-6');
+
+        $this->llamar('GET', "caja/turnos/{$turno}")->assertJsonPath('data.resumen.efectivo', '20.00');
+        $this->llamar('POST', "ventas/comprobantes/{$id}/devolver")->assertOk()->assertJsonCount(4, 'data.cobros');
+        $this->llamar('POST', "ventas/comprobantes/{$id}/devolver")->assertUnprocessable();
+        $this->llamar('GET', "caja/turnos/{$turno}")->assertJsonPath('data.resumen.efectivo', '0.00');
+    }
+
+    public function test_baja_de_boleta_va_por_resumen_y_no_arrastra_las_pendientes(): void
+    {
+        $items = ['serie_id' => $this->boleta->id, 'envio_modo' => 'individual'];
+        $id = $this->aceptada($items);
+        $this->boletaResumen();
+        $this->darDeBaja($id)->assertUnprocessable()->assertJsonPath('message', fn ($m) => str_contains($m, 'resumen diario'));
+        $this->assertCount(0, $this->bajas);
+
+        $this->llamar('POST', 'facturacion/resumenes', ['fecha' => today()->toDateString()])->assertCreated();
+        $this->darDeBaja($id)->assertCreated()->assertJsonPath('data.via', 'RC');
+        $this->assertSame(['fecha_resumen' => today()->toDateString(), 'anular' => [['id' => 100, 'motivo' => 'Error en el cliente']]], $this->bajas[0]);
+    }
+
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function test_baja_con_respuesta_perdida_no_se_repite(bool $boleta): void
+    {
+        $id = $this->aceptada($boleta ? ['serie_id' => $this->boleta->id, 'envio_modo' => 'individual'] : []);
+        $this->falla = 'pierde';
+        $baja = $this->darDeBaja($id)->assertCreated()->assertJsonPath('data.estado', 'sin_respuesta')->json('data.id');
+        $this->darDeBaja($id)->assertUnprocessable();
+        $this->travel(11)->minutes();
+        $this->artisan('ventas:pendientes')->assertSuccessful();
+        $this->assertSame('anulado', $this->estado($id));
+        $this->assertSame('aceptado', $this->en(fn () => Baja::findOrFail($baja)->estado));
+        $this->assertCount(1, $this->bajas);
+    }
+
+    public function test_baja_rechazada_o_fuera_de_plazo_deja_la_venta_igual(): void
+    {
+        $id = $this->aceptada();
+        $this->falla = 'rechaza';
+        $this->darDeBaja($id)->assertCreated()->assertJsonPath('data.estado', 'error')->assertJsonPath('data.envio_error', 'Fuera de plazo');
+        $this->falla = null;
+        $this->estadoBaja = 'rechazado';
+        $baja = $this->darDeBaja($id)->assertCreated()->json('data.id');
+        $this->llamar('POST', "facturacion/bajas/{$baja}/consultar")->assertJsonPath('data.estado', 'rechazado');
+        $this->assertSame([8.0, 'aceptado'], [$this->hay($this->producto), $this->estado($id)]);
+
+        $this->travel(8)->days();
+        $this->darDeBaja($id)->assertUnprocessable()->assertJsonPath('message', fn ($m) => str_contains($m, 'nota de crédito'));
+        $this->darDeBaja($this->rechazada())->assertUnprocessable();
     }
 
     public function test_corregir_requiere_permiso(): void
