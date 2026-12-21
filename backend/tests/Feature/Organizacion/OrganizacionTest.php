@@ -155,8 +155,10 @@ class OrganizacionTest extends TestCase
         Http::fake([
             self::URL.'/sucursales*' => Http::response(['estado' => 'exito', 'datos' => [['id' => 7, 'cod_local' => '0000']]]),
             self::URL.'/series*' => Http::sequence()
-                ->push(['estado' => 'exito', 'datos' => [['id' => 11, 'tipo' => '01', 'serie' => 'F001', 'correlativo' => 5], ['id' => 12, 'tipo' => '01', 'serie' => 'F002', 'correlativo' => 3]]])
-                ->push(['estado' => 'exito', 'datos' => [['id' => 11, 'tipo' => '01', 'serie' => 'F001', 'correlativo' => 8]]]),
+                ->push($primera = ['estado' => 'exito', 'datos' => [['id' => 11, 'tipo' => '01', 'serie' => 'F001', 'correlativo' => 5], ['id' => 12, 'tipo' => '01', 'serie' => 'F002', 'correlativo' => 3]]])
+                ->push($primera)
+                ->push($segunda = ['estado' => 'exito', 'datos' => [['id' => 11, 'tipo' => '01', 'serie' => 'F001', 'correlativo' => 8]]])
+                ->push($segunda),
         ]);
         $numeros = fn () => $this->en(fn () => Serie::orderBy('serie')->pluck('correlativo_actual')->map(fn ($n) => (int) $n)->all());
 
@@ -178,15 +180,61 @@ class OrganizacionTest extends TestCase
             ->assertJsonPath('data.api_error', 'Límite de sucursales del plan')->assertJsonPath('data.api_sucursal_id', null);
     }
 
-    public function test_serie_sincronizada_se_desactiva_pero_no_se_elimina(): void
+    public function test_serie_usada_en_la_api_se_desactiva_y_sin_uso_se_elimina(): void
     {
         $this->conectarApi();
         $id = $this->en(fn () => Serie::create([...$this->serie('01', 'F001'), 'api_serie_id' => 5])->id);
-        Http::fake([self::URL.'/series/5' => Http::sequence()->push('', 500)->push(['estado' => 'exito', 'datos' => []])]);
+        $usada = 3;
+        Http::fake(function (Request $r) use (&$usada) {
+            if (str_ends_with(parse_url($r->url(), PHP_URL_PATH), '/series')) {
+                return Http::response(['estado' => 'exito', 'datos' => [['id' => 5, 'tipo' => 'factura', 'serie' => 'F001', 'correlativo' => $usada]]]);
+            }
+            static $intentos = 0;
 
-        $this->llamar('DELETE', "series/{$id}")->assertUnprocessable();
+            return $r->method() === 'PUT' && $intentos++ === 0 ? Http::response('', 500) : Http::response(['estado' => 'exito', 'datos' => []]);
+        });
+
+        // Con comprobantes en la API (emitidos con otra herramienta) no se elimina.
+        $this->llamar('DELETE', "series/{$id}")->assertUnprocessable()->assertJsonPath('message', fn ($m) => str_contains($m, 'ya tiene comprobantes'));
         $this->llamar('PATCH', "series/{$id}/estado", ['activo' => false])->assertStatus(503);
         $this->assertTrue($this->en(fn () => Serie::find($id)->activo));
         $this->llamar('PATCH', "series/{$id}/estado", ['activo' => false])->assertOk()->assertJsonPath('data.activo', false);
+
+        // Sin uso en ningún lado: se elimina también en la API.
+        $usada = 0;
+        $this->llamar('DELETE', "series/{$id}")->assertOk();
+        Http::assertSent(fn (Request $r) => $r->method() === 'DELETE' && str_ends_with($r->url(), '/series/5'));
+        $this->assertNull($this->en(fn () => Serie::find($id)));
+    }
+
+    public function test_sincronizar_importa_lo_que_solo_existe_en_la_api(): void
+    {
+        $this->conectarApi();
+        $this->llamar('POST', 'series', $this->serie('01', 'F001'))->assertCreated();
+        Http::fake(function (Request $r) {
+            if ($r->method() !== 'GET') {
+                return Http::response(['estado' => 'error', 'mensaje' => 'No debería crear nada'], 500);
+            }
+
+            return Http::response(['estado' => 'exito', 'datos' => str_contains($r->url(), '/sucursales')
+                ? [['id' => 7, 'cod_local' => '0000', 'nombre' => 'Principal', 'es_principal' => true],
+                    ['id' => 8, 'cod_local' => '0003', 'nombre' => 'Sucursal Sur', 'direccion' => 'AV SUR 1', 'ubigeo' => '150101', 'es_principal' => true, 'activo' => true]]
+                : [['id' => 11, 'tipo' => 'factura', 'serie' => 'F001', 'correlativo' => 4, 'sucursal' => ['id' => 7]],
+                    ['id' => 12, 'tipo' => 'nota_credito', 'serie' => 'FC01', 'correlativo' => 2, 'sucursal' => ['id' => 7], 'activo' => true],
+                    ['id' => 13, 'tipo' => 'boleta', 'serie' => 'B002', 'correlativo' => 0, 'sucursal' => ['id' => 8], 'activo' => false],
+                    ['id' => 14, 'tipo' => 'boleta', 'serie' => 'X999', 'correlativo' => 0, 'sucursal' => ['id' => 8]]]]);
+        });
+
+        $this->llamar('POST', 'series/sincronizar')->assertOk()->assertJsonPath('data.importadas', ['sucursales' => 1, 'series' => 2])
+            ->assertJsonPath('message', fn ($m) => str_contains($m, '1 sucursal(es) y 2 serie(s)'));
+
+        $sur = $this->en(fn () => Sucursal::query()->where('cod_local', '0003')->sole());
+        $this->assertSame([8, false, 'Sucursal Sur'], [$sur->api_sucursal_id, $sur->es_principal, $sur->nombre]); // ya hay principal
+        $this->assertEquals([
+            'B002' => ['03', 0, false, $sur->id], 'F001' => ['01', 4, true, $this->principal->id], 'FC01' => ['07', 2, true, $this->principal->id],
+        ], $this->en(fn () => Serie::orderBy('serie')->get()->mapWithKeys(fn (Serie $s) => [$s->serie => [$s->tipo_comprobante->value, $s->correlativo_actual, $s->activo, $s->sucursal_id]])->all()));
+
+        // Repetir no duplica.
+        $this->llamar('POST', 'series/sincronizar')->assertOk()->assertJsonPath('data.importadas', ['sucursales' => 0, 'series' => 0]);
     }
 }

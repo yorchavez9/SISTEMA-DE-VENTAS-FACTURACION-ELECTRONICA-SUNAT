@@ -82,6 +82,18 @@ final class EmpresaApi
         return is_array($sunat) ? $sunat : null;
     }
 
+    /** GET /suscripcion — plan contratado con la API y su uso (carpeta 03). */
+    public function suscripcion(): SunatApiResponse
+    {
+        return $this->client->get('/suscripcion');
+    }
+
+    /** GET /suscripcion/pagos — historial de pagos a la API. */
+    public function pagosSuscripcion(): SunatApiResponse
+    {
+        return $this->client->get('/suscripcion/pagos');
+    }
+
     /** GET /suscripcion/uso — documentos emitidos vs límite del plan. */
     public function uso(): SunatApiResponse
     {

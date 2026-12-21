@@ -14,7 +14,19 @@ export interface MiCuenta {
   estado: EstadoCuenta
   suscripcion: { ciclo: string; inicio: string; fin: string; monto: string; plan: PlanSaas } | null
   uso: { empresas: number; usuarios: number }
-  empresas: { id: number; ruc: string; razon_social: string; entorno: 'beta' | 'production' }[]
+  empresas: EmpresaCuenta[]
+}
+
+export interface EmpresaCuenta {
+  id: number
+  ruc: string
+  razon_social: string
+  nombre_comercial: string | null
+  entorno: 'beta' | 'production'
+  estado: 'activa' | 'inactiva'
+  integracion: 'sin_configurar' | 'verificada' | 'error'
+  /** Lo que impide eliminarla; vacío = se puede eliminar. */
+  movimientos: string[]
 }
 
 export interface CuentaAdmin {
@@ -63,6 +75,12 @@ export const saasKeys = {
 export const cuentaApi = {
   obtener: async () => (await http.get<{ data: MiCuenta }>('/cuenta')).data.data,
   crearEmpresa: async (input: unknown) => (await http.post<{ data: { id: number } }>('/cuenta/empresas', input)).data.data,
+  estadoEmpresa: async (id: number, activa: boolean) => {
+    await http.patch(`/cuenta/empresas/${id}/estado`, { activa })
+  },
+  eliminarEmpresa: async (id: number, confirmacion: string) => {
+    await http.delete(`/cuenta/empresas/${id}`, { data: { confirmacion } })
+  },
 }
 
 const guardar = (ruta: string) => async (id: number | null, input: unknown) => {

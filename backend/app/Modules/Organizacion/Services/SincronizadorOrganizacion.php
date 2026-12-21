@@ -2,21 +2,28 @@
 
 namespace App\Modules\Organizacion\Services;
 
+use App\Core\Tenancy\EmpresaContext;
 use App\Integrations\SunatApi\Resources\OrganizacionApi;
 use App\Integrations\SunatApi\SunatApiFactory;
 use App\Models\EmpresaIntegracion;
 use App\Models\Serie;
 use App\Models\Sucursal;
+use App\Modules\Organizacion\Enums\TipoSerie;
+use App\Modules\Saas\Support\LimitesPlan;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
- * Lleva sucursales y series locales a la API y guarda sus identificadores.
+ * Lleva sucursales y series locales a la API y guarda sus identificadores, e importa las que solo existen en la API.
  * Antes de crear busca coincidencias en la API, así repetir la sincronización no duplica.
  * Los fallos no revierten lo local: quedan en `api_error` para reintentar.
  */
 final class SincronizadorOrganizacion
 {
-    public function __construct(private readonly SunatApiFactory $factory) {}
+    public function __construct(
+        private readonly SunatApiFactory $factory,
+        private readonly EmpresaContext $context,
+        private readonly LimitesPlan $limites,
+    ) {}
 
     public function disponible(): bool
     {
@@ -28,9 +35,11 @@ final class SincronizadorOrganizacion
         return new OrganizacionApi($this->factory->actual());
     }
 
-    public function todo(): void
+    /** @return array{sucursales: int, series: int} importadas desde la API */
+    public function todo(): array
     {
         $api = $this->api();
+        $importadas = $this->importar($api);
 
         foreach (Sucursal::query()->whereNull('api_sucursal_id')->orderByDesc('es_principal')->get() as $sucursal) {
             $this->crearSucursal($api, $sucursal);
@@ -40,6 +49,66 @@ final class SincronizadorOrganizacion
         }
         $this->vincularSeries($api, Serie::query()->whereNotNull('api_serie_id')->get()); // actualiza la numeración
         $this->series(Serie::query()->whereNull('api_serie_id')->get());
+
+        return $importadas;
+    }
+
+    /**
+     * Crea aquí las sucursales y series que existen en la API y no en este sistema (por ejemplo, creadas con Postman),
+     * para que la numeración local parta de la de la API. Se identifican por cod_local y por tipo + serie.
+     *
+     * @return array{sucursales: int, series: int}
+     */
+    private function importar(OrganizacionApi $api): array
+    {
+        $n = ['sucursales' => 0, 'series' => 0];
+        $rs = $api->sucursales();
+        $rr = $api->series();
+        if (! $rs->ok() || ! $rr->ok()) {
+            return $n; // la sincronización de lo local informará el error
+        }
+        $limite = $this->limites->restantesSucursales($this->context->require());
+        $hayPrincipal = Sucursal::query()->where('es_principal', true)->exists();
+        foreach (OrganizacionApi::filas($rs) as $f) {
+            $cod = (string) ($f['cod_local'] ?? '');
+            // La que ya existe aquí con ese código queda vinculada (así sus series se pueden importar).
+            if (is_numeric($f['id'] ?? null) && ! Sucursal::query()->where('api_sucursal_id', $f['id'])->exists()) {
+                Sucursal::query()->where('cod_local', $cod)->whereNull('api_sucursal_id')->update(['api_sucursal_id' => (int) $f['id'], 'api_error' => null]);
+            }
+            if (! is_numeric($f['id'] ?? null) || ! preg_match('/^\d{4}$/', $cod) || Sucursal::query()->where('cod_local', $cod)->orWhere('api_sucursal_id', $f['id'])->exists()) {
+                continue;
+            }
+            if ($limite !== null && $limite-- <= 0) {
+                break; // el plan del sistema no admite más sucursales
+            }
+            $principal = ! $hayPrincipal && (bool) ($f['es_principal'] ?? false);
+            $hayPrincipal = $hayPrincipal || $principal;
+            Sucursal::create([
+                'nombre' => mb_substr((string) ($f['nombre'] ?? "Sucursal {$cod}"), 0, 100), 'cod_local' => $cod,
+                'direccion' => $f['direccion'] ?? null, 'ubigeo' => preg_match('/^\d{6}$/', (string) ($f['ubigeo'] ?? '')) ? $f['ubigeo'] : null,
+                'telefono' => $f['telefono'] ?? null, 'email' => $f['email'] ?? null, 'es_principal' => $principal,
+                'activo' => (bool) ($f['activo'] ?? true), 'api_sucursal_id' => (int) $f['id'],
+            ]);
+            $n['sucursales']++;
+        }
+
+        $sucursales = Sucursal::query()->whereNotNull('api_sucursal_id')->pluck('id', 'api_sucursal_id');
+        foreach (OrganizacionApi::filas($rr) as $f) {
+            $tipo = TipoSerie::desdeApi($f['tipo'] ?? $f['tipo_documento'] ?? null);
+            $sucursal = $sucursales[(int) data_get($f, 'sucursal.id', $f['sucursal_id'] ?? 0)] ?? null;
+            $serie = (string) ($f['serie'] ?? '');
+            if (! $tipo || ! $sucursal || ! is_numeric($f['id'] ?? null) || ! preg_match($tipo->patron(), $serie)
+                || Serie::query()->where('api_serie_id', $f['id'])->orWhere(fn ($q) => $q->where('tipo_comprobante', $tipo->value)->where('serie', $serie))->exists()) {
+                continue;
+            }
+            Serie::create([
+                'sucursal_id' => $sucursal, 'tipo_comprobante' => $tipo->value, 'serie' => $serie, 'correlativo_actual' => max(0, (int) ($f['correlativo'] ?? 0)),
+                'activo' => (bool) ($f['activo'] ?? $f['is_active'] ?? true), 'api_serie_id' => (int) $f['id'],
+            ]);
+            $n['series']++;
+        }
+
+        return $n;
     }
 
     /** Crea o actualiza en la API. No hace nada si la integración no está verificada. */

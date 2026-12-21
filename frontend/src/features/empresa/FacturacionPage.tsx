@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { CheckCircle2Icon, CircleIcon, Loader2Icon, PlugZapIcon } from 'lucide-react'
-import { empresaApi, empresaKeys, type Credenciales, type Empresa, type Integracion, type IntegracionRespuesta } from './api'
+import { empresaApi, empresaKeys, type Credenciales, type Empresa, type Integracion, type IntegracionRespuesta, type SuscripcionApi } from './api'
 import { ConsultaTokenCard } from './ConsultaTokenCard'
 import { CampoArchivo, CampoSelect, CampoTexto } from '@/components/shared/Campos'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
@@ -19,7 +19,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { aplicarErroresValidacion, mensajeError } from '@/lib/errors'
-import { formatFechaHora } from '@/lib/format'
+import { formatFecha, formatFechaHora } from '@/lib/format'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 
 /** URL de la colección de la API; cada cliente puede cambiarla. */
 const URL_API = 'https://sunat.kodevo.es/api/v1'
@@ -87,6 +88,9 @@ export function FacturacionPage() {
               <TabsTrigger value="regimen" disabled={i.estado !== 'verificada'}>
                 Régimen tributario
               </TabsTrigger>
+              <TabsTrigger value="plan" disabled={i.estado !== 'verificada'}>
+                Plan de la API
+              </TabsTrigger>
               <TabsTrigger value="consulta">Consulta DNI/RUC</TabsTrigger>
             </TabsList>
             <TabsContent value="conexion" className="pt-2">
@@ -98,6 +102,9 @@ export function FacturacionPage() {
             </TabsContent>
             <TabsContent value="regimen" className="pt-2">
               <Regimen key={`${i.tax_regime}-${i.nrus_categoria}-${i.igv_rate_override}`} i={i} />
+            </TabsContent>
+            <TabsContent value="plan" className="pt-2">
+              <PlanApi />
             </TabsContent>
             <TabsContent value="consulta" className="pt-2">
               <ConsultaTokenCard />
@@ -526,6 +533,114 @@ function Regimen({ i }: { i: Integracion }) {
         <Enviar pendiente={m.isPending}>Guardar régimen</Enviar>
       </form>
     </Seccion>
+  )
+}
+
+const CONTADORES: Record<string, string> = {
+  documents_month: 'Comprobantes del mes',
+  sucursales: 'Sucursales',
+  team_members: 'Usuarios en la API',
+  productos: 'Productos en la API',
+}
+
+const ESTADOS_SUSCRIPCION: Record<string, string> = { active: 'Activa', trialing: 'En prueba', canceled: 'Cancelada', past_due: 'Pago pendiente' }
+
+/** Lo que la API cobra a esta empresa. Cambiar de plan o pagar se hace con el proveedor de la API. */
+function PlanApi() {
+  const q = useQuery({ queryKey: empresaKeys.suscripcion, queryFn: empresaApi.suscripcion, staleTime: 60_000 })
+  if (q.isPending) return <Skeleton className="h-48" />
+  if (q.error)
+    return (
+      <Alert variant="destructive">
+        <AlertDescription>{mensajeError(q.error)}</AlertDescription>
+      </Alert>
+    )
+  const { suscripcion: s, uso, pagos } = q.data
+  const contadores = Object.entries(uso?.usage ?? {}).filter(([k]) => k in CONTADORES)
+
+  return (
+    <div className="grid items-start gap-4 lg:grid-cols-2">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            Plan {s?.plan?.nombre ?? '—'}
+            {s?.estado && <Badge variant={s.estado === 'active' ? 'secondary' : 'outline'}>{ESTADOS_SUSCRIPCION[s.estado] ?? s.estado}</Badge>}
+          </CardTitle>
+          <CardDescription>
+            {s?.ciclo_facturacion === 'yearly' ? 'Anual' : 'Mensual'}
+            {s?.fin_periodo_actual && ` · periodo hasta el ${formatFecha(s.fin_periodo_actual)}`}
+            {s?.fin_prueba && ` · prueba hasta el ${formatFecha(s.fin_prueba)}`}
+            {s?.cancelado_en && ` · cancelado el ${formatFecha(s.cancelado_en)}`}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-3 text-sm">
+          <dl className="grid grid-cols-[1fr_auto] gap-y-2">
+            {contadores.map(([k, c]) => {
+              const excedido = !c.unlimited && c.limit !== undefined && c.current !== undefined && c.current >= c.limit
+              return (
+                <div key={k} className="contents">
+                  <dt>{CONTADORES[k]}</dt>
+                  <dd className={excedido ? 'text-destructive font-medium tabular-nums' : 'tabular-nums'}>
+                    {c.current !== undefined ? `${c.current} de ` : c.unlimited ? '' : 'hasta '}
+                    {c.unlimited ? 'ilimitado' : (c.limit ?? '—')}
+                  </dd>
+                </div>
+              )
+            })}
+          </dl>
+          {contadores.some(([, c]) => !c.unlimited && c.current !== undefined && c.limit !== undefined && c.current >= c.limit) && (
+            <Alert>
+              <AlertDescription>Llegó al límite de su plan en la API. Para ampliarlo, contacte a su proveedor de la API de facturación.</AlertDescription>
+            </Alert>
+          )}
+          {uso?.next_upgrade && (
+            <p className="text-muted-foreground">
+              Siguiente plan: {uso.next_upgrade.slug} (precio {uso.next_upgrade.price} al mes, en la moneda del proveedor). El cambio de plan y los pagos se gestionan con el proveedor de la API.
+            </p>
+          )}
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Pagos a la API</CardTitle>
+          <CardDescription>Historial que informa la API.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Pagos pagos={pagos} />
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
+
+/** El formato de cada pago no está documentado: se muestran los campos habituales si vienen. */
+function Pagos({ pagos }: { pagos: SuscripcionApi['pagos'] }) {
+  if (pagos === null) return <p className="text-muted-foreground text-sm">La API no respondió el historial. Intente más tarde.</p>
+  if (pagos.length === 0) return <p className="text-muted-foreground text-sm">Sin pagos registrados.</p>
+  const campo = (p: Record<string, unknown>, ...claves: string[]) => claves.map((k) => p[k]).find((v) => v !== undefined && v !== null)
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Fecha</TableHead>
+          <TableHead>Estado</TableHead>
+          <TableHead className="text-right">Monto</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {pagos.map((p, n) => {
+          const fecha = campo(p, 'fecha', 'pagado_en', 'creado_en', 'created_at')
+          const monto = campo(p, 'monto', 'importe', 'amount', 'total')
+          return (
+            <TableRow key={n}>
+              <TableCell>{typeof fecha === 'string' ? formatFecha(fecha) : '—'}</TableCell>
+              <TableCell>{String(campo(p, 'estado', 'status') ?? '—')}</TableCell>
+              <TableCell className="text-right tabular-nums">{typeof monto === 'number' || typeof monto === 'string' ? `${String(campo(p, 'moneda', 'currency') ?? '')} ${Number(monto).toFixed(2)}`.trim() : '—'}</TableCell>
+            </TableRow>
+          )
+        })}
+      </TableBody>
+    </Table>
   )
 }
 

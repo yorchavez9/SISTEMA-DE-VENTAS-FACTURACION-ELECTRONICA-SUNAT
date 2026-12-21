@@ -52,7 +52,7 @@ export const navegacion: NavGroup[] = [
       { titulo: 'Monitor', ruta: '/facturacion/monitor', permiso: 'facturacion.ver' },
       { titulo: 'Resúmenes diarios', ruta: '/facturacion/resumenes', permiso: 'facturacion.resumenes' },
       { titulo: 'Bajas', ruta: '/facturacion/bajas', permiso: 'facturacion.bajas' },
-      { titulo: 'Retenciones', ruta: '/facturacion/retenciones', permiso: 'facturacion.retenciones', fase: 'F10' },
+      { titulo: 'Retenciones', ruta: '/facturacion/retenciones', permiso: 'facturacion.retenciones' },
       { titulo: 'Percepciones', ruta: '/facturacion/percepciones', permiso: 'facturacion.percepciones', fase: 'F10' },
       { titulo: 'Consultar CPE', ruta: '/facturacion/consultas', permiso: 'facturacion.consultas', fase: 'F4' },
     ],

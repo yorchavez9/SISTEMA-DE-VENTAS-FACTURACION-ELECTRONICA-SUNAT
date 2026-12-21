@@ -68,6 +68,8 @@ Route::post('saas/registro', [RegistroController::class, 'registrar'])->middlewa
 Route::middleware(['auth:sanctum', 'activo', 'vigente'])->group(function () {
     Route::get('cuenta', [CuentaController::class, 'show']);
     Route::post('cuenta/empresas', [CuentaController::class, 'crearEmpresa']);
+    Route::patch('cuenta/empresas/{id}/estado', [CuentaController::class, 'estadoEmpresa'])->whereNumber('id');
+    Route::delete('cuenta/empresas/{id}', [CuentaController::class, 'eliminarEmpresa'])->whereNumber('id');
 });
 
 // Plataforma (superadmin)
@@ -114,6 +116,7 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
         Route::middleware('throttle:integracion')->group(function () {
             Route::put('/', 'conectar');
             Route::post('probar', 'probar');
+            Route::get('suscripcion', 'suscripcion');
             Route::post('registrar', 'registrar');
             Route::put('sunat', 'sunat');
             Route::put('regimen', 'regimen');
@@ -207,7 +210,8 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
         Route::get('resumen', 'resumen')->middleware('can:cuentas.ver');
         Route::post('{id}/pagos', 'pagar')->whereNumber('id')->middleware(['can:cuentas.pagar', 'idempotente']);
         Route::post('retenciones/{id}/reintentar', 'reintentar')->whereNumber('id')->middleware(['can:cuentas.pagar', 'throttle:integracion']);
-        Route::get('retenciones/{id}/pdf', 'pdf')->whereNumber('id')->middleware(['can:cuentas.ver', 'throttle:integracion']);
+        Route::get('retenciones', 'retenciones')->middleware('can:facturacion.retenciones');
+        Route::get('retenciones/{id}/pdf', 'pdf')->whereNumber('id')->middleware('throttle:integracion'); // cuentas.ver o facturacion.retenciones
     });
 
     // Cuentas por cobrar

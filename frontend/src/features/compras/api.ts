@@ -54,6 +54,12 @@ export interface Retencion {
   api_id: number | null
 }
 
+/** Fila de Facturación SUNAT > Retenciones. */
+export interface RetencionFila extends Retencion {
+  compra: { id: number; numero: string; tipo_comprobante: string; proveedor_nombre: string; proveedor_num_doc: string; total: string } | null
+  usuario: string | null
+}
+
 export const ESTADOS_RETENCION: Record<Retencion['sunat_estado'], string> = {
   por_enviar: 'Por enviar',
   enviado: 'Enviada, sin respuesta de SUNAT',
@@ -106,6 +112,7 @@ export const comprasKeys = {
   detalle: (id: number) => ['compras', 'detalle', id] as const,
   porPagar: ['compras', 'por-pagar'] as const,
   resumen: ['compras', 'resumen'] as const,
+  retenciones: ['compras', 'retenciones'] as const,
 }
 
 const conClave = (clave: string) => ({ headers: { 'Idempotency-Key': clave } })
@@ -122,6 +129,7 @@ export const comprasApi = {
   pagar: async (id: number, input: { metodo: Metodo; monto: string; referencia: string | null; sin_retencion: string | null }, clave: string) => {
     await http.post(`/cuentas/pagar/${id}/pagos`, input, conClave(clave))
   },
+  retenciones: async (params: ListParams) => (await http.get<Paginated<RetencionFila>>('/cuentas/pagar/retenciones', { params })).data,
   reintentarRetencion: async (id: number) => {
     await http.post(`/cuentas/pagar/retenciones/${id}/reintentar`)
   },

@@ -25,6 +25,7 @@ import { FormDialog } from '@/components/shared/FormDialog'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { mensajeError } from '@/lib/errors'
 
@@ -96,6 +97,8 @@ function BotonNuevo({ onClick, children }: { onClick: () => void; children: stri
 }
 
 /** Editar/eliminar con confirmación, según permisos de sucursales. */
+const TODOS = 'todos'
+
 function Acciones({ nombre, onEditar, eliminar }: { nombre: string; onEditar: () => void; eliminar?: () => Promise<void> }) {
   const { puede } = useSesion()
   const queryClient = useQueryClient()
@@ -407,6 +410,9 @@ function Series() {
     onError,
   })
   const [aEliminar, setAEliminar] = useState<Serie | null>(null)
+  const [tipo, setTipo] = useState(TODOS)
+  const [sucursal, setSucursal] = useState(TODOS)
+  const sucursales = useOpcionesSucursal()
 
   const columns = useMemo<DataTableColumn<Serie>[]>(
     () => [
@@ -437,7 +443,7 @@ function Series() {
               >
                 <PowerIcon />
               </Button>
-              {s.api_serie_id === null && (
+              {s.correlativo_actual === 0 && (
                 <Button variant="ghost" size="icon-sm" aria-label={`Eliminar ${s.serie}`} onClick={() => setAEliminar(s)}>
                   <Trash2Icon />
                 </Button>
@@ -457,28 +463,59 @@ function Series() {
         columns={columns}
         defaultSort="tipo_comprobante"
         buscador="Buscar serie…"
-        vacio="Aún no hay series. Cree las series por defecto para empezar."
+        filtros={{ tipo_comprobante: tipo === TODOS ? undefined : tipo, sucursal_id: sucursal === TODOS ? undefined : sucursal }}
+        vacio="No hay series con estos filtros. Cree las series por defecto o sincronice con la API para traer las que ya tenga allí."
         toolbar={
-          gestionar && (
-            <div className="ml-auto flex flex-wrap gap-2">
-              <Button
-                variant="outline"
-                onClick={() => sincronizar.mutate()}
-                disabled={!conectada || sincronizar.isPending}
-                title={conectada ? undefined : 'Primero conecte la API en Facturación electrónica'}
-              >
-                {sincronizar.isPending ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />}
-                Sincronizar con la API
-              </Button>
-              <Button variant="outline" onClick={() => setDialogo('defecto')}>
-                Series por defecto
-              </Button>
-              <Button onClick={() => setDialogo('nueva')}>
-                <PlusIcon />
-                Nueva serie
-              </Button>
-            </div>
-          )
+          <>
+            <Select value={tipo} onValueChange={setTipo}>
+              <SelectTrigger className="w-48" aria-label="Tipo de comprobante">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={TODOS}>Todos los tipos</SelectItem>
+                {TIPOS_SERIE.map((t) => (
+                  <SelectItem key={t.value} value={t.value}>
+                    {t.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {sucursales.length > 1 && (
+              <Select value={sucursal} onValueChange={setSucursal}>
+                <SelectTrigger className="w-48" aria-label="Sucursal">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={TODOS}>Todas las sucursales</SelectItem>
+                  {sucursales.map((s) => (
+                    <SelectItem key={s.value} value={s.value}>
+                      {s.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+            {gestionar && (
+              <div className="ml-auto flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() => sincronizar.mutate()}
+                  disabled={!conectada || sincronizar.isPending}
+                  title={conectada ? undefined : 'Primero conecte la API en Facturación electrónica'}
+                >
+                  {sincronizar.isPending ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />}
+                  Sincronizar con la API
+                </Button>
+                <Button variant="outline" onClick={() => setDialogo('defecto')}>
+                  Series por defecto
+                </Button>
+                <Button onClick={() => setDialogo('nueva')}>
+                  <PlusIcon />
+                  Nueva serie
+                </Button>
+              </div>
+            )}
+          </>
         }
       />
       {dialogo === 'nueva' && <SerieDialog onCerrar={() => setDialogo(null)} />}
@@ -487,7 +524,7 @@ function Series() {
         abierto={aEliminar !== null}
         onAbiertoChange={(v) => !v && setAEliminar(null)}
         titulo={`¿Eliminar la serie ${aEliminar?.serie ?? ''}?`}
-        descripcion="Solo se pueden eliminar series que aún no existen en la API."
+        descripcion="Solo se eliminan series sin comprobantes, aquí y en la API; si ya existe en la API, también se elimina allí. Una serie usada se desactiva."
         textoConfirmar="Eliminar"
         destructivo
         onConfirmar={async () => {

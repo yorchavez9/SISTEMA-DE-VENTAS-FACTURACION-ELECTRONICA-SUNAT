@@ -70,6 +70,28 @@ export const empresaKeys = {
   consultaToken: ['consulta-token'] as const,
   empresa: ['empresa'] as const,
   integracion: ['integracion'] as const,
+  suscripcion: ['integracion', 'suscripcion'] as const,
+}
+
+interface Contador {
+  current?: number
+  limit?: number
+  unlimited?: boolean
+}
+
+/** Plan contratado con la API (GET /suscripcion y /suscripcion/pagos). Solo lectura. */
+export interface SuscripcionApi {
+  suscripcion: {
+    plan?: { slug: string; nombre: string }
+    estado?: string
+    ciclo_facturacion?: string
+    fin_prueba?: string | null
+    fin_periodo_actual?: string | null
+    cancelado_en?: string | null
+  } | null
+  uso: { usage?: Record<string, Contador>; features?: string[]; next_upgrade?: { slug: string; price: number } | null } | null
+  /** null si la API no respondió el historial. */
+  pagos: Record<string, unknown>[] | null
 }
 
 function formData(campos: Record<string, unknown>): FormData {
@@ -96,6 +118,7 @@ export const empresaApi = {
   integracion: async () => (await http.get<IntegracionRespuesta>(BASE)).data.data,
   conectar: async (input: unknown) => (await http.put<IntegracionRespuesta>(BASE, input)).data,
   probar: async () => (await http.post<IntegracionRespuesta>(`${BASE}/probar`)).data,
+  suscripcion: async () => (await http.get<{ data: SuscripcionApi }>(`${BASE}/suscripcion`)).data.data,
   registrar: async (input: Record<string, unknown>) => (await http.post<IntegracionRespuesta>(`${BASE}/registrar`, formData(input))).data,
   sunat: async (input: unknown) => (await http.put<IntegracionRespuesta>(`${BASE}/sunat`, input)).data,
   regimen: async (input: unknown) => (await http.put<IntegracionRespuesta>(`${BASE}/regimen`, input)).data,

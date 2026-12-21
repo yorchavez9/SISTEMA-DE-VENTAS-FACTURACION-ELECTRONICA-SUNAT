@@ -4,6 +4,9 @@ namespace App\Modules\Empresas\Http\Controllers;
 
 use App\Core\Tenancy\EmpresaContext;
 use App\Http\Controllers\Controller;
+use App\Integrations\SunatApi\Exceptions\ApiFacturacionException;
+use App\Integrations\SunatApi\Resources\EmpresaApi;
+use App\Integrations\SunatApi\SunatApiFactory;
 use App\Modules\Empresas\Services\ConfiguracionFacturacion;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -37,6 +40,24 @@ final class IntegracionController extends Controller
         $this->servicio->conectar($d['api_base_url'], $d['api_key'], $d['api_secret']);
 
         return $this->estado();
+    }
+
+    /**
+     * Plan contratado con la API, su uso y pagos. Solo lectura: contratar o cambiar de plan implica pagos al proveedor
+     * de la API y se hace con él.
+     */
+    public function suscripcion(SunatApiFactory $factory): JsonResponse
+    {
+        $api = new EmpresaApi($factory->actual());
+        $s = ApiFacturacionException::exigir($api->suscripcion());
+        $p = $api->pagosSuscripcion();
+
+        return response()->json(['data' => [
+            'suscripcion' => $s->dato('suscripcion'),
+            'uso' => $s->dato('uso'),
+            // Los pagos son secundarios: si fallan, se informa sin perder lo demás.
+            'pagos' => $p->ok() ? array_values(array_filter((array) $p->datos, 'is_array')) : null,
+        ]]);
     }
 
     public function probar(): JsonResponse

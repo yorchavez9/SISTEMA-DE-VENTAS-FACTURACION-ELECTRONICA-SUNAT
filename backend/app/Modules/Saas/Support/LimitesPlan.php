@@ -21,6 +21,12 @@ final class LimitesPlan
         $this->exigir($cuenta, 'max_empresas', fn () => $cuenta->empresas()->count(), 'empresas');
     }
 
+    /** Las inactivas no cuentan para el límite: reactivar una exige cupo, como crearla. */
+    public function exigirEmpresaActiva(Cuenta $cuenta): void
+    {
+        $this->exigir($cuenta, 'max_empresas', fn () => $cuenta->empresas()->where('estado', Empresa::ESTADO_ACTIVA)->count(), 'empresas activas');
+    }
+
     /** Un usuario que ya cuenta (tiene acceso activo a otra empresa) no consume otro cupo. */
     public function exigirUsuario(Cuenta $cuenta, ?User $user = null): void
     {
@@ -35,6 +41,14 @@ final class LimitesPlan
     public function exigirSucursal(Empresa $empresa): void
     {
         $this->exigir($empresa->cuenta, 'max_sucursales', fn () => Sucursal::query()->count(), 'sucursales por empresa');
+    }
+
+    /** Sucursales que aún admite el plan en la empresa actual; null = sin límite. */
+    public function restantesSucursales(Empresa $empresa): ?int
+    {
+        $maximo = $empresa->cuenta->suscripcion()->first()?->plan?->max_sucursales;
+
+        return $maximo === null ? null : max(0, $maximo - Sucursal::query()->count());
     }
 
     /** Comprobantes emitidos en el mes por todas las empresas de la cuenta. */

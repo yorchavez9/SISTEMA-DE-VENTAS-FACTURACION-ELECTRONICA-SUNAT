@@ -55,6 +55,34 @@ final class PagarController extends Controller
         return response()->json(['data' => $this->pagos->pagar($id, $d['metodo'], (string) $d['monto'], $d['referencia'] ?? null, $request->user(), $d['sin_retencion'] ?? null)], 201);
     }
 
+    /** Comprobantes de retención emitidos al pagar a proveedores. */
+    public function retenciones(Request $request): AnonymousResourceCollection
+    {
+        $f = $request->validate([
+            'estado' => ['nullable', Rule::in([Retencion::POR_ENVIAR, Retencion::ENVIADO, Retencion::ACEPTADO, Retencion::RECHAZADO, Retencion::ERROR, Retencion::ANULADO])],
+            'desde' => ['nullable', 'date'],
+            'hasta' => ['nullable', 'date', 'after_or_equal:desde'],
+        ]);
+        $buscar = trim((string) $request->query('search', ''));
+        $query = Retencion::query()->with(['compra:id,numero,tipo_comprobante,proveedor_nombre,proveedor_num_doc,total', 'usuario:id,name'])
+            ->when($f['estado'] ?? null, fn ($q, $v) => $q->where('sunat_estado', $v))
+            ->when($f['desde'] ?? null, fn ($q, $v) => $q->whereDate('fecha_emision', '>=', $v))
+            ->when($f['hasta'] ?? null, fn ($q, $v) => $q->whereDate('fecha_emision', '<=', $v))
+            ->when($buscar !== '', function ($q) use ($buscar) {
+                $like = '%'.addcslashes($buscar, '%_\\').'%';
+                $q->where(fn ($w) => $w->where('serie', 'like', $like)
+                    ->orWhereHas('compra', fn ($c) => $c->where('numero', 'like', $like)->orWhere('proveedor_nombre', 'like', $like)->orWhere('proveedor_num_doc', 'like', $like)));
+            });
+
+        return JsonResource::collection(ListQuery::paginate($query, $request, [], ['id', 'fecha_emision', 'monto'], '-id')
+            ->through(fn (Retencion $r) => [
+                ...$r->only(['id', 'numero', 'importe', 'porcentaje', 'monto', 'sunat_estado', 'sunat_mensaje', 'envio_error', 'api_id']),
+                'fecha_emision' => $r->fecha_emision->toDateString(),
+                'compra' => $r->compra?->only(['id', 'numero', 'tipo_comprobante', 'proveedor_nombre', 'proveedor_num_doc', 'total']),
+                'usuario' => $r->usuario?->name,
+            ]));
+    }
+
     /** Vuelve a enviar una retención que la API rechazó por sus datos. */
     public function reintentar(int $id): JsonResponse
     {
@@ -67,8 +95,9 @@ final class PagarController extends Controller
     }
 
     /** Representación impresa que genera la API. */
-    public function pdf(int $id, EmisorRetencion $emisor): Response
+    public function pdf(Request $request, int $id, EmisorRetencion $emisor): Response
     {
+        abort_unless($request->user()->canAny(['cuentas.ver', 'facturacion.retenciones']), 403);
         $r = Retencion::query()->findOrFail($id);
         abort_if($r->api_id === null, 422, 'La retención todavía no está en la API.');
         $res = ApiFacturacionException::exigir($emisor->api()->archivo($r, 'pdf'));

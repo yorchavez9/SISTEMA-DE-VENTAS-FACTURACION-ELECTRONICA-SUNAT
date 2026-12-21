@@ -2,9 +2,16 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { PlusIcon } from 'lucide-react'
-import { cuentaApi, ESTADOS_CUENTA, saasKeys } from './api'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from 'react-router'
+import { toast } from 'sonner'
+import { EllipsisIcon, Loader2Icon, PlusIcon } from 'lucide-react'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Field, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { cuentaApi, ESTADOS_CUENTA, saasKeys, type EmpresaCuenta } from './api'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useSesion } from '@/features/auth/sesion-context'
 import { CampoTexto } from '@/components/shared/Campos'
 import { FormDialog } from '@/components/shared/FormDialog'
@@ -89,22 +96,150 @@ function Contenido() {
             <TableRow>
               <TableHead>RUC</TableHead>
               <TableHead>Razón social</TableHead>
-              <TableHead>Entorno</TableHead>
+              <TableHead>Facturación electrónica</TableHead>
+              <TableHead>Estado</TableHead>
+              <TableHead className="w-12" />
             </TableRow>
           </TableHeader>
           <TableBody>
             {data.empresas.map((e) => (
-              <TableRow key={e.id}>
-                <TableCell>{e.ruc}</TableCell>
-                <TableCell>{e.razon_social}</TableCell>
-                <TableCell>{e.entorno === 'production' ? 'Producción' : 'Beta'}</TableCell>
-              </TableRow>
+              <FilaEmpresa key={e.id} e={e} />
             ))}
           </TableBody>
         </Table>
       </div>
       {nueva && <NuevaEmpresa onCerrar={() => setNueva(false)} />}
     </>
+  )
+}
+
+const CONEXION: Record<EmpresaCuenta['integracion'], string> = { sin_configurar: 'Sin conectar', verificada: 'Conectada', error: 'Con error' }
+
+function FilaEmpresa({ e }: { e: EmpresaCuenta }) {
+  const { empresa: actual, seleccionarEmpresa } = useSesion()
+  const queryClient = useQueryClient()
+  const navigate = useNavigate()
+  const [dialogo, setDialogo] = useState<'estado' | 'eliminar' | null>(null)
+  const activa = e.estado === 'activa'
+  const esActual = actual?.id === e.id
+  const refrescar = () => Promise.all([queryClient.invalidateQueries({ queryKey: saasKeys.cuenta }), queryClient.invalidateQueries({ queryKey: ['sesion'] })])
+  const configurar = useMutation({
+    mutationFn: async () => {
+      if (!esActual) await seleccionarEmpresa(e.id)
+    },
+    onSuccess: () => navigate('/configuracion/empresa'),
+    onError: (err) => toast.error(mensajeError(err)),
+  })
+
+  return (
+    <TableRow>
+      <TableCell className="font-mono">{e.ruc}</TableCell>
+      <TableCell>
+        <div className="grid leading-tight">
+          <span className="font-medium">{e.razon_social}</span>
+          {e.nombre_comercial && <span className="text-muted-foreground text-xs">{e.nombre_comercial}</span>}
+        </div>
+      </TableCell>
+      <TableCell>
+        <div className="flex flex-wrap items-center gap-1">
+          <Badge variant={e.integracion === 'verificada' ? 'secondary' : e.integracion === 'error' ? 'destructive' : 'outline'}>{CONEXION[e.integracion]}</Badge>
+          <span className="text-muted-foreground text-xs">{e.entorno === 'production' ? 'Producción' : 'Beta'}</span>
+        </div>
+      </TableCell>
+      <TableCell>
+        <Badge variant={activa ? 'secondary' : 'outline'}>{activa ? 'Activa' : 'Inactiva'}</Badge>
+        {esActual && <span className="text-muted-foreground ml-2 text-xs">en uso</span>}
+      </TableCell>
+      <TableCell>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon-sm" aria-label={`Acciones de ${e.razon_social}`}>
+              <EllipsisIcon />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem disabled={!activa || configurar.isPending} onSelect={() => configurar.mutate()}>
+              Configurar
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={esActual} onSelect={() => setDialogo('estado')}>
+              {activa ? 'Desactivar' : 'Activar'}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" disabled={esActual} onSelect={() => setDialogo('eliminar')}>
+              Eliminar
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <ConfirmDialog
+          abierto={dialogo === 'estado'}
+          onAbiertoChange={(v) => !v && setDialogo(null)}
+          titulo={`¿${activa ? 'Desactivar' : 'Activar'} ${e.razon_social}?`}
+          descripcion={
+            activa
+              ? 'Nadie podrá entrar a esta empresa ni emitir con ella. Sus datos y comprobantes se conservan, y puede activarla de nuevo.'
+              : 'Los usuarios con acceso podrán volver a entrar. Requiere cupo de empresas en su plan.'
+          }
+          textoConfirmar={activa ? 'Desactivar' : 'Activar'}
+          destructivo={activa}
+          onConfirmar={async () => {
+            try {
+              await cuentaApi.estadoEmpresa(e.id, !activa)
+              await refrescar()
+              toast.success(activa ? 'Empresa desactivada.' : 'Empresa activada.')
+            } catch (err) {
+              toast.error(mensajeError(err))
+            }
+          }}
+        />
+        {dialogo === 'eliminar' && <EliminarEmpresa e={e} onCerrar={() => setDialogo(null)} onEliminada={refrescar} />}
+      </TableCell>
+    </TableRow>
+  )
+}
+
+function EliminarEmpresa({ e, onCerrar, onEliminada }: { e: EmpresaCuenta; onCerrar: () => void; onEliminada: () => Promise<unknown> }) {
+  const [ruc, setRuc] = useState('')
+  const bloqueada = e.movimientos.length > 0
+  const eliminar = useMutation({
+    mutationFn: () => cuentaApi.eliminarEmpresa(e.id, ruc.trim()),
+    onSuccess: async () => {
+      await onEliminada()
+      toast.success('Empresa eliminada.')
+      onCerrar()
+    },
+    onError: (err) => toast.error(mensajeError(err)),
+  })
+
+  return (
+    <Dialog open onOpenChange={(v) => !v && !eliminar.isPending && onCerrar()}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Eliminar {e.razon_social}</DialogTitle>
+          <DialogDescription>
+            {bloqueada
+              ? `No se puede eliminar: tiene ${e.movimientos.join(', ')}. Desactívela para conservar su información.`
+              : 'Se borrarán sus sucursales, series, productos, clientes, proveedores y accesos de usuarios. No se puede deshacer. La empresa en la API de facturación no se modifica.'}
+          </DialogDescription>
+        </DialogHeader>
+        {!bloqueada && (
+          <Field>
+            <FieldLabel htmlFor="confirmar-ruc">Escriba {e.ruc} para confirmar</FieldLabel>
+            <Input id="confirmar-ruc" value={ruc} onChange={(v) => setRuc(v.target.value)} inputMode="numeric" autoComplete="off" autoFocus />
+          </Field>
+        )}
+        <DialogFooter>
+          <Button variant="outline" onClick={onCerrar} disabled={eliminar.isPending}>
+            {bloqueada ? 'Cerrar' : 'Cancelar'}
+          </Button>
+          {!bloqueada && (
+            <Button variant="destructive" disabled={ruc.trim() !== e.ruc || eliminar.isPending} onClick={() => eliminar.mutate()}>
+              {eliminar.isPending && <Loader2Icon className="animate-spin" />}
+              Eliminar definitivamente
+            </Button>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 

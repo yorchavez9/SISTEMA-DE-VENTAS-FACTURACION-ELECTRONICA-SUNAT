@@ -12,6 +12,7 @@ import { StockPage } from '@/features/inventario/StockPage'
 import { CajaPage } from '@/features/caja/CajaPage'
 import { PosPage } from '@/features/pos/PosPage'
 import { BajasPage } from '@/features/ventas/BajasPage'
+import { RetencionesPage } from '@/features/compras/RetencionesPage'
 import { NotasPage } from '@/features/ventas/NotasPage'
 import { ComprasPage } from '@/features/compras/ComprasPage'
 import { NuevaCompraPage } from '@/features/compras/NuevaCompraPage'
@@ -230,6 +231,14 @@ export const router = createBrowserRouter([
             element: (
               <RequirePermiso permiso="ventas.ver">
                 <NotasPage />
+              </RequirePermiso>
+            ),
+          },
+          {
+            path: 'facturacion/retenciones',
+            element: (
+              <RequirePermiso permiso="facturacion.retenciones">
+                <RetencionesPage />
               </RequirePermiso>
             ),
           },

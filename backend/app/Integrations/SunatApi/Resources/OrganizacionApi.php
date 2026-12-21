@@ -50,6 +50,12 @@ final class OrganizacionApi
         return $this->client->put("/series/{$id}", ['is_active' => $activa]);
     }
 
+    /** Carpeta 01: DELETE /series/{id}. */
+    public function eliminarSerie(int $id): SunatApiResponse
+    {
+        return $this->client->delete("/series/{$id}");
+    }
+
     /**
      * Listados: `datos` como lista directa o paginador Laravel (`datos.data`).
      *

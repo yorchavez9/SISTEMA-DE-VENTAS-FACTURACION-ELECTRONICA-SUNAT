@@ -6,7 +6,9 @@ use App\Core\Http\ListQuery;
 use App\Core\Tenancy\EmpresaContext;
 use App\Http\Controllers\Controller;
 use App\Integrations\SunatApi\Exceptions\ApiFacturacionException;
+use App\Integrations\SunatApi\Resources\OrganizacionApi;
 use App\Models\Comprobante;
+use App\Models\Retencion;
 use App\Models\Serie;
 use App\Models\Sucursal;
 use App\Modules\Organizacion\Enums\TipoSerie;
@@ -111,11 +113,20 @@ final class SerieController extends Controller
         return response()->json(['data' => $serie]);
     }
 
+    /** Solo una serie sin uso: sin documentos aquí y, si está en la API, con su numeración en cero allí. */
     public function destroy(int $id): JsonResponse
     {
         $serie = Serie::findOrFail($id);
-        abort_if($serie->api_serie_id !== null, 422, 'La serie ya existe en la API de facturación: desactívela en lugar de eliminarla.');
-        abort_if(Comprobante::query()->where('serie_id', $id)->exists(), 422, 'La serie tiene comprobantes emitidos: desactívela en lugar de eliminarla.');
+        $usada = $serie->correlativo_actual > 0 || Comprobante::query()->where('serie_id', $id)->exists() || Retencion::query()->where('serie_id', $id)->exists();
+        abort_if($usada, 422, 'La serie ya se usó: desactívela en lugar de eliminarla, para conservar la numeración.');
+        if ($serie->api_serie_id !== null) {
+            $api = $this->sincronizador->api();
+            $fila = collect(OrganizacionApi::filas(ApiFacturacionException::exigir($api->series())))->firstWhere('id', $serie->api_serie_id);
+            abort_if((int) ($fila['correlativo'] ?? 0) > 0, 422, 'En la API la serie ya tiene comprobantes: desactívela en lugar de eliminarla.');
+            if ($fila !== null) {
+                ApiFacturacionException::exigir($api->eliminarSerie($serie->api_serie_id));
+            }
+        }
         $serie->delete();
 
         return response()->json(['message' => 'Serie eliminada.']);
@@ -123,12 +134,14 @@ final class SerieController extends Controller
 
     public function sincronizar(): JsonResponse
     {
-        $this->sincronizador->todo();
+        $importadas = $this->sincronizador->todo();
         $errores = Serie::query()->whereNotNull('api_error')->count() + Sucursal::query()->whereNotNull('api_error')->count();
+        $traidas = array_filter(['sucursal(es)' => $importadas['sucursales'], 'serie(s)' => $importadas['series']]);
+        $detalle = $traidas ? ' Se importaron de la API '.implode(' y ', array_map(fn ($n, $que) => "{$n} {$que}", $traidas, array_keys($traidas))).'.' : '';
 
         return response()->json([
-            'message' => $errores ? "Quedaron {$errores} registro(s) sin sincronizar. Revise el detalle." : 'Sucursales y series sincronizadas.',
-            'data' => ['errores' => $errores],
+            'message' => ($errores ? "Quedaron {$errores} registro(s) sin sincronizar. Revise el detalle." : 'Sucursales y series sincronizadas.').$detalle,
+            'data' => ['errores' => $errores, 'importadas' => $importadas],
         ]);
     }
 

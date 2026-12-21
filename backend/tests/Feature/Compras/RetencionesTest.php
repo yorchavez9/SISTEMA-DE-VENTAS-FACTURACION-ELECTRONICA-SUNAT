@@ -177,6 +177,14 @@ class RetencionesTest extends TestCase
 
         // Con retención emitida la compra no se anula: haría falta revertirla.
         $this->llamar('POST', "compras/{$id}/anular", ['motivo' => 'Error'])->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'R001-1'));
+
+        // Listado de Facturación SUNAT > Retenciones, con filtros y búsqueda por proveedor.
+        $this->llamar('GET', 'cuentas/pagar/retenciones')->assertOk()->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.numero', 'R001-2')->assertJsonPath('data.1.compra.proveedor_nombre', 'PROVEEDOR SAC');
+        $this->llamar('GET', 'cuentas/pagar/retenciones?estado=aceptado')->assertJsonCount(1, 'data')->assertJsonPath('data.0.numero', 'R001-1');
+        $this->llamar('GET', 'cuentas/pagar/retenciones?search=20100070970')->assertJsonCount(2, 'data');
+        $this->llamar('GET', 'cuentas/pagar/retenciones?search=otro')->assertJsonCount(0, 'data');
+        $this->llamar('GET', 'cuentas/pagar/retenciones?hasta='.today()->subDay()->toDateString())->assertJsonCount(0, 'data');
     }
 
     public function test_cuando_no_se_retiene(): void

@@ -30,6 +30,18 @@ enum TipoSerie: string
         };
     }
 
+    /** Tipo a partir del nombre (o código) con que la API lista sus series. */
+    public static function desdeApi(mixed $valor): ?self
+    {
+        foreach (self::cases() as $t) {
+            if ($valor === $t->value || $valor === $t->nombreApi()) {
+                return $t;
+            }
+        }
+
+        return null;
+    }
+
     public function nombreApi(): string
     {
         return match ($this) {

@@ -144,6 +144,25 @@ class ConfiguracionFacturacionTest extends TestCase
         Http::assertSent(fn (Request $r) => $r->method() === 'PUT' && $r->data() === ['tax_regime' => 'rus', 'nrus_categoria' => '1']);
     }
 
+    public function test_plan_de_la_api_es_de_solo_lectura(): void
+    {
+        $this->llamar('GET', '/integracion/suscripcion')->assertConflict();
+        $this->verificar();
+        $suscripcion = ['id' => 5, 'plan' => ['slug' => 'free', 'nombre' => 'Gratis'], 'estado' => 'active', 'ciclo_facturacion' => 'monthly', 'fin_periodo_actual' => '2027-12-21T12:12:20+00:00'];
+        $uso = ['plan' => ['slug' => 'free'], 'usage' => ['documents_month' => ['current' => 34, 'limit' => 30, 'unlimited' => false], 'sucursales' => ['current' => 1, 'limit' => 1]]];
+        Http::fake([
+            self::URL.'/suscripcion' => Http::response(['estado' => 'exito', 'datos' => ['suscripcion' => $suscripcion, 'uso' => $uso]]),
+            self::URL.'/suscripcion/pagos' => Http::sequence()->push(['estado' => 'exito', 'datos' => [['monto' => 49, 'fecha' => '2026-12-01']]])->push('', 500),
+        ]);
+
+        $this->llamar('GET', '/integracion/suscripcion')->assertOk()
+            ->assertJsonPath('data.suscripcion.plan.nombre', 'Gratis')->assertJsonPath('data.uso.usage.documents_month.current', 34)
+            ->assertJsonPath('data.pagos', [['monto' => 49, 'fecha' => '2026-12-01']]);
+        // Si fallan los pagos, el resto se muestra igual.
+        $this->llamar('GET', '/integracion/suscripcion')->assertOk()->assertJsonPath('data.pagos', null);
+        Http::assertNotSent(fn (Request $r) => $r->method() !== 'GET');
+    }
+
     public function test_regimen_exige_integracion_verificada(): void
     {
         $this->llamar('PUT', '/integracion/regimen', ['tax_regime' => 'mype'])->assertConflict()->assertJsonPath('code', 'integracion_no_configurada');

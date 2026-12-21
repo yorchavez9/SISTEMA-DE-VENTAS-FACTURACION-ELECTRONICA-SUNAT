@@ -18,6 +18,9 @@ class Empresa extends Model
 
     public const ESTADO_ACTIVA = 'activa';
 
+    /** Nadie entra a una empresa inactiva; sus datos se conservan. */
+    public const ESTADO_INACTIVA = 'inactiva';
+
     protected $fillable = [
         'ruc', 'razon_social', 'nombre_comercial', 'direccion', 'ubigeo', 'departamento', 'provincia',
         'distrito', 'telefono', 'email', 'tax_regime', 'nrus_categoria', 'igv_rate_override', 'entorno',
