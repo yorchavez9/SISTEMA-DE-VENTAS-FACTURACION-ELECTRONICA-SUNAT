@@ -33,6 +33,7 @@ use App\Modules\Seguridad\Http\Controllers\UsuarioController;
 use App\Modules\Terceros\Http\Controllers\TerceroController;
 use App\Modules\Ventas\Http\Controllers\BajaController;
 use App\Modules\Ventas\Http\Controllers\ComprobanteController;
+use App\Modules\Ventas\Http\Controllers\ConsultaCpeController;
 use App\Modules\Ventas\Http\Controllers\CotizacionController;
 use App\Modules\Ventas\Http\Controllers\MonitorController;
 use App\Modules\Ventas\Http\Controllers\NotaCreditoController;
@@ -270,6 +271,10 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
         Route::get('/', 'index')->middleware('can:facturacion.ver');
         Route::get('api', 'api')->middleware('can:facturacion.ver');
         Route::post('reenviar', 'reenviar')->middleware(['can:facturacion.enviar', 'throttle:integracion']);
+    });
+    Route::controller(ConsultaCpeController::class)->prefix('facturacion/consultas')->middleware(['can:facturacion.consultas', 'throttle:integracion'])->group(function () {
+        Route::get('cpe', 'estado');
+        Route::post('cdr', 'cdr');
     });
     Route::controller(BajaController::class)->prefix('facturacion/bajas')->middleware('can:facturacion.bajas')->group(function () {
         Route::get('/', 'index');

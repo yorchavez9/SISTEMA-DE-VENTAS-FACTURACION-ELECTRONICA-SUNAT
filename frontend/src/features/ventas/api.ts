@@ -9,7 +9,7 @@ export const BOLETA = '03'
 export const NOTA_CREDITO = '07'
 /** Venta interna: no es comprobante de pago ni va a SUNAT. */
 export const NOTA_VENTA = 'NV'
-export const TIPOS_COMPROBANTE: Record<string, string> = { '01': 'Factura', '03': 'Boleta', '07': 'Nota de crédito', NV: 'Nota de venta' }
+export const TIPOS_COMPROBANTE: Record<string, string> = { '01': 'Factura', '03': 'Boleta', '07': 'Nota de crédito', '08': 'Nota de débito', NV: 'Nota de venta' }
 
 export type EstadoSunat = 'interno' | 'por_enviar' | 'error' | 'pendiente' | 'enviado' | 'aceptado' | 'rechazado' | 'anulado'
 
@@ -309,6 +309,14 @@ export const resumenesApi = {
   generar: async (fecha: string) => (await http.post<{ data: Resumen }>('/facturacion/resumenes', { fecha })).data.data,
   consultar: async (id: number) => (await http.post<{ data: Resumen }>(`/facturacion/resumenes/${id}/consultar`)).data.data,
   archivo: (id: number, archivo: 'xml' | 'cdr') => pedirArchivo(`/facturacion/resumenes/${id}/${archivo}`),
+}
+
+/** Respuesta de /consultar-cpe o /consultar-cdr: su formato no está documentado. */
+export type ConsultaCpe = Record<string, unknown> | null
+
+export const consultasApi = {
+  estado: async (params: Record<string, string>) => (await http.get<{ data: ConsultaCpe }>('/facturacion/consultas/cpe', { params })).data.data,
+  cdr: async (input: Record<string, string>) => (await http.post<{ data: ConsultaCpe }>('/facturacion/consultas/cdr', input)).data.data,
 }
 
 export const bajasApi = {

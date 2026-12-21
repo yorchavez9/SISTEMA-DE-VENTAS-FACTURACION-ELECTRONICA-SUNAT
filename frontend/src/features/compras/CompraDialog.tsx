@@ -1,4 +1,6 @@
 import { useRef, useState } from 'react'
+import { Link } from 'react-router'
+import type { ConsultaInicial } from '@/features/ventas/ConsultaCpePage'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -56,6 +58,25 @@ export function CompraDialog({ id, onCerrar }: { id: number; onCerrar: () => voi
               </p>
               {c.estado === 'registrada' && (
                 <div className="flex gap-2">
+                  {puede('facturacion.consultas') && ['01', '03', '07', '08'].includes(c.tipo_comprobante) && c.total !== undefined && (
+                    <Button size="sm" variant="outline" asChild>
+                      <Link
+                        to="/facturacion/consultas"
+                        state={
+                          {
+                            ruc_emisor: c.proveedor_num_doc,
+                            tipo_doc: c.tipo_comprobante as '01',
+                            serie: c.numero.split('-')[0],
+                            correlativo: String(Number(c.numero.split('-')[1])),
+                            fecha_emision: c.fecha_emision.slice(0, 10),
+                            monto: Number(c.total).toFixed(2),
+                          } satisfies ConsultaInicial
+                        }
+                      >
+                        Verificar en SUNAT
+                      </Link>
+                    </Button>
+                  )}
                   {puede('compras.anular') && (
                     <Button size="sm" variant="outline" onClick={() => setAbierto('anular')}>
                       Anular
