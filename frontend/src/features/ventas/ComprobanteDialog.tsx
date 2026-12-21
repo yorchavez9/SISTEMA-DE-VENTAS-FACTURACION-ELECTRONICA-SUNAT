@@ -258,6 +258,14 @@ function Detalle({ c }: { c: Comprobante }) {
       <div>
         <p className="font-medium">{c.cliente_nombre}</p>
         <p className="text-muted-foreground">{[c.cliente_num_doc, c.cliente_direccion].filter(Boolean).join(' · ')}</p>
+        {c.cotizacion && (
+          <p className="mt-1">
+            De la{' '}
+            <Link to={`/ventas/cotizaciones?ver=${c.cotizacion.id}`} className="font-medium underline">
+              cotización {c.cotizacion.numero}
+            </Link>
+          </p>
+        )}
         {c.afectado && (
           <p className="mt-1">
             Modifica {TIPOS_COMPROBANTE[c.afectado.tipo_comprobante].toLowerCase()}{' '}
@@ -309,7 +317,14 @@ function Detalle({ c }: { c: Comprobante }) {
 
       <div className="grid items-start gap-4 sm:grid-cols-2">
         <div>
-          <p className="font-medium">{c.forma_pago === 'credito' ? 'Al crédito' : 'Al contado'}</p>
+          <p className="font-medium">
+            {c.forma_pago === 'credito' ? 'Al crédito' : 'Al contado'}
+            {c.forma_pago === 'credito' && !esNota && puede('cuentas.ver') && (
+              <Link to={`/cuentas/cobrar?ver=${c.id}`} className="ml-2 font-normal underline">
+                Ver cuenta
+              </Link>
+            )}
+          </p>
           {cobradoPorMetodo(c).map((p) => (
             <p key={p.metodo} className="text-muted-foreground tabular-nums">
               {METODOS[p.metodo]}: {formatMoneda(p.monto)}

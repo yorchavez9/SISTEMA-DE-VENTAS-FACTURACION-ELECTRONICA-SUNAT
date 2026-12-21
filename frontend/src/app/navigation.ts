@@ -40,7 +40,7 @@ export const navegacion: NavGroup[] = [
       { titulo: 'Punto de venta', ruta: '/pos', permiso: 'pos.usar' },
       { titulo: 'Comprobantes', ruta: '/ventas/comprobantes', permiso: 'ventas.ver' },
       { titulo: 'Notas de crédito', ruta: '/ventas/notas', permiso: 'ventas.ver' },
-      { titulo: 'Cotizaciones', ruta: '/ventas/cotizaciones', permiso: 'cotizaciones.ver', fase: 'F9' },
+      { titulo: 'Cotizaciones', ruta: '/ventas/cotizaciones', permiso: 'cotizaciones.ver' },
       { titulo: 'Notas de venta', ruta: '/ventas/notas-venta', permiso: 'cotizaciones.ver', fase: 'F9' },
       { titulo: 'Guías de remisión', ruta: '/ventas/guias', permiso: 'guias.ver', fase: 'F11' },
     ],
@@ -61,7 +61,7 @@ export const navegacion: NavGroup[] = [
     titulo: 'Compras',
     icono: ShoppingBagIcon,
     items: [
-      { titulo: 'Compras', ruta: '/compras', permiso: 'compras.ver', fase: 'F8' },
+      { titulo: 'Compras', ruta: '/compras', permiso: 'compras.ver' },
       { titulo: 'Liquidaciones de compra', ruta: '/compras/liquidaciones', permiso: 'compras.ver', fase: 'F13' },
       { titulo: 'SIRE RCE', ruta: '/compras/sire', permiso: 'sire.ver', fase: 'F13' },
     ],
@@ -84,8 +84,8 @@ export const navegacion: NavGroup[] = [
     titulo: 'Cuentas',
     icono: HandCoinsIcon,
     items: [
-      { titulo: 'Por cobrar', ruta: '/cuentas/cobrar', permiso: 'cuentas.ver', fase: 'F7' },
-      { titulo: 'Por pagar', ruta: '/cuentas/pagar', permiso: 'cuentas.ver', fase: 'F7' },
+      { titulo: 'Por cobrar', ruta: '/cuentas/cobrar', permiso: 'cuentas.ver' },
+      { titulo: 'Por pagar', ruta: '/cuentas/pagar', permiso: 'cuentas.ver' },
     ],
   },
   {

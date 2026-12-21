@@ -13,6 +13,7 @@ use App\Models\EmpresaIntegracion;
 use App\Models\ListaPrecio;
 use App\Models\Producto;
 use App\Models\Serie;
+use App\Models\Stock;
 use App\Modules\Caja\Services\Tesoreria;
 use App\Modules\Ventas\Jobs\EmitirComprobante;
 use App\Modules\Ventas\Services\EmisorSunat;
@@ -20,6 +21,7 @@ use App\Modules\Ventas\Services\NotasCredito;
 use App\Modules\Ventas\Services\PreparadorVenta;
 use App\Modules\Ventas\Services\RegistrarVenta;
 use App\Modules\Ventas\Services\ResumenBoletas;
+use Brick\Math\BigDecimal;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -76,18 +78,18 @@ final class ComprobanteController extends Controller
         ]]);
     }
 
-    /** Buscador de la venta: precio y stock, sin costos. */
+    /** Buscador de la venta y la cotización: precio y stock (de todos los almacenes si no se indica uno), sin costos. */
     public function productos(Request $request): AnonymousResourceCollection
     {
-        $almacen = $request->validate(['almacen_id' => ['required', 'integer']])['almacen_id'];
+        $almacen = $request->validate(['almacen_id' => ['nullable', 'integer']])['almacen_id'] ?? null;
         $query = Producto::query()->where('activo', true)
             ->select(['id', 'tipo', 'sku', 'codigo_barras', 'nombre', 'unidad', 'precio_venta', 'afecto_icbper'])
-            ->with(['precios', 'stocks' => fn ($q) => $q->select(['id', 'producto_id', 'cantidad'])->where('almacen_id', $almacen)]);
+            ->with(['precios', 'stocks' => fn ($q) => $q->select(['id', 'producto_id', 'cantidad'])->when($almacen, fn ($q, $v) => $q->where('almacen_id', $v))]);
         $pagina = ListQuery::paginate($query, $request, ['nombre', 'sku', 'codigo_barras'], ['nombre'], 'nombre');
 
         return JsonResource::collection($pagina->through(fn (Producto $p) => [
             ...$p->only(['id', 'sku', 'codigo_barras', 'nombre', 'unidad', 'precio_venta', 'precios']),
-            'stock' => $p->tipo === 'bien' ? ($p->stocks->first()?->cantidad ?? '0') : null, // null = servicio
+            'stock' => $p->tipo === 'bien' ? (string) $p->stocks->reduce(fn (BigDecimal $s, Stock $x) => $s->plus($x->cantidad), BigDecimal::zero()->toScale(6)) : null, // null = servicio
         ]));
     }
 
@@ -167,7 +169,7 @@ final class ComprobanteController extends Controller
 
     private function cargar(int $id): Comprobante
     {
-        $c = Comprobante::query()->with(['items', 'cuotas', 'baja', 'afectado:id,numero,tipo_comprobante', 'notas:id,afectado_id,numero,total,estado,sunat_estado', 'cobros:id,comprobante_id,tipo,metodo,monto,referencia', 'usuario:id,name', 'sucursal:id,nombre', 'almacen:id,nombre', 'resumen:id,fecha_resumen,estado'])->findOrFail($id);
+        $c = Comprobante::query()->with(['items', 'cuotas', 'baja', 'cotizacion:id,numero', 'afectado:id,numero,tipo_comprobante', 'notas:id,afectado_id,numero,total,estado,sunat_estado', 'cobros:id,comprobante_id,tipo,metodo,monto,referencia', 'usuario:id,name', 'sucursal:id,nombre', 'almacen:id,nombre', 'resumen:id,fecha_resumen,estado'])->findOrFail($id);
         if ($c->tipo_comprobante === Comprobante::NOTA_CREDITO) {
             $c->setAttribute('por_devolver', (string) $this->notas->porDevolver($c));
         }

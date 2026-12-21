@@ -855,6 +855,164 @@ class VentasTest extends TestCase
         $this->acreditar($id, ['cod_motivo' => '06'])->assertCreated()->assertJsonPath('data.numero', 'FC01-2');
     }
 
+    /** @param list<array{0: float, 1: int}> $cuotas monto y días */
+    private function alCredito(array $cuotas, int $cantidad = 2): array
+    {
+        return ['forma_pago' => 'credito', 'items' => [['producto_id' => $this->producto->id, 'cantidad' => $cantidad, 'precio_unitario' => 11.80]],
+            'cuotas' => array_map(fn ($q) => ['monto' => $q[0], 'fecha_pago' => today()->addDays($q[1])->toDateString()], $cuotas)];
+    }
+
+    private function cobrar(int $id, float $monto, string $metodo = 'yape', ?User $user = null, ?string $clave = null)
+    {
+        return $this->llamar('POST', "cuentas/cobrar/{$id}/cobros", ['metodo' => $metodo, 'monto' => $monto], $user, $clave);
+    }
+
+    public function test_cuentas_por_cobrar_reparte_pagos_y_clasifica_lo_vencido(): void
+    {
+        $id = $this->aceptada($this->alCredito([[10, 10], [13.60, 40]]));
+        $this->aceptada(); // al contado: no aparece
+        $this->cobrar($id, 5)->assertJsonValidationErrors(['pagos' => 'turno']);
+        $turno = $this->abrirCaja();
+        $this->cobrar($id, 23.61)->assertJsonValidationErrors(['monto' => '23.60']);
+        $this->cobrar($id, 4, 'efectivo', null, 'c1')->assertCreated();
+        $this->cobrar($id, 4, 'efectivo', null, 'c1')->assertCreated(); // doble clic
+        $this->cobrar($id, 1, 'yape', $this->crearUsuarioConRol($this->empresa, 'Vendedor'))->assertForbidden();
+        $this->llamar('GET', "caja/turnos/{$turno}")->assertJsonPath('data.resumen.efectivo', '4.00');
+
+        $resumen = fn () => $this->llamar('GET', 'cuentas/cobrar/resumen')->assertOk()->json('data');
+        $this->assertSame(['total' => '19.60', 'vencido' => '0.00', 'documentos' => 1, 'clientes' => 1, 'tramos' => ['por_vencer' => '19.60', '1_30' => '0.00', '31_60' => '0.00', 'mas_60' => '0.00']], $resumen());
+        $this->llamar('GET', 'cuentas/cobrar?estado=vencido')->assertJsonCount(0, 'data');
+
+        $this->travel(45)->days(); // la primera cuota venció hace 35 días y la segunda, hace 5
+        $this->assertSame(['por_vencer' => '0.00', '1_30' => '13.60', '31_60' => '6.00', 'mas_60' => '0.00'], $resumen()['tramos']);
+        $this->llamar('GET', 'cuentas/cobrar?estado=vencido&search=CLIENTE')->assertJsonCount(1, 'data')->assertJsonPath('data.0.saldo', '19.60')->assertJsonPath('data.0.vencido', '19.60');
+        $this->llamar('GET', "cuentas/cobrar/{$id}")->assertJsonPath('data.cuotas.0.saldo', '6.00')->assertJsonPath('data.cuotas.0.dias_atraso', 35)
+            ->assertJsonPath('data.cuotas.1.saldo', '13.60')->assertJsonPath('data.cobros.0.monto', '4.00');
+
+        $this->cobrar($id, 19.60)->assertCreated();
+        $this->assertSame(0, $resumen()['documentos']);
+        $this->cobrar($id, 1)->assertJsonValidationErrors('monto');
+
+        ['empresa' => $ajena, 'owner' => $otro] = $this->crearEscenario('20100000002');
+        $this->actingAs($otro)->getJson("/api/cuentas/cobrar/{$id}", $this->headersEmpresa($ajena))->assertNotFound();
+        $this->actingAs($otro)->getJson('/api/cuentas/cobrar', $this->headersEmpresa($ajena))->assertJsonCount(0, 'data');
+    }
+
+    public function test_nota_de_credito_reduce_la_deuda_antes_de_devolver_dinero(): void
+    {
+        $this->seriesDeNotas();
+        $this->abrirCaja();
+        $id = $this->aceptada($this->alCredito([[23.60, 30]]));
+        $this->cobrar($id, 15)->assertCreated();
+        $item = $this->llamar('GET', "ventas/comprobantes/{$id}")->json('data.items.0.id');
+        $una = ['cod_motivo' => '07', 'items' => [['id' => $item, 'cantidad' => 1]]];
+
+        $nc = $this->acreditar($id, $una)->assertCreated()->json('data.id');
+        $this->llamar('GET', "cuentas/cobrar/{$id}")->assertJsonPath('data.saldo', '8.60'); // aún no la acepta SUNAT
+        $this->procesar($nc);
+        // Debía 8.60 y se acreditan 11.80: sobran 3.20 a favor del cliente.
+        $this->llamar('GET', "ventas/comprobantes/{$nc}")->assertJsonPath('data.por_devolver', '3.20');
+        $this->llamar('GET', 'cuentas/cobrar')->assertJsonCount(0, 'data');
+        $this->llamar('POST', "ventas/comprobantes/{$nc}/devolver", ['metodo' => 'yape'])->assertOk()->assertJsonPath('data.por_devolver', '0.00');
+        $this->llamar('GET', "cuentas/cobrar/{$id}")->assertJsonPath('data.saldo', '0.00');
+    }
+
+    public function test_limite_de_credito_del_cliente(): void
+    {
+        $this->en(fn () => $this->cliente->update(['limite_credito' => 40]));
+        $vendedor = $this->crearUsuarioConRol($this->empresa, 'Vendedor');
+        $this->vender($this->alCredito([[23.60, 30]]), $vendedor)->assertCreated();
+        $this->vender($this->alCredito([[23.60, 30]]), $vendedor)->assertJsonValidationErrors(['tercero_id' => 'ya debe S/ 23.60']);
+        $this->vender($this->alCredito([[11.80, 30]], 1), $vendedor)->assertCreated();
+        $this->vender([], $vendedor)->assertCreated(); // al contado no cuenta
+        $this->vender($this->alCredito([[23.60, 30]]))->assertCreated(); // el administrador puede superarlo
+    }
+
+    public function test_corregir_una_venta_al_credito_conserva_lo_cobrado(): void
+    {
+        $turno = $this->abrirCaja();
+        $id = $this->rechazada($this->alCredito([[23.60, 30]]));
+        $this->cobrar($id, 10, 'efectivo')->assertCreated();
+        $corregir = fn (array $d) => $this->llamar('PUT', "ventas/comprobantes/{$id}", ['tercero_id' => $this->cliente->id, ...$d]);
+        $barato = ['items' => [['producto_id' => $this->producto->id, 'cantidad' => 1, 'precio_unitario' => 9]], 'cuotas' => [['monto' => 9, 'fecha_pago' => today()->addMonth()->toDateString()]]];
+        $corregir([...$this->alCredito([]), ...$barato])->assertJsonValidationErrors('cuotas');
+        $corregir($this->alCredito([[11.80, 30]], 1))->assertOk();
+        $this->llamar('GET', "cuentas/cobrar/{$id}")->assertJsonPath('data.saldo', '1.80');
+        $this->llamar('GET', "caja/turnos/{$turno}")->assertJsonPath('data.resumen.efectivo', '10.00');
+    }
+
+    private function cotizar(array $extra = [], ?User $user = null)
+    {
+        return $this->llamar('POST', 'cotizaciones', [
+            'tercero_id' => $this->cliente->id, 'valida_hasta' => today()->addDays(7)->toDateString(), 'condiciones' => 'Entrega inmediata',
+            'items' => [['producto_id' => $this->producto->id, 'cantidad' => 2, 'precio_unitario' => 11.80]], ...$extra,
+        ], $user);
+    }
+
+    public function test_cotizacion_se_factura_una_vez_y_se_libera_al_anular_la_venta(): void
+    {
+        $id = $this->cotizar()->assertCreated()->assertJsonPath('data.numero', 1)->assertJsonPath('data.total', '23.60')->assertJsonPath('data.situacion', 'pendiente')
+            ->assertJsonPath('data.cliente_nombre', 'CLIENTE SAC')->assertJsonPath('data.empresa.ruc', '20100000001')->json('data.id');
+        $this->cotizar(['tercero_id' => null])->assertCreated()->assertJsonPath('data.numero', 2)->assertJsonPath('data.cliente_nombre', 'CONSUMIDOR FINAL');
+        $this->assertSame(10.0, $this->hay($this->producto), 'no reserva stock');
+        $this->llamar('PATCH', "cotizaciones/{$id}/estado", ['estado' => 'aceptada'])->assertOk()->assertJsonPath('data.situacion', 'aceptada');
+
+        $this->falla = 'rechaza';
+        $venta = $this->vender(['cotizacion_id' => $id])->assertCreated()->json('data.id');
+        $this->procesar($venta);
+        $this->assertSame(8.0, $this->hay($this->producto));
+        $this->llamar('GET', "cotizaciones/{$id}")->assertJsonPath('data.situacion', 'facturada')->assertJsonPath('data.comprobante.numero', 'F001-6');
+        $this->llamar('GET', "ventas/comprobantes/{$venta}")->assertJsonPath('data.cotizacion.numero', 1);
+        $this->vender(['cotizacion_id' => $id])->assertJsonValidationErrors(['cotizacion_id' => 'F001-6']);
+        $this->llamar('PATCH', "cotizaciones/{$id}/estado", ['estado' => 'descartada'])->assertUnprocessable();
+        $this->llamar('GET', 'cotizaciones?situacion=facturada')->assertJsonCount(1, 'data');
+        $this->llamar('GET', 'cotizaciones?situacion=pendiente')->assertJsonCount(1, 'data');
+
+        $this->llamar('POST', "ventas/comprobantes/{$venta}/anular")->assertOk();
+        $this->vender(['cotizacion_id' => $id])->assertCreated();
+    }
+
+    public function test_cotizacion_editar_vencer_y_descartar(): void
+    {
+        $this->cotizar(['valida_hasta' => today()->subDay()->toDateString()])->assertJsonValidationErrors('valida_hasta');
+        $id = $this->cotizar(['descuento_global' => ['tipo' => 'porcentaje', 'valor' => 50]])->assertCreated()->assertJsonPath('data.total', '11.80')->json('data.id');
+        $this->travel(8)->days();
+        $this->llamar('GET', 'cotizaciones?situacion=vencida')->assertJsonCount(1, 'data')->assertJsonPath('data.0.situacion', 'vencida');
+        $this->vender(['cotizacion_id' => $id])->assertJsonValidationErrors(['cotizacion_id' => 'venció']);
+        $datos = ['tercero_id' => null, 'valida_hasta' => today()->addDay()->toDateString(), 'items' => [['producto_id' => $this->producto->id, 'cantidad' => 3, 'precio_unitario' => 11.80]]];
+        $this->llamar('PUT', "cotizaciones/{$id}", $datos)->assertOk()->assertJsonPath('data.total', '35.40')->assertJsonCount(1, 'data.items')->assertJsonPath('data.situacion', 'pendiente');
+
+        $vendedor = $this->crearUsuarioConRol($this->empresa, 'Vendedor');
+        $this->llamar('PATCH', "cotizaciones/{$id}/estado", ['estado' => 'descartada'], $vendedor)->assertForbidden();
+        $this->llamar('PATCH', "cotizaciones/{$id}/estado", ['estado' => 'descartada'])->assertOk();
+        $this->llamar('PUT', "cotizaciones/{$id}", $datos)->assertUnprocessable();
+        $this->vender(['cotizacion_id' => $id])->assertJsonValidationErrors('cotizacion_id');
+
+        ['empresa' => $ajena, 'owner' => $otro] = $this->crearEscenario('20100000002');
+        $this->actingAs($otro)->getJson("/api/cotizaciones/{$id}", $this->headersEmpresa($ajena))->assertNotFound();
+    }
+
+    public function test_un_vendedor_factura_el_precio_cotizado_pero_no_lo_rebaja(): void
+    {
+        $vendedor = $this->crearUsuarioConRol($this->empresa, 'Vendedor');
+        $linea = fn (float $cantidad, float $precio, float $descuento = 0) => ['items' => [['producto_id' => $this->producto->id, 'cantidad' => $cantidad, 'precio_unitario' => $precio, 'descuento' => $descuento]]];
+        $this->cotizar($linea(2, 9), $vendedor)->assertJsonValidationErrors('items.0.precio_unitario');
+        $id = $this->cotizar($linea(2, 9, 1))->assertCreated()->json('data.id');
+
+        $this->vender($linea(2, 9, 1), $vendedor)->assertJsonValidationErrors('items.0.precio_unitario');
+
+        // Lo que usa el formulario de cotización
+        $this->llamar('GET', 'cotizaciones/opciones', [], $vendedor)->assertOk()->assertJsonPath('data.listas_precio', []);
+        $this->llamar('GET', 'cotizaciones/productos?search=P1', [], $vendedor)->assertOk()->assertJsonPath('data.0.stock', '10.000000');
+        $this->llamar('POST', 'cotizaciones/calcular', $linea(2, 11.80), $vendedor)->assertOk()->assertJsonPath('data.total', '23.60')->assertJsonPath('data.lineas', ['23.60']);
+        $this->llamar('GET', 'cotizaciones/opciones', [], $this->crearUsuarioConRol($this->empresa, 'Almacenero', 'almacen@test.pe'))->assertForbidden();
+        $vender = fn (array $l) => $this->vender(['cotizacion_id' => $id, ...$l], $vendedor);
+        $vender($linea(2, 8.99))->assertJsonValidationErrors('items.0.precio_unitario');
+        $vender($linea(2, 9, 1.01))->assertJsonValidationErrors('items.0.descuento');
+        $vender($linea(1, 9))->assertJsonValidationErrors('items.0.precio_unitario');
+        $vender($linea(2, 9, 1))->assertCreated()->assertJsonPath('data.total', '16.82');
+    }
+
     public function test_corregir_requiere_permiso(): void
     {
         $id = $this->rechazada();

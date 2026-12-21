@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { ChevronsUpDownIcon, Loader2Icon, PlusIcon } from 'lucide-react'
-import { ventasApi, ventasKeys, type ProductoVenta } from './api'
+import { cotizacionesApi, ventasApi, ventasKeys, type ProductoVenta } from './api'
 import { tercerosApi, tercerosKeys, type Tercero } from '@/features/terceros/api'
 import { Button } from '@/components/ui/button'
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
@@ -22,7 +22,7 @@ interface BuscadorProps<T> {
   onElegir: (item: T) => void
 }
 
-function Buscador<T extends { id: number }>({ trigger, placeholder, queryKey, buscar, fila, excluir = [], cerrarAlElegir, onElegir }: BuscadorProps<T>) {
+export function Buscador<T extends { id: number }>({ trigger, placeholder, queryKey, buscar, fila, excluir = [], cerrarAlElegir, onElegir }: BuscadorProps<T>) {
   const [abierto, setAbierto] = useState(false)
   const [texto, setTexto] = useState('')
   const escrito = texto.trim()
@@ -74,18 +74,21 @@ function Buscador<T extends { id: number }>({ trigger, placeholder, queryKey, bu
   )
 }
 
-export function BuscadorProductoVenta({ almacenId, excluir, onElegir }: { almacenId: number; excluir: number[]; onElegir: (p: ProductoVenta) => void }) {
+/** Sin almacén busca para cotizar: muestra el stock de todos. */
+export function BuscadorProductoVenta({ almacenId, excluir, onElegir }: { almacenId: number | null; excluir: number[]; onElegir: (p: ProductoVenta) => void }) {
   return (
     <Buscador
       trigger={
-        <Button type="button" variant="outline" className="justify-self-start" disabled={!almacenId}>
+        <Button type="button" variant="outline" className="justify-self-start" disabled={almacenId === 0}>
           <PlusIcon />
           Agregar producto
         </Button>
       }
       placeholder="Nombre, código o código de barras"
       queryKey={[...ventasKeys.productos, almacenId]}
-      buscar={(search) => ventasApi.productos({ search, almacen_id: almacenId, per_page: 20 })}
+      buscar={(search) =>
+        almacenId === null ? cotizacionesApi.productos({ search, per_page: 20 }) : ventasApi.productos({ search, almacen_id: almacenId, per_page: 20 })
+      }
       excluir={excluir}
       onElegir={onElegir}
       fila={(p) => (
@@ -106,7 +109,7 @@ export function BuscadorProductoVenta({ almacenId, excluir, onElegir }: { almace
 
 export type ClienteVenta = Pick<Tercero, 'id' | 'tipo_doc' | 'num_doc' | 'razon_social'> & { dias_credito?: number }
 
-export function BuscadorCliente({ id, cliente, vacio, onElegir }: { id: string; cliente: ClienteVenta | null; vacio: string; onElegir: (t: Tercero) => void }) {
+export function BuscadorCliente({ id, cliente, vacio, rol = 'cliente', onElegir }: { id: string; rol?: 'cliente' | 'proveedor'; cliente: ClienteVenta | null; vacio: string; onElegir: (t: Tercero) => void }) {
   return (
     <Buscador
       trigger={
@@ -116,8 +119,8 @@ export function BuscadorCliente({ id, cliente, vacio, onElegir }: { id: string; 
         </Button>
       }
       placeholder="Nombre, RUC o DNI"
-      queryKey={tercerosKeys.todo}
-      buscar={(search) => tercerosApi.listar({ search, rol: 'cliente', activo: 1, per_page: 20, sort: 'razon_social' })}
+      queryKey={[...tercerosKeys.todo, rol]}
+      buscar={(search) => tercerosApi.listar({ search, rol, activo: 1, per_page: 20, sort: 'razon_social' })}
       cerrarAlElegir
       onElegir={onElegir}
       fila={(t) => (

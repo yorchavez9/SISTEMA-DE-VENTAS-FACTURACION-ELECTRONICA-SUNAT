@@ -50,7 +50,7 @@ final class Kardex
 
     /**
      * @param  BigDecimal  $delta  positivo = entrada, negativo = salida
-     * @param  BigDecimal|null  $costo  solo entradas; null = se valoriza al costo promedio actual
+     * @param  BigDecimal|null  $costo  null = se valoriza al costo promedio actual. En una salida, revierte una entrada hecha a ese costo
      */
     public function mover(Stock $stock, BigDecimal $delta, string $motivo, Model $documento, ?int $userId, ?BigDecimal $costo = null): MovimientoInventario
     {
@@ -71,6 +71,15 @@ final class Kardex
             $promedio = $promedio === null || $anterior->isZero()
                 ? $costo
                 : $anterior->multipliedBy($promedio)->plus($delta->multipliedBy($costo))->dividedBy($saldo, self::DECIMALES, RoundingMode::HalfUp);
+        }
+
+        if (! $entrada && $costo !== null && $promedio !== null) {
+            // Se quita justo el valor que entró; si ya se vendió a otro promedio y no alcanza, sale al promedio.
+            $valor = $anterior->multipliedBy($promedio)->minus($delta->abs()->multipliedBy($costo));
+            if (! $valor->isNegative()) {
+                $unitario = $costo;
+                $promedio = $saldo->isZero() ? $promedio : $valor->dividedBy($saldo, self::DECIMALES, RoundingMode::HalfUp);
+            }
         }
 
         $stock->update(['cantidad' => (string) $saldo, 'costo_promedio' => $promedio === null ? null : (string) $promedio]);

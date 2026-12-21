@@ -120,6 +120,7 @@ export interface Comprobante extends Totales {
     total: string
   }[]
   baja?: Baja | null
+  cotizacion?: { id: number; numero: number } | null
   /** En una nota: el comprobante que modifica. */
   afectado?: { id: number; numero: string; tipo_comprobante: string } | null
   des_motivo: string | null
@@ -161,6 +162,8 @@ export const ventasKeys = {
   resumenes: ['ventas', 'resumenes'] as const,
   monitor: ['ventas', 'monitor'] as const,
   bajas: ['ventas', 'bajas'] as const,
+  cotizaciones: ['ventas', 'cotizaciones'] as const,
+  cotizacion: (id: number) => ['ventas', 'cotizacion', id] as const,
 }
 
 async function pedirArchivo(url: string, formato?: string): Promise<Blob> {
@@ -187,8 +190,8 @@ export function guardarArchivo(archivo: Blob, nombre: string) {
 export const ventasApi = {
   opciones: async () => (await http.get<{ data: OpcionesVenta }>('/ventas/opciones')).data.data,
   productos: async (params: ListParams) => (await http.get<Paginated<ProductoVenta>>('/ventas/productos', { params })).data,
-  calcular: async (input: unknown, signal?: AbortSignal) =>
-    (await http.post<{ data: Totales & { lineas: string[] } }>('/ventas/calcular', input, { signal })).data.data,
+  calcular: async (input: unknown, signal?: AbortSignal, tipo: 'venta' | 'cotizacion' = 'venta') =>
+    (await http.post<{ data: Totales & { lineas: string[] } }>(tipo === 'venta' ? '/ventas/calcular' : '/cotizaciones/calcular', input, { signal })).data.data,
   emitir: async (input: unknown, clave: string) =>
     (await http.post<{ data: Comprobante }>('/ventas/comprobantes', input, { headers: { 'Idempotency-Key': clave } })).data.data,
   listar: async (params: ListParams) => (await http.get<Paginated<Comprobante>>('/ventas/comprobantes', { params })).data,
@@ -229,6 +232,52 @@ export function cobradoPorMetodo(c: Pick<Comprobante, 'cobros'>) {
     })
   }
   return [...neto].filter(([, x]) => x.centimos !== 0).map(([metodo, x]) => ({ metodo, monto: (x.centimos / 100).toFixed(2), referencia: x.referencia }))
+}
+
+export type Situacion = 'pendiente' | 'aceptada' | 'vencida' | 'facturada' | 'descartada'
+
+export const SITUACIONES: Record<Situacion, { titulo: string; variante: 'default' | 'secondary' | 'outline' | 'destructive' }> = {
+  pendiente: { titulo: 'Pendiente', variante: 'outline' },
+  aceptada: { titulo: 'Aceptada', variante: 'default' },
+  vencida: { titulo: 'Vencida', variante: 'destructive' },
+  facturada: { titulo: 'Facturada', variante: 'secondary' },
+  descartada: { titulo: 'Descartada', variante: 'secondary' },
+}
+
+export interface Cotizacion extends Omit<Totales, 'detraccion'> {
+  id: number
+  numero: number
+  fecha: string
+  valida_hasta: string
+  situacion: Situacion
+  tercero_id: number | null
+  cliente_tipo_doc: string
+  cliente_num_doc: string
+  cliente_nombre: string
+  cliente_direccion: string | null
+  condiciones: string | null
+  usuario: { id: number; name: string } | null
+  comprobante: { id: number; numero: string } | null
+}
+
+export interface CotizacionDetalle extends Cotizacion {
+  items: NonNullable<Comprobante['items']>
+  empresa: { ruc: string; razon_social: string; nombre_comercial: string | null; direccion: string | null; telefono: string | null; email: string | null }
+}
+
+export const cotizacionesApi = {
+  listar: async (params: ListParams) => (await http.get<Paginated<Cotizacion>>('/cotizaciones', { params })).data,
+  opciones: async () => (await http.get<{ data: Pick<OpcionesVenta, 'listas_precio'> }>('/cotizaciones/opciones')).data.data,
+  productos: async (params: ListParams) => (await http.get<Paginated<ProductoVenta>>('/cotizaciones/productos', { params })).data,
+  ver: async (id: number) => (await http.get<{ data: CotizacionDetalle }>(`/cotizaciones/${id}`)).data.data,
+  guardar: async (id: number | null, input: unknown, clave: string) =>
+    (
+      await (id
+        ? http.put<{ data: CotizacionDetalle }>(`/cotizaciones/${id}`, input)
+        : http.post<{ data: CotizacionDetalle }>('/cotizaciones', input, { headers: { 'Idempotency-Key': clave } }))
+    ).data.data,
+  estado: async (id: number, estado: 'pendiente' | 'aceptada' | 'descartada') =>
+    (await http.patch<{ data: CotizacionDetalle }>(`/cotizaciones/${id}/estado`, { estado })).data.data,
 }
 
 export const resumenesApi = {

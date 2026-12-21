@@ -4,11 +4,13 @@ namespace App\Modules\Ventas\Services;
 
 use App\Core\Tenancy\EmpresaContext;
 use App\Models\Comprobante;
+use App\Models\Cotizacion;
 use App\Models\EmpresaIntegracion;
 use App\Models\MovimientoInventario;
 use App\Models\Serie;
 use App\Models\User;
 use App\Modules\Caja\Services\Tesoreria;
+use App\Modules\Cuentas\Services\Cobranzas;
 use App\Modules\Inventario\Services\Kardex;
 use App\Modules\Saas\Support\LimitesPlan;
 use App\Modules\Ventas\Jobs\EmitirComprobante;
@@ -28,6 +30,7 @@ final class RegistrarVenta
         private readonly LimitesPlan $limites,
         private readonly EmisorSunat $emisor,
         private readonly Tesoreria $tesoreria,
+        private readonly Cobranzas $cobranzas,
     ) {}
 
     /** @param array<string, mixed> $entrada */
@@ -53,6 +56,12 @@ final class RegistrarVenta
 
         $comprobante = DB::transaction(function () use ($empresa, $venta, $user): Comprobante {
             $this->limites->exigirComprobante($empresa);
+            $this->exigirCredito($venta, null, $user);
+            if ($cotizacionId = $venta['cabecera']['cotizacion_id'] ?? null) {
+                // Dos cajeros no pueden facturar la misma cotización.
+                $impedimento = Cotizacion::query()->lockForUpdate()->findOrFail($cotizacionId)->impedimento();
+                abort_if($impedimento !== null, 422, (string) $impedimento);
+            }
             // El bloqueo de la serie garantiza números consecutivos y sin repetir.
             $serie = Serie::query()->lockForUpdate()->findOrFail($venta['serie']->id);
             $serie->correlativo_actual++;
@@ -87,7 +96,7 @@ final class RegistrarVenta
     {
         $previo = Comprobante::findOrFail($id);
         $this->exigirCorregible($previo);
-        $venta = $this->preparador->preparar([...$entrada, 'serie_id' => $previo->serie_id, 'almacen_id' => $previo->almacen_id, 'envio_modo' => null], $user);
+        $venta = $this->preparador->preparar([...$entrada, 'serie_id' => $previo->serie_id, 'almacen_id' => $previo->almacen_id, 'envio_modo' => null, 'cotizacion_id' => null], $user);
 
         $porCobrar = $this->tesoreria->tieneCobros($previo) || ($previo->forma_pago === 'credito' && $this->tesoreria->turnoAbierto($user) !== null);
         if ($venta['pagos'] === null && $porCobrar) {
@@ -98,6 +107,12 @@ final class RegistrarVenta
             $c = Comprobante::query()->lockForUpdate()->findOrFail($id);
             $this->exigirCorregible($c);
             $antes = $c->only(['cliente_num_doc', 'total']);
+            $this->exigirCredito($venta, $c->id, $user);
+            // Si sigue al crédito, lo que el cliente ya pagó se conserva.
+            $sigueAlCredito = $c->forma_pago === 'credito' && $venta['cabecera']['forma_pago'] === 'credito';
+            if ($sigueAlCredito && $this->tesoreria->totalCobrado($c)->isGreaterThan($this->porCobrar($venta))) {
+                throw ValidationException::withMessages(['cuotas' => 'El cliente ya pagó más que el nuevo total. Anule la venta y emita otra.']);
+            }
             $c->update([
                 ...$venta['cabecera'],
                 // Al corregir, la API reenvía el comprobante por separado, aunque antes fuera en un resumen.
@@ -110,7 +125,9 @@ final class RegistrarVenta
             $c->items()->createMany($venta['items']);
             $c->cuotas()->createMany($venta['cuotas']);
             $this->ajustarStock($c, $venta, 'correccion_venta', $user->id);
-            $this->tesoreria->ajustarCobro($c, $venta['pagos'] ?? [], 'correccion', $user);
+            if (! $sigueAlCredito) {
+                $this->tesoreria->ajustarCobro($c, $venta['pagos'] ?? [], 'correccion', $user);
+            }
             activity('ventas')->performedOn($c)->withProperties(['antes' => $antes, 'ahora' => $c->only(array_keys($antes))])->log("Corrección de {$c->numero}");
 
             return $c;
@@ -164,6 +181,20 @@ final class RegistrarVenta
             abort_unless($c->estado === 'anulado' && $this->tesoreria->tieneCobros($c), 422, 'Esta venta no tiene dinero por devolver.');
             $this->tesoreria->ajustarCobro($c, [], 'anulacion', $user);
         }, 3);
+    }
+
+    /** @param array<string, mixed> $venta */
+    private function exigirCredito(array $venta, ?int $comprobanteId, User $user): void
+    {
+        if ($venta['cabecera']['forma_pago'] === 'credito') {
+            $this->cobranzas->exigirCredito($venta['cabecera']['tercero_id'], (string) $this->porCobrar($venta), $comprobanteId, $user);
+        }
+    }
+
+    /** @param array<string, mixed> $venta */
+    private function porCobrar(array $venta): BigDecimal
+    {
+        return array_reduce($venta['cuotas'], fn (BigDecimal $s, array $q) => $s->plus($q['monto']), BigDecimal::zero());
     }
 
     private function exigirCorregible(Comprobante $c): void

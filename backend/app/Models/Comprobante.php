@@ -40,7 +40,7 @@ class Comprobante extends Model
     ];
 
     protected $fillable = [
-        'sucursal_id', 'almacen_id', 'serie_id', 'afectado_id', 'cod_motivo', 'des_motivo', 'tipo_comprobante', 'serie', 'correlativo', 'numero', 'fecha_emision',
+        'sucursal_id', 'almacen_id', 'serie_id', 'cotizacion_id', 'afectado_id', 'cod_motivo', 'des_motivo', 'tipo_comprobante', 'serie', 'correlativo', 'numero', 'fecha_emision',
         'fecha_vencimiento', 'moneda', 'forma_pago', 'tercero_id', 'cliente_tipo_doc', 'cliente_num_doc', 'cliente_nombre',
         'cliente_direccion', 'gravadas', 'exoneradas', 'inafectas', 'descuentos', 'isc', 'igv', 'icbper', 'total', 'tasa_igv',
         'detraccion', 'observacion', 'estado', 'envio_modo', 'sunat_estado', 'sunat_codigo', 'sunat_mensaje', 'sunat_notas',
@@ -84,6 +84,11 @@ class Comprobante extends Model
     public function usuario(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');
+    }
+
+    public function cotizacion(): BelongsTo
+    {
+        return $this->belongsTo(Cotizacion::class);
     }
 
     /** En una nota: la factura o boleta que modifica. */

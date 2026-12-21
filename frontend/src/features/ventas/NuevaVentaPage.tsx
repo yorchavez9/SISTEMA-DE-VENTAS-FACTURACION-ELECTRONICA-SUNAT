@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useFieldArray, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -7,7 +7,7 @@ import { isAxiosError } from 'axios'
 import { Trash2Icon, UserPlusIcon, XIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { z } from 'zod'
-import { cobradoPorMetodo, corregible, FACTURA, precioDe, TIPOS_COMPROBANTE, ventasApi, ventasKeys, type Comprobante, type OpcionesVenta } from './api'
+import { cobradoPorMetodo, corregible, cotizacionesApi, FACTURA, precioDe, TIPOS_COMPROBANTE, ventasApi, ventasKeys, type Comprobante, type CotizacionDetalle, type OpcionesVenta } from './api'
 import { ResumenTotales } from './ResumenTotales'
 import { useCalculo } from './use-calculo'
 import { BuscadorCliente, BuscadorProductoVenta, type ClienteVenta } from './Selectores'
@@ -106,10 +106,19 @@ export function CorregirVentaPage() {
 }
 
 export function NuevaVentaPage() {
-  return <VentaPage />
+  const id = Number(useSearchParams()[0].get('cotizacion')) || null
+  const q = useQuery({ queryKey: ventasKeys.cotizacion(id ?? 0), queryFn: () => cotizacionesApi.ver(id ?? 0), enabled: id !== null, staleTime: 0 })
+  if (id === null) return <VentaPage key="nueva" />
+  if (q.error)
+    return (
+      <Alert variant="destructive">
+        <AlertDescription>{mensajeError(q.error)}</AlertDescription>
+      </Alert>
+    )
+  return q.data && q.isFetchedAfterMount ? <VentaPage key={id} cotizacion={q.data} /> : <Skeleton className="h-64" />
 }
 
-function VentaPage({ correccion: c }: { correccion?: Comprobante }) {
+function VentaPage({ correccion: c, cotizacion }: { correccion?: Comprobante; cotizacion?: CotizacionDetalle }) {
   const opciones = useQuery({ queryKey: ventasKeys.opciones, queryFn: ventasApi.opciones, staleTime: 0 })
   const o = opciones.data
 
@@ -121,7 +130,10 @@ function VentaPage({ correccion: c }: { correccion?: Comprobante }) {
           descripcion="Conserva su número, fecha y almacén. Al guardar se vuelve a enviar a SUNAT."
         />
       ) : (
-        <PageHeader titulo="Nueva venta" descripcion="Emite una factura o boleta y descuenta el stock." />
+        <PageHeader
+          titulo={cotizacion ? `Facturar cotización ${cotizacion.numero}` : 'Nueva venta'}
+          descripcion="Emite una factura o boleta y descuenta el stock."
+        />
       )}
       {c && (c.envio_error ?? c.sunat_mensaje) && (
         <Alert variant="destructive">
@@ -146,19 +158,21 @@ function VentaPage({ correccion: c }: { correccion?: Comprobante }) {
           </AlertDescription>
         </Alert>
       ) : (
-        <Formulario opciones={o} />
+        <Formulario opciones={o} cotizacion={cotizacion} />
       )}
     </>
   )
 }
 
-function Formulario({ opciones: o, correccion: c }: { opciones: OpcionesVenta; correccion?: Comprobante }) {
+function Formulario({ opciones: o, correccion: c, cotizacion }: { opciones: OpcionesVenta; correccion?: Comprobante; cotizacion?: CotizacionDetalle }) {
+  /** De dónde salen los datos iniciales. */
+  const base = c ?? cotizacion
   const { puede } = useSesion()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const clave = useRef(nuevaIdempotencyKey())
   const [cliente, setCliente] = useState<ClienteVenta | null>(
-    c?.tercero_id ? { id: c.tercero_id, tipo_doc: c.cliente_tipo_doc, num_doc: c.cliente_num_doc, razon_social: c.cliente_nombre } : null,
+    base?.tercero_id ? { id: base.tercero_id, tipo_doc: base.cliente_tipo_doc, num_doc: base.cliente_num_doc, razon_social: base.cliente_nombre } : null,
   )
   const [nuevoCliente, setNuevoCliente] = useState(false)
   const [porConfirmar, setPorConfirmar] = useState<FormValues | null>(null)
@@ -167,19 +181,19 @@ function Formulario({ opciones: o, correccion: c }: { opciones: OpcionesVenta; c
     const sucursal = o.series.find((s) => String(s.id) === serieId)?.sucursal_id
     return o.almacenes.filter((a) => a.sucursal_id === sucursal)
   }
-  const serieInicial = String(c?.serie_id ?? (o.series.find((s) => s.tipo_comprobante !== FACTURA) ?? o.series[0]).id)
+  const serieInicial = String(c?.serie_id ?? (o.series.find((s) => (s.tipo_comprobante === FACTURA) === (cotizacion?.cliente_tipo_doc === '6')) ?? o.series[0]).id)
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
       serie_id: serieInicial,
       almacen_id: String(c?.almacen_id ?? almacenesDe(serieInicial)[0]?.id ?? ''),
       lista_precio_id: SIN_LISTA,
-      tercero_id: c?.tercero_id ?? null,
+      tercero_id: base?.tercero_id ?? null,
       envio_modo: o.boleta_envio,
       descuento_global: { tipo: 'porcentaje', valor: '' },
       forma_pago: c?.forma_pago ?? 'contado',
       observacion: c?.observacion ?? '',
-      items: (c?.items ?? []).map((i) => ({
+      items: (base?.items ?? []).map((i) => ({
         producto_id: i.producto_id,
         sku: i.codigo,
         nombre: i.descripcion,
@@ -196,6 +210,7 @@ function Formulario({ opciones: o, correccion: c }: { opciones: OpcionesVenta; c
     },
   })
   const { control, setValue } = form
+  const entradaDe = (x: FormValues) => ({ ...aEntrada(x), ...(cotizacion && { cotizacion_id: cotizacion.id }) })
   const items = useFieldArray({ control, name: 'items' })
   const cuotas = useFieldArray({ control, name: 'cuotas' })
   const v = useWatch({ control }) as FormValues
@@ -206,7 +221,7 @@ function Formulario({ opciones: o, correccion: c }: { opciones: OpcionesVenta; c
 
   const calculable = schema.shape.items.safeParse(v.items).success && schema.shape.descuento_global.safeParse(v.descuento_global).success && v.almacen_id !== ''
   const { totales, alDia, porPagar, error: errorCalculo } = useCalculo(
-    calculable ? { ...aEntrada(v), tercero_id: null, observacion: null, forma_pago: 'contado', cuotas: [] } : null,
+    calculable ? { ...entradaDe(v), tercero_id: null, observacion: null, forma_pago: 'contado', cuotas: [] } : null,
   )
   // Con turno de caja abierto se indica cómo se cobró. Al corregir, solo si ya se había cobrado en caja o antes era al crédito.
   const cobrosPrevios = c ? cobradoPorMetodo(c) : []
@@ -245,7 +260,7 @@ function Formulario({ opciones: o, correccion: c }: { opciones: OpcionesVenta; c
     try {
       const guardado = c
         ? await ventasApi.corregir(c.id, { ...aEntrada(porConfirmar), pagos })
-        : await ventasApi.emitir({ ...aEntrada(porConfirmar), pagos, envio_modo: factura ? null : porConfirmar.envio_modo }, clave.current)
+        : await ventasApi.emitir({ ...entradaDe(porConfirmar), pagos, envio_modo: factura ? null : porConfirmar.envio_modo }, clave.current)
       queryClient.invalidateQueries({ queryKey: ventasKeys.todo })
       queryClient.invalidateQueries({ queryKey: inventarioKeys.todo })
       queryClient.invalidateQueries({ queryKey: cajaKeys.todo })

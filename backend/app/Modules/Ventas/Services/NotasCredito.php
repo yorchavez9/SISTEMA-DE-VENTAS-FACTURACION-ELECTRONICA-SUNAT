@@ -9,6 +9,7 @@ use App\Models\ComprobanteItem;
 use App\Models\Serie;
 use App\Models\User;
 use App\Modules\Caja\Services\Tesoreria;
+use App\Modules\Cuentas\Services\Cobranzas;
 use App\Modules\Inventario\Services\Kardex;
 use App\Modules\Saas\Support\LimitesPlan;
 use App\Modules\Ventas\Jobs\EmitirComprobante;
@@ -44,6 +45,7 @@ final class NotasCredito
         private readonly Kardex $kardex,
         private readonly LimitesPlan $limites,
         private readonly Tesoreria $tesoreria,
+        private readonly Cobranzas $cobranzas,
     ) {}
 
     /**
@@ -142,12 +144,10 @@ final class NotasCredito
         if ($nota->estado !== 'emitido' || $nota->sunat_estado !== Comprobante::ACEPTADO || $this->tesoreria->tieneCobros($nota)) {
             return $cero;
         }
-        $c = $nota->afectado()->firstOrFail();
-        // Lo devuelto por otras notas figura en negativo.
-        $queda = $c->notas()->get()->reduce(fn (BigDecimal $s, Comprobante $n) => $s->plus($this->tesoreria->totalCobrado($n)), $this->tesoreria->totalCobrado($c));
-        $queda = BigDecimal::max($queda, $cero);
+        // Al crédito, la nota reduce primero la deuda; solo se devuelve lo que el cliente haya pagado de más.
+        $aFavor = BigDecimal::max($this->cobranzas->saldo($nota->afectado()->firstOrFail())->negated(), $cero);
 
-        return BigDecimal::min($queda, $nota->total)->toScale(2);
+        return BigDecimal::min($aFavor, $nota->total)->toScale(2);
     }
 
     public function devolverDinero(int $notaId, string $metodo, ?string $referencia, User $user): void

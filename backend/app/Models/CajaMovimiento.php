@@ -17,7 +17,7 @@ class CajaMovimiento extends Model
 
     protected $table = 'caja_movimientos';
 
-    protected $fillable = ['caja_turno_id', 'tipo', 'origen', 'metodo', 'monto', 'concepto', 'referencia', 'comprobante_id', 'user_id'];
+    protected $fillable = ['caja_turno_id', 'tipo', 'origen', 'metodo', 'monto', 'concepto', 'referencia', 'comprobante_id', 'compra_id', 'user_id'];
 
     protected function casts(): array
     {

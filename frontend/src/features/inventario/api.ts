@@ -66,6 +66,8 @@ export const MOTIVOS: Record<string, string> = {
   correccion_venta: 'Corrección de venta',
   anulacion_venta: 'Anulación de venta',
   nota_credito: 'Devolución por nota de crédito',
+  compra: 'Compra',
+  anulacion_compra: 'Anulación de compra',
 }
 
 export const inventarioKeys = {

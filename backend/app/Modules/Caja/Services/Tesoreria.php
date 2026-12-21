@@ -5,6 +5,7 @@ namespace App\Modules\Caja\Services;
 use App\Models\Caja;
 use App\Models\CajaMovimiento;
 use App\Models\CajaTurno;
+use App\Models\Compra;
 use App\Models\Comprobante;
 use App\Models\User;
 use Brick\Math\BigDecimal;
@@ -99,6 +100,51 @@ final class Tesoreria
         $this->planear($c, [], $user, false);
     }
 
+    /** Cobro de una venta al crédito. Debe llamarse dentro de una transacción. */
+    public function registrarCobranza(Comprobante $c, string $metodo, BigDecimal $monto, ?string $referencia, User $user): CajaMovimiento
+    {
+        return $this->exigirTurno($user, true)->movimientos()->create([
+            'tipo' => 'ingreso', 'origen' => 'cobranza', 'metodo' => $metodo, 'monto' => (string) $monto, 'concepto' => "Cobranza de {$c->numero}",
+            'referencia' => $referencia, 'comprobante_id' => $c->id, 'user_id' => $user->id,
+        ]);
+    }
+
+    /** Pago a un proveedor. Debe llamarse dentro de una transacción. */
+    public function registrarPago(Compra $c, string $metodo, BigDecimal $monto, ?string $referencia, User $user, string $campo): CajaMovimiento
+    {
+        $turno = $this->exigirTurno($user, true);
+        if ($metodo === CajaMovimiento::EFECTIVO) {
+            $this->exigirEfectivo($turno, $monto, $campo);
+        }
+
+        return $turno->movimientos()->create([
+            'tipo' => 'egreso', 'origen' => 'pago', 'metodo' => $metodo, 'monto' => (string) $monto, 'concepto' => "Pago de compra {$c->numero}",
+            'referencia' => $referencia, 'compra_id' => $c->id, 'user_id' => $user->id,
+        ]);
+    }
+
+    /** Al anular una compra, lo pagado vuelve al turno de quien anula, por los mismos medios. */
+    public function devolverPagos(Compra $c, User $user): void
+    {
+        $pagado = $this->pagado($c);
+        if ($pagado === []) {
+            return;
+        }
+        $turno = $this->exigirTurno($user, true);
+        foreach ($pagado as $metodo => $monto) {
+            $turno->movimientos()->create([
+                'tipo' => 'ingreso', 'origen' => 'anulacion', 'metodo' => $metodo, 'monto' => (string) $monto,
+                'concepto' => "Anulación de compra {$c->numero}", 'compra_id' => $c->id, 'user_id' => $user->id,
+            ]);
+        }
+    }
+
+    /** @return array<string, BigDecimal> neto pagado por medio, sin los que quedaron en cero */
+    public function pagado(Compra $c): array
+    {
+        return array_map(fn (BigDecimal $m) => $m->negated(), $this->neto($c->pagos()->get()));
+    }
+
     /** Devuelve dinero al cliente por una nota de crédito. Debe llamarse dentro de una transacción. */
     public function registrarDevolucion(Comprobante $nota, string $metodo, BigDecimal $monto, ?string $referencia, User $user): void
     {
@@ -172,8 +218,17 @@ final class Tesoreria
     /** @return array<string, BigDecimal> neto cobrado por medio de pago, sin los que quedaron en cero */
     private function cobrado(Comprobante $c): array
     {
+        return $this->neto($c->cobros()->get());
+    }
+
+    /**
+     * @param  iterable<CajaMovimiento>  $movimientos
+     * @return array<string, BigDecimal> ingresos menos egresos por medio
+     */
+    private function neto(iterable $movimientos): array
+    {
         $neto = [];
-        foreach ($c->cobros()->get() as $m) {
+        foreach ($movimientos as $m) {
             $neto[$m->metodo] = ($neto[$m->metodo] ?? BigDecimal::zero())->plus($m->tipo === 'ingreso' ? $m->monto : '-'.$m->monto);
         }
 

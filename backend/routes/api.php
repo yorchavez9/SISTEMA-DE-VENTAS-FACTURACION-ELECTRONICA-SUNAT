@@ -7,6 +7,9 @@ use App\Modules\Caja\Http\Controllers\TurnoController;
 use App\Modules\Catalogo\Http\Controllers\ClasificacionController;
 use App\Modules\Catalogo\Http\Controllers\ProductoController;
 use App\Modules\Catalogo\Http\Controllers\ProductoSunatController;
+use App\Modules\Compras\Http\Controllers\CompraController;
+use App\Modules\Cuentas\Http\Controllers\CobrarController;
+use App\Modules\Cuentas\Http\Controllers\PagarController;
 use App\Modules\Empresas\Http\Controllers\ConsultaTokenController;
 use App\Modules\Empresas\Http\Controllers\EmpresaController;
 use App\Modules\Empresas\Http\Controllers\IntegracionController;
@@ -26,6 +29,7 @@ use App\Modules\Seguridad\Http\Controllers\UsuarioController;
 use App\Modules\Terceros\Http\Controllers\TerceroController;
 use App\Modules\Ventas\Http\Controllers\BajaController;
 use App\Modules\Ventas\Http\Controllers\ComprobanteController;
+use App\Modules\Ventas\Http\Controllers\CotizacionController;
 use App\Modules\Ventas\Http\Controllers\MonitorController;
 use App\Modules\Ventas\Http\Controllers\NotaCreditoController;
 use App\Modules\Ventas\Http\Controllers\ResumenController;
@@ -181,6 +185,47 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
         Route::post('turnos', 'abrir')->middleware('can:caja.abrir');
         Route::post('turnos/{id}/cerrar', 'cerrar')->middleware('can:caja.cerrar')->whereNumber('id');
         Route::post('movimientos', 'registrar')->middleware(['can:caja.movimientos', 'idempotente']);
+    });
+
+    // Compras y cuentas por pagar
+    Route::controller(CompraController::class)->prefix('compras')->group(function () {
+        Route::get('/', 'index')->middleware('can:compras.ver');
+        Route::middleware('can:compras.crear')->group(function () {
+            Route::get('opciones', 'opciones');
+            Route::get('productos', 'productos');
+            Route::post('/', 'store')->middleware('idempotente');
+        });
+        Route::get('{id}', 'show')->whereNumber('id'); // compras.ver o cuentas.ver
+        Route::post('{id}/anular', 'anular')->whereNumber('id')->middleware('can:compras.anular');
+    });
+    Route::controller(PagarController::class)->prefix('cuentas/pagar')->group(function () {
+        Route::get('/', 'index')->middleware('can:cuentas.ver');
+        Route::get('resumen', 'resumen')->middleware('can:cuentas.ver');
+        Route::post('{id}/pagos', 'pagar')->whereNumber('id')->middleware(['can:cuentas.pagar', 'idempotente']);
+    });
+
+    // Cuentas por cobrar
+    Route::controller(CobrarController::class)->prefix('cuentas/cobrar')->group(function () {
+        Route::middleware('can:cuentas.ver')->group(function () {
+            Route::get('/', 'index');
+            Route::get('resumen', 'resumen');
+            Route::get('{id}', 'show')->whereNumber('id');
+        });
+        Route::post('{id}/cobros', 'cobrar')->whereNumber('id')->middleware(['can:cuentas.cobrar', 'idempotente']);
+    });
+
+    // Cotizaciones
+    Route::controller(CotizacionController::class)->prefix('cotizaciones')->group(function () {
+        Route::get('/', 'index')->middleware('can:cotizaciones.ver');
+        Route::middleware('can:cotizaciones.ver')->group(function () {
+            Route::get('opciones', 'opciones');
+            Route::post('calcular', 'calcular');
+            Route::get('productos', [ComprobanteController::class, 'productos']);
+        });
+        Route::post('/', 'store')->middleware(['can:cotizaciones.crear', 'idempotente']);
+        Route::get('{id}', 'show')->whereNumber('id'); // cotizaciones.ver o ventas.crear
+        Route::put('{id}', 'update')->whereNumber('id')->middleware('can:cotizaciones.editar');
+        Route::patch('{id}/estado', 'estado')->whereNumber('id'); // permiso según el estado
     });
 
     // Ventas

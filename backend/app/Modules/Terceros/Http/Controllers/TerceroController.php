@@ -5,7 +5,9 @@ namespace App\Modules\Terceros\Http\Controllers;
 use App\Core\Http\ListQuery;
 use App\Http\Controllers\Controller;
 use App\Integrations\ApisPeru\ConsultaDocumento;
+use App\Models\Compra;
 use App\Models\Comprobante;
+use App\Models\Cotizacion;
 use App\Models\Tercero;
 use App\Modules\Terceros\Support\ValidadorTercero;
 use Illuminate\Http\JsonResponse;
@@ -47,6 +49,8 @@ final class TerceroController extends Controller
     {
         $tercero = Tercero::findOrFail($id);
         abort_if(Comprobante::query()->where('tercero_id', $id)->exists(), 422, 'Tiene comprobantes emitidos. Desactívelo en lugar de eliminarlo.');
+        abort_if(Compra::query()->where('tercero_id', $id)->exists(), 422, 'Tiene compras registradas. Desactívelo en lugar de eliminarlo.');
+        abort_if(Cotizacion::query()->where('tercero_id', $id)->exists(), 422, 'Tiene cotizaciones. Desactívelo en lugar de eliminarlo.');
         $tercero->delete();
 
         return response()->json(['message' => 'Registro eliminado.']);

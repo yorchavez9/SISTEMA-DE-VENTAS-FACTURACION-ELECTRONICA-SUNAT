@@ -6,6 +6,7 @@ use App\Core\Tenancy\EmpresaContext;
 use App\Models\Almacen;
 use App\Models\CajaMovimiento;
 use App\Models\Comprobante;
+use App\Models\Cotizacion;
 use App\Models\EmpresaIntegracion;
 use App\Models\Producto;
 use App\Models\Serie;
@@ -19,6 +20,7 @@ use Brick\Math\RoundingMode;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Exists;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
@@ -53,8 +55,69 @@ final class PreparadorVenta
             $this->error('almacen_id', 'El almacén debe ser de la misma sucursal que la serie.');
         }
 
+        $cotizacion = isset($d['cotizacion_id']) ? Cotizacion::query()->with(['items', 'comprobante'])->findOrFail($d['cotizacion_id']) : null;
+        if ($impedimento = $cotizacion?->impedimento()) {
+            $this->error('cotizacion_id', $impedimento);
+        }
+
+        [$productos, $items, $t, $tasa] = $this->lineas($d, $user, $cotizacion);
+
+        $detraccion = $factura ? $this->detraccion($productos, BigDecimal::of($t['total']), $completa) : null;
+        $cabecera = [
+            ...$this->importes($t), 'tasa_igv' => $tasa, 'detraccion' => $detraccion,
+        ];
+        $cuotas = [];
+        $pagos = null;
+        if ($completa) {
+            $porPagar = BigDecimal::of($t['total'])->minus($detraccion['monto'] ?? 0);
+            $cuotas = $this->cuotas($d, $porPagar);
+            $pagos = $this->pagos($d, $porPagar);
+            $cabecera += [
+                ...$this->cliente($d['tercero_id'] ?? null, $factura, BigDecimal::of($t['total'])),
+                'almacen_id' => $d['almacen_id'], 'sucursal_id' => $serie->sucursal_id, 'tipo_comprobante' => $tipo,
+                'envio_modo' => $this->envioModo($d['envio_modo'] ?? null, $factura), 'forma_pago' => $d['forma_pago'], 'observacion' => $d['observacion'] ?? null,
+                ...($cotizacion ? ['cotizacion_id' => $cotizacion->id] : []),
+                'fecha_vencimiento' => $cuotas === [] ? null : max(array_column($cuotas, 'fecha_pago')),
+            ];
+        }
+
+        return [
+            'serie' => $serie, 'cabecera' => $cabecera, 'items' => $items, 'cuotas' => $cuotas, 'pagos' => $pagos,
+            'controla_stock' => array_map(fn (array $i) => $productos[$i['producto_id']]->tipo === 'bien', $items),
+        ];
+    }
+
+    /**
+     * Una cotización usa los mismos precios, descuentos e impuestos que una venta, sin serie, almacén ni pago.
+     *
+     * @param  array<string, mixed>  $entrada
+     * @param  bool  $completa  false en la vista previa
+     * @return array{cabecera: array<string, mixed>, items: list<array<string, mixed>>}
+     */
+    public function cotizar(array $entrada, User $user, bool $completa = true): array
+    {
+        $d = Validator::make($entrada, [
+            ...$this->reglasLineas(),
+            'valida_hasta' => [$completa ? 'required' : 'nullable', 'date_format:Y-m-d', 'after_or_equal:today'],
+            'condiciones' => ['nullable', 'string', 'max:500'],
+        ], [], ['valida_hasta' => 'vigencia', 'condiciones' => 'condiciones'])->validate();
+        [, $items, $t, $tasa] = $this->lineas($d, $user, null);
+
+        return ['items' => $items, 'cabecera' => [
+            ...$this->importes($t), 'tasa_igv' => $tasa,
+            ...$this->datosCliente(isset($d['tercero_id']) ? Tercero::query()->findOrFail($d['tercero_id']) : null),
+            ...($completa ? ['valida_hasta' => $d['valida_hasta'], 'condiciones' => $d['condiciones'] ?? null] : []),
+        ]];
+    }
+
+    /**
+     * @param  array<string, mixed>  $d
+     * @return array{0: Collection<int, Producto>, 1: list<array<string, mixed>>, 2: array<string, string>, 3: string} productos, líneas, totales y tasa de IGV
+     */
+    private function lineas(array $d, User $user, ?Cotizacion $cotizacion): array
+    {
         $productos = Producto::query()->with('precios')->findMany(array_column($d['items'], 'producto_id'))->keyBy('id');
-        $items = $this->items($d, $productos, $user);
+        $items = $this->items($d, $productos, $user, $cotizacion);
         $tasa = $this->tasaIgv();
         $calculo = $this->calcular($items, $tasa);
         if ($global = $d['descuento_global'] ?? null) {
@@ -74,29 +137,38 @@ final class PreparadorVenta
             $this->error('items', 'El total debe ser mayor que cero.');
         }
 
-        $detraccion = $factura ? $this->detraccion($productos, BigDecimal::of($t['total']), $completa) : null;
-        $cabecera = [
-            ...array_intersect_key($t, array_flip(['gravadas', 'exoneradas', 'inafectas', 'descuentos', 'isc', 'igv', 'icbper', 'total'])),
-            'tasa_igv' => $tasa, 'detraccion' => $detraccion,
-        ];
-        $cuotas = [];
-        $pagos = null;
-        if ($completa) {
-            $porPagar = BigDecimal::of($t['total'])->minus($detraccion['monto'] ?? 0);
-            $cuotas = $this->cuotas($d, $porPagar);
-            $pagos = $this->pagos($d, $porPagar);
-            $cabecera += [
-                ...$this->cliente($d['tercero_id'] ?? null, $factura, BigDecimal::of($t['total'])),
-                'almacen_id' => $d['almacen_id'], 'sucursal_id' => $serie->sucursal_id, 'tipo_comprobante' => $tipo,
-                'envio_modo' => $this->envioModo($d['envio_modo'] ?? null, $factura), 'forma_pago' => $d['forma_pago'], 'observacion' => $d['observacion'] ?? null,
-                'fecha_vencimiento' => $cuotas === [] ? null : max(array_column($cuotas, 'fecha_pago')),
-            ];
-        }
+        return [$productos, $items, $t, $tasa];
+    }
 
+    /**
+     * @param  array<string, string>  $totales
+     * @return array<string, string>
+     */
+    private function importes(array $totales): array
+    {
+        return array_intersect_key($totales, array_flip(['gravadas', 'exoneradas', 'inafectas', 'descuentos', 'isc', 'igv', 'icbper', 'total']));
+    }
+
+    /** @return array<string, list<mixed>> cliente, productos y descuentos: comunes a ventas y cotizaciones */
+    private function reglasLineas(): array
+    {
         return [
-            'serie' => $serie, 'cabecera' => $cabecera, 'items' => $items, 'cuotas' => $cuotas, 'pagos' => $pagos,
-            'controla_stock' => array_map(fn (array $i) => $productos[$i['producto_id']]->tipo === 'bien', $items),
+            'tercero_id' => ['nullable', 'integer', $this->propio('terceros')->where('activo', true)->where('es_cliente', true)],
+            'lista_precio_id' => ['nullable', 'integer', $this->propio('listas_precio')],
+            'descuento_global' => ['nullable', 'array:tipo,valor'],
+            'descuento_global.tipo' => ['required_with:descuento_global', Rule::in(['porcentaje', 'monto'])],
+            'descuento_global.valor' => ['required_with:descuento_global', 'numeric', 'decimal:0,2', 'gt:0', 'max:999999999'],
+            'items' => ['required', 'array', 'list', 'min:1', 'max:200'],
+            'items.*.producto_id' => ['required', 'integer', 'distinct', $this->propio('productos')->where('activo', true)],
+            'items.*.cantidad' => ['required', 'numeric', 'decimal:0,6', 'gt:0', 'max:999999999'],
+            'items.*.precio_unitario' => ['required', 'numeric', 'decimal:0,6', 'gt:0', 'max:999999999'],
+            'items.*.descuento' => ['nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:999999999'],
         ];
+    }
+
+    private function propio(string $tabla): Exists
+    {
+        return Rule::exists($tabla, 'id')->where('empresa_id', $this->context->id());
     }
 
     /**
@@ -105,14 +177,12 @@ final class PreparadorVenta
      */
     private function validar(array $entrada): array
     {
-        $propio = fn (string $tabla) => Rule::exists($tabla, 'id')->where('empresa_id', $this->context->id());
-
         return Validator::make($entrada, [
-            'serie_id' => ['required', 'integer', $propio('series')->where('activo', true)
+            ...$this->reglasLineas(),
+            'cotizacion_id' => ['nullable', 'integer', $this->propio('cotizaciones')],
+            'serie_id' => ['required', 'integer', $this->propio('series')->where('activo', true)
                 ->where(fn ($q) => $q->whereIn('tipo_comprobante', [Comprobante::FACTURA, Comprobante::BOLETA]))],
-            'almacen_id' => ['required', 'integer', $propio('almacenes')->where('activo', true)],
-            'tercero_id' => ['nullable', 'integer', $propio('terceros')->where('activo', true)->where('es_cliente', true)],
-            'lista_precio_id' => ['nullable', 'integer', $propio('listas_precio')],
+            'almacen_id' => ['required', 'integer', $this->propio('almacenes')->where('activo', true)],
             'forma_pago' => ['required', Rule::in(['contado', 'credito'])],
             'envio_modo' => ['nullable', Rule::in(['individual', 'resumen'])],
             'observacion' => ['nullable', 'string', 'max:250'],
@@ -123,14 +193,6 @@ final class PreparadorVenta
             'pagos.*.metodo' => ['required', 'distinct', Rule::in(CajaMovimiento::METODOS)],
             'pagos.*.monto' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:999999999'],
             'pagos.*.referencia' => ['nullable', 'string', 'max:50'],
-            'descuento_global' => ['nullable', 'array:tipo,valor'],
-            'descuento_global.tipo' => ['required_with:descuento_global', Rule::in(['porcentaje', 'monto'])],
-            'descuento_global.valor' => ['required_with:descuento_global', 'numeric', 'decimal:0,2', 'gt:0', 'max:999999999'],
-            'items' => ['required', 'array', 'list', 'min:1', 'max:200'],
-            'items.*.producto_id' => ['required', 'integer', 'distinct', $propio('productos')->where('activo', true)],
-            'items.*.cantidad' => ['required', 'numeric', 'decimal:0,6', 'gt:0', 'max:999999999'],
-            'items.*.precio_unitario' => ['required', 'numeric', 'decimal:0,6', 'gt:0', 'max:999999999'],
-            'items.*.descuento' => ['nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:999999999'],
         ])->validate();
     }
 
@@ -139,8 +201,9 @@ final class PreparadorVenta
      * @param  Collection<int, Producto>  $productos
      * @return list<array<string, mixed>>
      */
-    private function items(array $d, Collection $productos, User $user): array
+    private function items(array $d, Collection $productos, User $user, ?Cotizacion $cotizacion): array
     {
+        $cotizados = $cotizacion?->items->keyBy('producto_id');
         $empresa = $this->context->require();
         $rebaja = $user->can('ventas.descuento_extra');
         $items = [];
@@ -164,10 +227,14 @@ final class PreparadorVenta
             }
             if (! $rebaja) {
                 $minimo = $this->precioAutorizado($p, $cantidad, $d['lista_precio_id'] ?? null);
+                // Lo cotizado ya lo autorizó quien cotizó, si se lleva al menos esa cantidad.
+                $pactado = $cotizados?->get($p->id);
+                $pactado = $pactado !== null && $cantidad->isGreaterThanOrEqualTo($pactado->cantidad) ? $pactado : null;
+                $minimo = $pactado === null ? $minimo : BigDecimal::min($minimo, $pactado->precio_unitario);
                 if (BigDecimal::of((string) $x['precio_unitario'])->isLessThan($minimo)) {
                     $errores["items.{$i}.precio_unitario"] = 'No puede vender por debajo de '.$minimo->toScale(2, RoundingMode::HalfUp).'.';
                 }
-                if (! BigDecimal::of($descuento)->isZero()) {
+                if (BigDecimal::of($descuento)->isGreaterThan($pactado->descuento ?? 0)) {
                     $errores["items.{$i}.descuento"] = 'No tiene permiso para dar descuentos.';
                 }
             }
@@ -269,6 +336,12 @@ final class PreparadorVenta
             $this->error('tercero_id', "Desde S/ {$limite} la boleta debe identificar al cliente con su documento.");
         }
 
+        return $this->datosCliente($t);
+    }
+
+    /** @return array<string, mixed> */
+    private function datosCliente(?Tercero $t): array
+    {
         return $t === null ? ['tercero_id' => null, ...self::CONSUMIDOR_FINAL] : [
             'tercero_id' => $t->id, 'cliente_tipo_doc' => $t->tipo_doc, 'cliente_num_doc' => $t->num_doc,
             'cliente_nombre' => $t->razon_social, 'cliente_direccion' => $t->direccion,

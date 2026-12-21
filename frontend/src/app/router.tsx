@@ -13,6 +13,13 @@ import { CajaPage } from '@/features/caja/CajaPage'
 import { PosPage } from '@/features/pos/PosPage'
 import { BajasPage } from '@/features/ventas/BajasPage'
 import { NotasPage } from '@/features/ventas/NotasPage'
+import { ComprasPage } from '@/features/compras/ComprasPage'
+import { NuevaCompraPage } from '@/features/compras/NuevaCompraPage'
+import { PorPagarPage } from '@/features/compras/PorPagarPage'
+import { PorCobrarPage } from '@/features/cuentas/PorCobrarPage'
+import { CotizacionesPage } from '@/features/ventas/CotizacionesPage'
+import { CotizacionFormPage } from '@/features/ventas/CotizacionFormPage'
+import { CotizacionImprimirPage } from '@/features/ventas/CotizacionImprimirPage'
 import { ComprobantesPage } from '@/features/ventas/ComprobantesPage'
 import { MonitorPage } from '@/features/ventas/MonitorPage'
 import { CorregirVentaPage, NuevaVentaPage } from '@/features/ventas/NuevaVentaPage'
@@ -36,6 +43,15 @@ export const router = createBrowserRouter([
   {
     element: <RequireAuth />,
     children: [
+      // Sin menú, para imprimir
+      {
+        path: 'ventas/cotizaciones/:id/imprimir',
+        element: (
+          <RequirePermiso permiso="cotizaciones.ver">
+            <CotizacionImprimirPage />
+          </RequirePermiso>
+        ),
+      },
       {
         element: <AppLayout />,
         children: [
@@ -105,6 +121,62 @@ export const router = createBrowserRouter([
             element: (
               <RequirePermiso permiso="caja.ver">
                 <CajaPage />
+              </RequirePermiso>
+            ),
+          },
+          {
+            path: 'compras',
+            element: (
+              <RequirePermiso permiso="compras.ver">
+                <ComprasPage />
+              </RequirePermiso>
+            ),
+          },
+          {
+            path: 'compras/nueva',
+            element: (
+              <RequirePermiso permiso="compras.crear">
+                <NuevaCompraPage />
+              </RequirePermiso>
+            ),
+          },
+          {
+            path: 'cuentas/pagar',
+            element: (
+              <RequirePermiso permiso="cuentas.ver">
+                <PorPagarPage />
+              </RequirePermiso>
+            ),
+          },
+          {
+            path: 'cuentas/cobrar',
+            element: (
+              <RequirePermiso permiso="cuentas.ver">
+                <PorCobrarPage />
+              </RequirePermiso>
+            ),
+          },
+          {
+            path: 'ventas/cotizaciones',
+            element: (
+              <RequirePermiso permiso="cotizaciones.ver">
+                <CotizacionesPage />
+              </RequirePermiso>
+            ),
+          },
+          {
+            path: 'ventas/cotizaciones/nueva',
+            element: (
+              <RequirePermiso permiso="cotizaciones.crear">
+                <CotizacionFormPage />
+              </RequirePermiso>
+            ),
+          },
+          {
+            path: 'ventas/cotizaciones/:id/editar',
+            element: (
+              <RequirePermiso permiso="cotizaciones.editar">
+                <CotizacionFormPage />
               </RequirePermiso>
             ),
           },
