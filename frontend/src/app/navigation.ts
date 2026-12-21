@@ -91,7 +91,7 @@ export const navegacion: NavGroup[] = [
   {
     titulo: 'Terceros',
     icono: UsersIcon,
-    items: [{ titulo: 'Clientes y proveedores', ruta: '/terceros', permiso: 'terceros.ver', fase: 'F2' }],
+    items: [{ titulo: 'Clientes y proveedores', ruta: '/terceros', permiso: 'terceros.ver' }],
   },
   {
     titulo: 'Reportes',

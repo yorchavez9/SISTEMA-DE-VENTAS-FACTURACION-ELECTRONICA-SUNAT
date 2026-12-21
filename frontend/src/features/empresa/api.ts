@@ -61,7 +61,13 @@ export interface IntegracionRespuesta {
   sunat?: { disponible?: boolean } | null
 }
 
+export interface ConsultaToken {
+  configurado: boolean
+  aviso: string | null
+}
+
 export const empresaKeys = {
+  consultaToken: ['consulta-token'] as const,
   empresa: ['empresa'] as const,
   integracion: ['integracion'] as const,
 }
@@ -82,6 +88,10 @@ export const empresaApi = {
   actualizar: async (input: unknown) => (await http.put<EmpresaRespuesta>('/empresa', input)).data,
   subirLogo: async (logo: File) => (await http.post<EmpresaRespuesta>('/empresa/logo', formData({ logo }))).data,
   logo: async () => (await http.get<Blob>('/empresa/logo', { responseType: 'blob' })).data,
+
+  consultaToken: async () => (await http.get<{ data: ConsultaToken }>('/empresa/consulta-token')).data.data,
+  guardarConsultaToken: async (token: string) => (await http.put<{ data: ConsultaToken }>('/empresa/consulta-token', { token })).data.data,
+  quitarConsultaToken: async () => (await http.delete<{ data: ConsultaToken }>('/empresa/consulta-token')).data.data,
 
   integracion: async () => (await http.get<IntegracionRespuesta>(BASE)).data.data,
   conectar: async (input: unknown) => (await http.put<IntegracionRespuesta>(BASE, input)).data,

@@ -37,7 +37,7 @@ export function FormDialog<T extends FieldValues, R>({ form, queryKey, titulo, d
 
   return (
     <Dialog open onOpenChange={(v) => !v && !m.isPending && onCerrar()}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{titulo}</DialogTitle>
           <DialogDescription>{descripcion}</DialogDescription>

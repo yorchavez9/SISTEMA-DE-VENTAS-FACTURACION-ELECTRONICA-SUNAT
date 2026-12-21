@@ -68,7 +68,7 @@ const columnasLogs: DataTableColumn<IntegracionLog>[] = [
   { id: 'correlation_id', header: 'Correlation ID', cell: ({ row }) => <span className="font-mono text-xs">{row.original.correlation_id}</span> },
 ]
 
-const MODULOS = ['auth', 'usuarios', 'roles', 'empresas', 'facturacion', 'organizacion']
+const MODULOS = ['auth', 'usuarios', 'roles', 'empresas', 'facturacion', 'organizacion', 'terceros']
 
 export function AuditoriaPage() {
   const [modulo, setModulo] = useState<string>('todos')

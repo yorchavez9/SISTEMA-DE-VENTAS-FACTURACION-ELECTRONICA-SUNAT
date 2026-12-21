@@ -3,6 +3,7 @@
 use App\Modules\Auditoria\Http\Controllers\AuditoriaController;
 use App\Modules\Auth\Http\Controllers\AuthController;
 use App\Modules\Auth\Http\Controllers\CuentaUsuarioController;
+use App\Modules\Empresas\Http\Controllers\ConsultaTokenController;
 use App\Modules\Empresas\Http\Controllers\EmpresaController;
 use App\Modules\Empresas\Http\Controllers\IntegracionController;
 use App\Modules\Organizacion\Http\Controllers\AlmacenController;
@@ -15,6 +16,7 @@ use App\Modules\Saas\Http\Controllers\RegistroController;
 use App\Modules\Seguridad\Http\Controllers\PermisoController;
 use App\Modules\Seguridad\Http\Controllers\RolController;
 use App\Modules\Seguridad\Http\Controllers\UsuarioController;
+use App\Modules\Terceros\Http\Controllers\TerceroController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -100,6 +102,21 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
             Route::post('credenciales/recuperar', 'solicitarRecuperacion');
             Route::post('credenciales/recuperar/verificar', 'verificarRecuperacion');
         });
+    });
+
+    Route::prefix('empresa/consulta-token')->middleware('can:empresa.integracion')->controller(ConsultaTokenController::class)->group(function () {
+        Route::get('/', 'show');
+        Route::put('/', 'update')->middleware('throttle:integracion');
+        Route::delete('/', 'destroy');
+    });
+
+    // Clientes y proveedores
+    Route::controller(TerceroController::class)->prefix('terceros')->group(function () {
+        Route::get('/', 'index')->middleware('can:terceros.ver');
+        Route::get('consulta-documento', 'consultar')->middleware('throttle:consulta'); // permiso: crear o editar
+        Route::post('/', 'store')->middleware('can:terceros.crear');
+        Route::put('{id}', 'update')->middleware('can:terceros.editar')->whereNumber('id');
+        Route::delete('{id}', 'destroy')->middleware('can:terceros.eliminar')->whereNumber('id');
     });
 
     // Organización

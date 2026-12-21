@@ -44,7 +44,8 @@ return [
 
     'attributes' => [
         'name' => 'nombre', 'email' => 'correo', 'password' => 'contraseña', 'ruc' => 'RUC', 'razon_social' => 'razón social',
-        'direccion' => 'dirección', 'telefono' => 'teléfono', 'plan_id' => 'plan', 'rol_id' => 'rol', 'sucursal_id' => 'sucursal',
+        'direccion' => 'dirección', 'telefono' => 'teléfono', 'num_doc' => 'número de documento', 'tipo_doc' => 'tipo de documento',
+        'limite_credito' => 'límite de crédito', 'dias_credito' => 'días de crédito', 'plan_id' => 'plan', 'rol_id' => 'rol', 'sucursal_id' => 'sucursal',
         'cod_local' => 'código de establecimiento', 'tipo_comprobante' => 'tipo de comprobante', 'codigo' => 'código',
         'descripcion' => 'descripción', 'contrasena_certificado' => 'contraseña del certificado', 'nrus_categoria' => 'categoría',
     ],

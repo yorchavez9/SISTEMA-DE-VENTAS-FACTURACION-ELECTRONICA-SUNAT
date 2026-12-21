@@ -23,16 +23,17 @@ class EmpresaIntegracion extends Model
     protected $fillable = [
         'api_base_url', 'api_key', 'api_secret', 'estado', 'verificada_at', 'ultimo_error',
         'sol_configurado', 'certificado_configurado', 'cert_vence_at', 'gre_configurado',
-        'sire_habilitado', 'plan_api', 'uso_api', 'uso_api_at', 'tasa_igv_vigente',
+        'sire_habilitado', 'plan_api', 'uso_api', 'uso_api_at', 'tasa_igv_vigente', 'consulta_token',
     ];
 
-    protected $hidden = ['api_key', 'api_secret'];
+    protected $hidden = ['api_key', 'api_secret', 'consulta_token'];
 
     protected function casts(): array
     {
         return [
             'api_key' => 'encrypted',
             'api_secret' => 'encrypted',
+            'consulta_token' => 'encrypted',
             'verificada_at' => 'datetime',
             'cert_vence_at' => 'date',
             'uso_api_at' => 'datetime',

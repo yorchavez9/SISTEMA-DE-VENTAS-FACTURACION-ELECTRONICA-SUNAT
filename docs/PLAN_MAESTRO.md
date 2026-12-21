@@ -395,7 +395,7 @@ Todas autenticadas (Sanctum) salvo login; contexto de empresa por cabecera `X-Em
 | Empresas / configuración SUNAT-API | `GET/PUT /empresa`, `GET /empresa/integracion`, `PUT /empresa/integracion` (url, api_key, api_secret → verifica con `GET /empresa` de la API), `POST /empresa/integracion/probar`, `POST /empresa/integracion/registrar` (→ API `/registro` multipart), `PUT /empresa/integracion/sunat` (SOL, client_id/secret GRE, entorno → API `PUT /empresa`), `POST /empresa/integracion/certificado` (→ API `/empresa/certificado`), `POST /empresa/logo`, `PUT /empresa/regimen`, `POST /empresa/integracion/credenciales/regenerar`, `POST /empresa/integracion/credenciales/recuperar[/verificar]`, `GET /empresa/integracion/uso` (→ `/suscripcion/uso`) |
 | Organización | `CRUD /sucursales`, `CRUD /almacenes`, `CRUD /cajas`, `CRUD /series` (+`PATCH /series/{id}/estado`) |
 | Seguridad | `CRUD /usuarios`, `CRUD /roles`, `GET /permisos`, `PUT /usuarios/{id}/accesos` |
-| Terceros | `CRUD /terceros` (`filter[rol]=cliente|proveedor|transportista`), `GET /terceros/consulta-documento?tipo&numero`, `GET /terceros/{id}/estado-cuenta`, `CRUD /vehiculos`, `CRUD /conductores` |
+| Terceros | `CRUD /terceros` (`filter[rol]=cliente|proveedor|transportista`), `GET /terceros/consulta-documento?tipo_doc&num_doc`, `GET /terceros/{id}/estado-cuenta`, `CRUD /vehiculos`, `CRUD /conductores` |
 | Catálogo | `CRUD /productos`, `GET /productos/buscar?q` (POS, barcode), `CRUD /categorias|marcas|unidades|listas-precio`, `POST /productos/importar`, `GET /catalogos/{catalogo}`, `GET /catalogos/ubigeo/*`, `GET /catalogos/producto-sunat*` (proxy+cache) |
 | Inventario | `GET /stocks`, `GET /kardex?producto_id&almacen_id&desde&hasta`, `POST /ajustes-inventario`, `CRUD /transferencias` (+`/{id}/confirmar`), `CRUD /inventarios-fisicos` (+`/{id}/cerrar`) |
 | Compras | `CRUD /ordenes-compra`, `CRUD /compras` (+`POST /compras/{id}/validar-cpe`), `CRUD /liquidaciones-compra` (+enviar, pagos, reversion, `GET /reporte-retenciones`) |
@@ -749,6 +749,8 @@ Valores sembrados en tablas globales (`detraccion_bienes`, `percepcion_regimenes
 **Estado:** F1a completada (2026-12-20): empresa, asistente SUNAT/API, sucursales, almacenes, cajas y series. F1b completada (2026-12-20): planes SaaS, registro con prueba de 14 días, límites, suscripción manual, solo lectura al vencer, plataforma (superadmin), verificación de correo, recuperación de contraseña y tasas de detracción/percepción/retención (tabla única `tasas_tributarias` en lugar de `detraccion_bienes` y `percepcion_regimenes`).
 
 Pendiente de F1: selector de ubigeo y producto SUNAT (requieren credenciales de la API para conocer la respuesta), impersonación, 2FA, envío de correo real, y revisión por un contador de las tasas de detracción (las no acordadas en §11.1 están inactivas).
+
+F2a (2026-12-20): clientes y proveedores, y consulta DNI/RUC con **apisperu.com** (decisión del usuario; reemplaza a la API de facturación para esta función). Token por empresa, cifrado, en `empresa_integraciones.consulta_token`; el proveedor lo exige en la URL, por lo que la URL nunca se registra. Pendiente de F2: productos, categorías, unidades, precios e importación Excel.
 
 F0 completada (2026-12-19). Pendiente de F0 para producción: Horizon/Redis y CI (se configuran con la infraestructura, §16).
 

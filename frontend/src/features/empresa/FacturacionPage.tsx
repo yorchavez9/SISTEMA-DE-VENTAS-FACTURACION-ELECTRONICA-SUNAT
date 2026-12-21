@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { CheckCircle2Icon, CircleIcon, Loader2Icon, PlugZapIcon } from 'lucide-react'
 import { empresaApi, empresaKeys, type Credenciales, type Empresa, type Integracion, type IntegracionRespuesta } from './api'
+import { ConsultaTokenCard } from './ConsultaTokenCard'
 import { CampoArchivo, CampoSelect, CampoTexto } from '@/components/shared/Campos'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -86,6 +87,7 @@ export function FacturacionPage() {
               <TabsTrigger value="regimen" disabled={i.estado !== 'verificada'}>
                 Régimen tributario
               </TabsTrigger>
+              <TabsTrigger value="consulta">Consulta DNI/RUC</TabsTrigger>
             </TabsList>
             <TabsContent value="conexion" className="pt-2">
               <Conexion i={i} empresa={empresa.data} onCredenciales={setCredenciales} />
@@ -96,6 +98,9 @@ export function FacturacionPage() {
             </TabsContent>
             <TabsContent value="regimen" className="pt-2">
               <Regimen key={`${i.tax_regime}-${i.nrus_categoria}-${i.igv_rate_override}`} i={i} />
+            </TabsContent>
+            <TabsContent value="consulta" className="pt-2">
+              <ConsultaTokenCard />
             </TabsContent>
           </Tabs>
         </>
