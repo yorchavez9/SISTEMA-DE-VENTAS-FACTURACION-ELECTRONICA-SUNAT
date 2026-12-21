@@ -18,6 +18,8 @@ import { PercepcionesPage } from '@/features/cuentas/PercepcionesPage'
 import { NotasPage } from '@/features/ventas/NotasPage'
 import { ComprasPage } from '@/features/compras/ComprasPage'
 import { NuevaCompraPage } from '@/features/compras/NuevaCompraPage'
+import { OrdenesCompraPage } from '@/features/compras/OrdenesCompraPage'
+import { OrdenImprimirPage } from '@/features/compras/OrdenImprimirPage'
 import { PorPagarPage } from '@/features/compras/PorPagarPage'
 import { PorCobrarPage } from '@/features/cuentas/PorCobrarPage'
 import { CotizacionesPage } from '@/features/ventas/CotizacionesPage'
@@ -65,6 +67,14 @@ export const router = createBrowserRouter([
         element: (
           <RequirePermiso permiso="ventas.ver">
             <NotaVentaImprimirPage />
+          </RequirePermiso>
+        ),
+      },
+      {
+        path: 'compras/ordenes/:id/imprimir',
+        element: (
+          <RequirePermiso permiso="compras.ordenes">
+            <OrdenImprimirPage />
           </RequirePermiso>
         ),
       },
@@ -153,6 +163,14 @@ export const router = createBrowserRouter([
             element: (
               <RequirePermiso permiso="compras.ver">
                 <ComprasPage />
+              </RequirePermiso>
+            ),
+          },
+          {
+            path: 'compras/ordenes',
+            element: (
+              <RequirePermiso permiso="compras.ordenes">
+                <OrdenesCompraPage />
               </RequirePermiso>
             ),
           },

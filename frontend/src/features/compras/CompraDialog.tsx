@@ -154,9 +154,19 @@ export function CompraDialog({ id, onCerrar }: { id: number; onCerrar: () => voi
               </div>
             )}
             {(c.retenciones?.length ?? 0) > 0 && <Retenciones lista={c.retenciones ?? []} compraId={c.id} />}
-            {(c.observacion || c.usuario) && (
+            {(c.observacion || c.usuario || c.orden) && (
               <p className="text-muted-foreground">
                 {c.observacion} {c.usuario && `Registrada por ${c.usuario.name}.`}
+                {c.orden && (puede('compras.ordenes') ? (
+                  <>
+                    {' '}
+                    Atiende la orden{' '}
+                    <Link to={`/compras/ordenes?ver=${c.orden.id}`} className="underline">
+                      {c.orden.codigo}
+                    </Link>
+                    .
+                  </>
+                ) : ` Atiende la orden ${c.orden.codigo}.`)}
               </p>
             )}
           </div>

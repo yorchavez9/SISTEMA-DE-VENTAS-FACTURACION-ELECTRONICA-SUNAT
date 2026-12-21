@@ -10,10 +10,12 @@ use App\Models\Empresa;
 use App\Models\EmpresaIntegracion;
 use App\Models\Producto;
 use App\Models\Retencion;
+use App\Models\Reversion;
 use App\Models\Serie;
 use App\Models\TasaTributaria;
 use App\Models\Tercero;
 use App\Models\User;
+use App\Modules\Cuentas\Jobs\ProcesarReversion;
 use App\Modules\Cuentas\Services\EmisorRetencion;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
@@ -47,6 +49,11 @@ class RetencionesTest extends TestCase
     private ?string $falla = null;
 
     private int $numero = 0;
+
+    /** @var array<int, array<string, mixed>> reversiones en la API, como las comunicaciones de baja */
+    private array $reversiones = [];
+
+    private string $estadoReversion = 'enviado';
 
     protected function setUp(): void
     {
@@ -135,6 +142,23 @@ class RetencionesTest extends TestCase
                 return Http::response(['estado' => 'exito', 'datos' => $this->enApi[$m[1]]]);
             }
 
+            if ($r->method() === 'POST' && $ruta === '/reversiones') {
+                $id = 300 + count($this->reversiones);
+                $this->reversiones[$id] = ['id' => $id, 'detalles' => $r['detalles'], 'recibido' => $r->data()];
+                if ($this->falla === 'pierde') {
+                    $this->falla = null;
+                    throw new ConnectionException('timeout');
+                }
+
+                return Http::response(['estado' => 'exito', 'datos' => ['id_anulacion' => $id, 'identifier' => "RR-{$id}", 'estado_sunat' => 'enviado']], 201);
+            }
+            if ($r->method() === 'GET' && $ruta === '/anulaciones') {
+                return Http::response(['estado' => 'exito', 'datos' => array_values(array_reverse($this->reversiones))]);
+            }
+            if ($r->method() === 'GET' && preg_match('#^/anulaciones/(\d+)/estado$#', $ruta)) {
+                return Http::response(['estado' => 'exito', 'datos' => ['estado_sunat' => $this->estadoReversion, 'codigo_sunat' => '0', 'descripcion_sunat' => 'Reversión procesada']]);
+            }
+
             return Http::response(['estado' => 'error', 'mensaje' => "No simulado: {$r->method()} {$ruta}"], 500);
         });
     }
@@ -185,6 +209,50 @@ class RetencionesTest extends TestCase
         $this->llamar('GET', 'cuentas/pagar/retenciones?search=20100070970')->assertJsonCount(2, 'data');
         $this->llamar('GET', 'cuentas/pagar/retenciones?search=otro')->assertJsonCount(0, 'data');
         $this->llamar('GET', 'cuentas/pagar/retenciones?hasta='.today()->subDay()->toDateString())->assertJsonCount(0, 'data');
+    }
+
+    public function test_reversion_de_retencion(): void
+    {
+        $id = $this->comprar(1180, '10');
+        $this->abrirCaja();
+        $this->crearSerie();
+        $this->pagar($id, 500)->assertCreated();
+        $r = $this->en(fn () => Retencion::query()->firstOrFail());
+        $revertir = fn (int $rid, array $datos = ['motivo' => 'Error en datos del proveedor']) => $this->llamar('POST', "cuentas/pagar/retenciones/{$rid}/revertir", $datos);
+        $revertir($r->id)->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'aceptado'));
+        $this->en(fn () => app(EmisorRetencion::class)->procesar($r->load('compra')));
+        $revertir($r->id, [])->assertJsonValidationErrors('motivo');
+
+        $revertir($r->id)->assertCreated()->assertJsonPath('data.estado', 'enviado')->assertJsonPath('data.identificador', 'RR-300');
+        $this->assertSame([
+            'fecha_generacion' => today()->toDateString(), 'fecha_comunicacion' => today()->toDateString(),
+            'detalles' => [['tipo_documento' => '20', 'serie' => 'R001', 'correlativo' => '1', 'motivo' => 'Error en datos del proveedor']],
+        ], $this->reversiones[300]['recibido']);
+        $revertir($r->id)->assertStatus(422);
+        $this->llamar('GET', "compras/{$id}")->assertJsonPath('data.saldo', '680.00', 'nada cambia hasta que SUNAT acepte');
+
+        // Aceptada: lo retenido vuelve a deberse al proveedor.
+        $this->estadoReversion = 'aceptado';
+        $rev = $this->en(fn () => Reversion::query()->firstOrFail());
+        ProcesarReversion::dispatchSync($this->empresa->id, $rev->id);
+        $this->assertSame(Retencion::ANULADO, $r->refresh()->sunat_estado);
+        $this->llamar('GET', "compras/{$id}")->assertJsonPath('data.saldo', '695.00');
+        $this->llamar('GET', 'cuentas/pagar/retenciones')->assertJsonPath('data.0.sunat_estado', 'anulado')->assertJsonPath('data.0.reversion.estado', 'aceptado');
+        $revertir($r->id)->assertStatus(422);
+
+        // Respuesta perdida: se busca en la lista de comunicaciones de la API por serie y número.
+        $this->pagar($id, 100)->assertCreated();
+        $r2 = $this->en(fn () => Retencion::query()->latest('id')->firstOrFail());
+        $this->en(fn () => app(EmisorRetencion::class)->procesar($r2->load('compra')));
+        $this->falla = 'pierde';
+        $this->estadoReversion = 'enviado';
+        $revertir($r2->id)->assertCreated()->assertJsonPath('data.estado', 'sin_respuesta');
+        $rev2 = $this->en(fn () => Reversion::query()->latest('id')->firstOrFail());
+        ProcesarReversion::dispatchSync($this->empresa->id, $rev2->id);
+        $this->assertSame([301, 'enviado'], [$rev2->refresh()->api_id, $rev2->estado]);
+        $this->assertCount(2, $this->reversiones, 'no se repite el envío');
+
+        $this->llamar('POST', "cuentas/pagar/retenciones/{$r2->id}/revertir", ['motivo' => 'Otro'], $this->crearUsuarioConRol($this->empresa, 'Vendedor'))->assertForbidden();
     }
 
     public function test_cuando_no_se_retiene(): void

@@ -167,6 +167,8 @@ final class NotasCredito
         abort_unless(in_array($c->tipo_comprobante, [Comprobante::FACTURA, Comprobante::BOLETA], true) && $c->estado === 'emitido'
             && $c->sunat_estado === Comprobante::ACEPTADO, 422, 'La nota de crédito solo se emite sobre una factura o boleta aceptada por SUNAT.');
         abort_if($c->bajas()->whereIn('estado', Baja::EN_CURSO)->exists(), 422, 'Este comprobante tiene una baja en proceso.');
+        abort_if($c->aplicaciones()->whereHas('comprobante', fn ($q) => $q->where('estado', 'emitido'))->exists(), 422,
+            'Este anticipo ya se descontó en una venta: anule antes esa venta.');
     }
 
     /** Todas las que cuentan, incluso las que SUNAT aún no acepta. Una rechazada deja de contar al anularla. */

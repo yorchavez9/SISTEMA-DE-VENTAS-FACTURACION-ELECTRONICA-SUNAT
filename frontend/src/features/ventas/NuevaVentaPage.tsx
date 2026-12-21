@@ -7,7 +7,7 @@ import { isAxiosError } from 'axios'
 import { Trash2Icon, UserPlusIcon, XIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { z } from 'zod'
-import { cobradoPorMetodo, corregible, cotizacionesApi, FACTURA, NOTA_VENTA, precioDe, TIPOS_COMPROBANTE, ventasApi, ventasKeys, type Comprobante, type CotizacionDetalle, type OpcionesVenta } from './api'
+import { BOLETA, cobradoPorMetodo, corregible, cotizacionesApi, FACTURA, NOTA_VENTA, precioDe, TIPOS_COMPROBANTE, ventasApi, ventasKeys, type Comprobante, type CotizacionDetalle, type OpcionesVenta } from './api'
 import { ResumenTotales } from './ResumenTotales'
 import { useCalculo } from './use-calculo'
 import { BuscadorCliente, BuscadorProductoVenta, type ClienteVenta } from './Selectores'
@@ -16,7 +16,8 @@ import { CobroDialog } from '@/features/caja/CobroDialog'
 import { useSesion } from '@/features/auth/sesion-context'
 import { inventarioKeys } from '@/features/inventario/api'
 import { TerceroDialog } from '@/features/terceros/TerceroDialog'
-import { CampoSelect, CampoTexto } from '@/components/shared/Campos'
+import { CampoCheck, CampoSelect, CampoTexto } from '@/components/shared/Campos'
+import { Input } from '@/components/ui/input'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -60,6 +61,9 @@ const schema = z.object({
     .min(1, 'Agregue al menos un producto.')
     .max(200, 'Máximo 200 productos.'),
   cuotas: z.array(z.object({ monto: importe, fecha_pago: z.string().min(1, 'Indique la fecha.') })),
+  es_anticipo: z.boolean(),
+  /** Anticipos del cliente que se descuentan; monto vacío = no se aplica. */
+  anticipos: z.array(z.object({ comprobante_id: z.number(), monto: z.string() })),
 })
 type FormValues = z.infer<typeof schema>
 
@@ -81,6 +85,10 @@ function aEntrada(v: FormValues) {
       descuento: i.descuento || null,
     })),
     cuotas: v.forma_pago === 'credito' ? v.cuotas : [],
+    ...(v.serie_id !== NOTA_VENTA && {
+      es_anticipo: v.es_anticipo,
+      anticipos: v.es_anticipo ? [] : v.anticipos.filter((a) => Number(a.monto) > 0).map(({ comprobante_id, monto }) => ({ comprobante_id, monto })),
+    }),
   }
 }
 
@@ -227,6 +235,8 @@ function Formulario({ opciones: o, correccion: c, cotizacion, conNota = false, n
         descuento: Number(i.descuento) > 0 ? i.descuento : '',
       })),
       cuotas: (c?.cuotas ?? []).map((q) => ({ monto: q.monto, fecha_pago: q.fecha_pago })),
+      es_anticipo: c?.es_anticipo ?? false,
+      anticipos: (c?.anticipos_aplicados ?? []).map((a) => ({ comprobante_id: a.anticipo.id, monto: a.monto })),
     },
   })
   const { control, setValue } = form
@@ -463,9 +473,27 @@ function Formulario({ opciones: o, correccion: c, cotizacion, conNota = false, n
                 label="Forma de pago"
                 opciones={[
                   { value: 'contado', label: 'Contado' },
-                  ...(interna ? [] : [{ value: 'credito', label: 'Crédito' }]),
+                  ...(interna || v.es_anticipo ? [] : [{ value: 'credito', label: 'Crédito' }]),
                 ]}
               />
+              {!interna && !c && (
+                <CampoCheck
+                  control={control}
+                  name="es_anticipo"
+                  label="Comprobante de anticipo"
+                  descripcion="Por un pago adelantado: lleva el servicio o concepto, al contado, y se descuenta después en la venta final."
+                  className="sm:col-span-2"
+                />
+              )}
+              {!interna && !v.es_anticipo && v.tercero_id !== null && (
+                <AnticiposCliente
+                  terceroId={v.tercero_id}
+                  tipo={factura ? FACTURA : BOLETA}
+                  propios={c?.anticipos_aplicados ?? []}
+                  valores={v.anticipos}
+                  onChange={(a) => setValue('anticipos', a)}
+                />
+              )}
               {!factura && !interna && !c && (
                 <CampoSelect
                   control={control}
@@ -575,5 +603,49 @@ function Formulario({ opciones: o, correccion: c, cotizacion, conNota = false, n
         onConfirmar={() => emitir()}
       />
     </>
+  )
+}
+
+/**
+ * Anticipos del cliente con saldo, para descontarlos de esta venta. Al corregir, lo que esta misma venta ya
+ * aplicaba vuelve a estar disponible para ella.
+ */
+function AnticiposCliente(p: {
+  terceroId: number
+  tipo: string
+  propios: NonNullable<Comprobante['anticipos_aplicados']>
+  valores: { comprobante_id: number; monto: string }[]
+  onChange: (a: { comprobante_id: number; monto: string }[]) => void
+}) {
+  const q = useQuery({ queryKey: [...ventasKeys.todo, 'anticipos', p.terceroId, p.tipo], queryFn: () => ventasApi.anticipos(p.terceroId, p.tipo) })
+  const filas = (q.data ?? []).map((a) => ({ ...a, disponible: Number(a.disponible) + Number(p.propios.find((x) => x.anticipo.id === a.id)?.monto ?? 0) }))
+  for (const x of p.propios) if (!filas.some((a) => a.id === x.anticipo.id)) filas.push({ id: x.anticipo.id, numero: x.anticipo.numero, fecha_emision: '', total: x.monto, disponible: Number(x.monto) })
+  if (filas.length === 0) return null
+  const cambiar = (id: number, monto: string) =>
+    p.onChange([...p.valores.filter((x) => x.comprobante_id !== id), ...(monto === '' ? [] : [{ comprobante_id: id, monto }])])
+
+  return (
+    <Field className="sm:col-span-2">
+      <FieldLabel>Descontar anticipos del cliente</FieldLabel>
+      <div className="grid gap-2">
+        {filas.map((a) => (
+          <div key={a.id} className="grid grid-cols-[1fr_8rem] items-center gap-3 rounded-lg border p-2 text-sm">
+            <span>
+              <span className="font-mono font-medium">{a.numero}</span>
+              <span className="text-muted-foreground"> · quedan {formatMoneda(a.disponible)}</span>
+            </span>
+            <Input
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="0.00"
+              aria-label={`Monto a descontar de ${a.numero}`}
+              value={p.valores.find((x) => x.comprobante_id === a.id)?.monto ?? ''}
+              onChange={(e) => cambiar(a.id, e.target.value.trim())}
+            />
+          </div>
+        ))}
+      </div>
+      <FieldDescription>Importe con IGV. Se resta del total; solo en ventas gravadas con IGV.</FieldDescription>
+    </Field>
   )
 }

@@ -257,6 +257,11 @@ final class EmisorSunat
                 'tipo_operacion' => '2001', 'cod_regimen' => $p['cod_regimen'], 'porcentaje' => (float) $p['porcentaje'], 'base' => (float) $p['base'], 'monto' => (float) $p['monto'],
             ];
         }
+        if ($c->anticiposAplicados->isNotEmpty()) {
+            $payload['anticipos'] = $c->anticiposAplicados->load('anticipo:id,tipo_comprobante,serie,correlativo')->map(fn ($x) => [
+                'tipo_doc' => Anticipos::tipoDocumento($x->anticipo), 'serie' => $x->anticipo->serie, 'correlativo' => (string) $x->anticipo->correlativo, 'monto' => (float) $x->monto,
+            ])->all();
+        }
         if ($c->envio_modo === 'resumen') {
             $payload['solo_registro'] = true;
         }

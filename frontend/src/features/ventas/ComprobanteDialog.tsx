@@ -300,6 +300,30 @@ function Detalle({ c }: { c: Comprobante }) {
             : {c.des_motivo}
           </p>
         )}
+        {c.es_anticipo && (
+          <p className="mt-1">
+            Comprobante de anticipo.
+            {c.aplicaciones?.map((a) => (
+              <span key={a.id}>
+                {' '}
+                Descontado {formatMoneda(a.monto)} en{' '}
+                <Link to={`/ventas/comprobantes?ver=${a.comprobante.id}`} className="font-medium underline">
+                  {a.comprobante.numero}
+                </Link>
+                .
+              </span>
+            ))}
+          </p>
+        )}
+        {c.anticipos_aplicados?.map((a) => (
+          <p key={a.id} className="mt-1">
+            Descuenta el anticipo{' '}
+            <Link to={`/ventas/comprobantes?ver=${a.anticipo.id}`} className="font-medium underline">
+              {a.anticipo.numero}
+            </Link>{' '}
+            por {formatMoneda(a.monto)}.
+          </p>
+        ))}
         {notas.map((n) => (
           <p key={n.id} className="mt-1">
             {TIPOS_COMPROBANTE[n.tipo_comprobante]}{' '}

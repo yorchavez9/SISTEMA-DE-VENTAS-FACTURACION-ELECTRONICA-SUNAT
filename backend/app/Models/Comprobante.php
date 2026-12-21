@@ -47,9 +47,9 @@ class Comprobante extends Model
     ];
 
     protected $fillable = [
-        'sucursal_id', 'almacen_id', 'serie_id', 'cotizacion_id', 'afectado_id', 'cod_motivo', 'des_motivo', 'tipo_comprobante', 'serie', 'correlativo', 'numero', 'nota_venta', 'fecha_emision',
+        'sucursal_id', 'almacen_id', 'serie_id', 'cotizacion_id', 'afectado_id', 'cod_motivo', 'des_motivo', 'tipo_comprobante', 'serie', 'correlativo', 'numero', 'nota_venta', 'es_anticipo', 'fecha_emision',
         'fecha_vencimiento', 'moneda', 'forma_pago', 'tercero_id', 'cliente_tipo_doc', 'cliente_num_doc', 'cliente_nombre',
-        'cliente_direccion', 'gravadas', 'exoneradas', 'inafectas', 'exportacion', 'descuentos', 'isc', 'igv', 'icbper', 'total', 'tasa_igv',
+        'cliente_direccion', 'gravadas', 'exoneradas', 'inafectas', 'exportacion', 'descuentos', 'isc', 'igv', 'icbper', 'anticipos', 'total', 'tasa_igv',
         'detraccion', 'percepcion', 'observacion', 'estado', 'envio_modo', 'sunat_estado', 'sunat_codigo', 'sunat_mensaje', 'sunat_notas',
         'hash_cpe', 'api_id', 'api_total', 'envio_error', 'user_id', 'resumen_id',
     ];
@@ -57,7 +57,8 @@ class Comprobante extends Model
     protected function casts(): array
     {
         return [
-            ...array_fill_keys(['gravadas', 'exoneradas', 'inafectas', 'exportacion', 'descuentos', 'isc', 'igv', 'icbper', 'total', 'api_total'], 'decimal:2'),
+            ...array_fill_keys(['gravadas', 'exoneradas', 'inafectas', 'exportacion', 'descuentos', 'isc', 'igv', 'icbper', 'anticipos', 'total', 'api_total'], 'decimal:2'),
+            'es_anticipo' => 'boolean',
             'tasa_igv' => 'decimal:4', 'fecha_emision' => 'date:Y-m-d', 'fecha_vencimiento' => 'date:Y-m-d',
             'detraccion' => 'array', 'percepcion' => 'array', 'sunat_notas' => 'array',
         ];
@@ -118,6 +119,18 @@ class Comprobante extends Model
     public function notasCredito(): HasMany
     {
         return $this->notas()->where('tipo_comprobante', self::NOTA_CREDITO);
+    }
+
+    /** Anticipos que esta venta aplica. */
+    public function anticiposAplicados(): HasMany
+    {
+        return $this->hasMany(ComprobanteAnticipo::class);
+    }
+
+    /** En una factura o boleta de anticipo: las ventas donde se aplicó. */
+    public function aplicaciones(): HasMany
+    {
+        return $this->hasMany(ComprobanteAnticipo::class, 'anticipo_id');
     }
 
     public function bajas(): HasMany

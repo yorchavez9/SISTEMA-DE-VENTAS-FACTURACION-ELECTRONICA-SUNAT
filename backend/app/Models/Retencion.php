@@ -14,6 +14,11 @@ class Retencion extends ComprobanteTributario
         'sunat_estado', 'sunat_codigo', 'sunat_mensaje', 'api_id', 'enviado_at', 'envio_error', 'user_id',
     ];
 
+    public function tipoDocumento(): string
+    {
+        return '20';
+    }
+
     public function compra(): BelongsTo
     {
         return $this->belongsTo(Compra::class);

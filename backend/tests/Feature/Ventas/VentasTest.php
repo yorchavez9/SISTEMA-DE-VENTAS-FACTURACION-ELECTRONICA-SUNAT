@@ -10,6 +10,7 @@ use App\Models\CajaMovimiento;
 use App\Models\Comprobante;
 use App\Models\Empresa;
 use App\Models\EmpresaIntegracion;
+use App\Models\Percepcion;
 use App\Models\PlanSaas;
 use App\Models\Producto;
 use App\Models\Serie;
@@ -18,6 +19,7 @@ use App\Models\SuscripcionSaas;
 use App\Models\TasaTributaria;
 use App\Models\Tercero;
 use App\Models\User;
+use App\Modules\Cuentas\Jobs\ProcesarPercepcion;
 use App\Modules\Cuentas\Services\Cobranzas;
 use App\Modules\Cuentas\Services\EmisorPercepcion;
 use App\Modules\Ventas\Jobs\EmitirComprobante;
@@ -62,6 +64,9 @@ class VentasTest extends TestCase
 
     /** @var list<array<string, mixed>> cuerpos recibidos al crear */
     private array $recibidos = [];
+
+    /** @var list<array<string, mixed>> */
+    private array $reversiones = [];
 
     /** Falla del próximo POST: null, 'rechaza' o 'pierde' (crea, pero la respuesta no llega). */
     private ?string $falla = null;
@@ -194,6 +199,14 @@ class VentasTest extends TestCase
             if ($r->method() === 'GET' && preg_match('#^/percepciones/(\d+)$#', $ruta, $m)) {
                 return Http::response(['estado' => 'exito', 'datos' => ['id' => (int) $m[1], 'serie' => 'P001', 'correlativo' => (int) $m[1] - 900,
                     'imp_percibido' => $this->percibidoApi[(int) $m[1]] ?? null, 'sunat_status' => 'aceptado', 'sunat_code' => '0']]);
+            }
+            if ($r->method() === 'POST' && $ruta === '/reversiones') {
+                $this->reversiones[] = $r->data();
+
+                return Http::response(['estado' => 'exito', 'datos' => ['id_anulacion' => 800, 'identifier' => 'RR-800', 'estado_sunat' => 'aceptado']], 201);
+            }
+            if ($r->method() === 'GET' && $ruta === '/anulaciones/800/estado') {
+                return Http::response(['estado' => 'exito', 'datos' => ['estado_sunat' => 'aceptado', 'codigo_sunat' => '0']]);
             }
             if ($ruta === '/sunat/estado') {
                 return Http::response(['estado' => 'exito', 'sunat' => ['disponible' => false, 'circuit' => 'open', 'fallas' => 5, 'entorno' => 'beta']]);
@@ -478,6 +491,38 @@ class VentasTest extends TestCase
         $this->empresa->update(['cuenta_detracciones' => '00-123-456789']);
         $s = $this->producto('S1', ['tipo' => 'servicio', 'unidad' => 'ZZ', 'detraccion_tasa_id' => $tasa->id, 'sujeto_percepcion' => true]);
         $this->vender(['items' => [['producto_id' => $s->id, 'cantidad' => 1, 'precio_unitario' => 1000]]])->assertJsonValidationErrors(['items' => 'detracción y percepción']);
+    }
+
+    public function test_percepcion_revertida_se_devuelve_al_cliente(): void
+    {
+        TasaTributaria::create(['tipo' => 'percepcion', 'codigo' => '01', 'descripcion' => 'Venta interna', 'porcentaje' => 2, 'activo' => true]);
+        $this->empresa->update(['es_agente_percepcion' => true]);
+        $sujeto = $this->producto('PS', ['sujeto_percepcion' => true]);
+        $this->stock($sujeto, 10);
+        $id = $this->vender(['forma_pago' => 'credito', 'items' => [['producto_id' => $sujeto->id, 'cantidad' => 2, 'precio_unitario' => 118]],
+            'cuotas' => [['monto' => 236, 'fecha_pago' => today()->addDays(30)->toDateString()]]])->assertCreated()->json('data.id');
+        $turno = $this->abrirCaja();
+        $this->en(fn () => Serie::create(['sucursal_id' => $this->factura->sucursal_id, 'tipo_comprobante' => '40', 'serie' => 'P001', 'correlativo_actual' => 0, 'activo' => true, 'api_serie_id' => 7]));
+        $this->cobrar($id, 236)->assertCreated();
+        $p = $this->en(fn () => Percepcion::query()->firstOrFail());
+        ProcesarPercepcion::dispatchSync($this->empresa->id, $p->id);
+        $devolver = fn (string $metodo = 'yape') => $this->llamar('POST', "cuentas/cobrar/percepciones/{$p->id}/devolver", ['metodo' => $metodo]);
+        $devolver()->assertStatus(422);
+
+        $this->llamar('POST', "cuentas/cobrar/percepciones/{$p->id}/revertir", ['motivo' => 'Cliente solicita anulación'])->assertCreated()->assertJsonPath('data.estado', 'aceptado');
+        $this->assertSame([['tipo_documento' => '40', 'serie' => 'P001', 'correlativo' => '1', 'motivo' => 'Cliente solicita anulación']], $this->reversiones[0]['detalles']);
+        $this->assertSame(Percepcion::ANULADO, $p->refresh()->sunat_estado);
+        $this->llamar('GET', 'cuentas/cobrar/percepciones')->assertJsonPath('data.0.por_devolver', '4.72')->assertJsonPath('data.0.reversion.identificador', 'RR-800');
+
+        // Lo percibido sale de la caja de quien lo devuelve, una sola vez.
+        $devolver('efectivo')->assertJsonValidationErrors('metodo');
+        $devolver()->assertOk();
+        $devolver()->assertStatus(422);
+        $this->llamar('GET', "caja/turnos/{$turno}")->assertJsonPath('data.resumen.metodos.yape', ['ingresos' => '240.72', 'egresos' => '4.72']);
+        $this->llamar('GET', 'cuentas/cobrar/percepciones')->assertJsonPath('data.0.por_devolver', null);
+        // Ya sin percepciones vigentes, la factura se puede dar de baja.
+        $this->procesar($id);
+        $this->llamar('POST', "ventas/comprobantes/{$id}/baja", ['motivo' => 'Error'])->assertCreated();
     }
 
     public function test_percepcion_al_credito_se_emite_al_cobrar(): void
@@ -1035,6 +1080,50 @@ class VentasTest extends TestCase
         $this->llamar('POST', "ventas/comprobantes/{$nc}/anular")->assertOk();
         $this->assertSame(8.0, $this->hay($this->producto));
         $this->acreditar($id, ['cod_motivo' => '06'])->assertCreated()->assertJsonPath('data.numero', 'FC01-2');
+    }
+
+    public function test_anticipo_se_descuenta_en_la_venta_final(): void
+    {
+        $servicio = $this->producto('ANT', ['tipo' => 'servicio', 'nombre' => 'Anticipo por pedido', 'precio_venta' => 118]);
+        $porAnticipo = ['es_anticipo' => true, 'items' => [['producto_id' => $servicio->id, 'cantidad' => 1, 'precio_unitario' => 118]]];
+        $this->vender(['es_anticipo' => true])->assertJsonValidationErrors(['items' => 'stock']);
+        $this->vender([...$porAnticipo, 'forma_pago' => 'credito'])->assertJsonValidationErrors('forma_pago');
+        $anticipo = $this->aceptada($porAnticipo);
+        $this->assertArrayNotHasKey('anticipos', end($this->recibidos));
+        $correlativo = (string) $this->en(fn () => Comprobante::findOrFail($anticipo)->correlativo);
+        $this->llamar('GET', "ventas/anticipos?tercero_id={$this->cliente->id}&tipo=01")->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.disponible', '118.00');
+        $this->llamar('GET', "ventas/anticipos?tercero_id={$this->cliente->id}&tipo=03")->assertJsonCount(0, 'data');
+
+        // Venta final de 23.60 con 10.00 de anticipo: se descuentan 10.00 del total y su base (8.47) de lo gravado.
+        $aplicar = fn (float $monto) => ['anticipos' => [['comprobante_id' => $anticipo, 'monto' => $monto]]];
+        $this->vender($aplicar(118.01))->assertJsonValidationErrors(['anticipos.0.monto' => '118.00']);
+        $this->vender($aplicar(23.60))->assertJsonValidationErrors(['anticipos' => 'menores']);
+        $this->vender([...$aplicar(10), 'serie_id' => $this->boleta->id])->assertJsonValidationErrors(['anticipos.0.comprobante_id' => 'factura']);
+        $this->llamar('POST', 'ventas/calcular', ['serie_id' => $this->factura->id, 'almacen_id' => $this->almacen, 'tercero_id' => $this->cliente->id, 'forma_pago' => 'contado',
+            'items' => [['producto_id' => $this->producto->id, 'cantidad' => 2, 'precio_unitario' => 11.80]], ...$aplicar(10)])->assertOk()->assertJsonPath('data.total', '13.60')->assertJsonPath('data.anticipos', '10.00');
+
+        $final = $this->vender($aplicar(10))->assertCreated()->assertJsonPath('data.total', '13.60')->assertJsonPath('data.anticipos', '10.00')
+            ->assertJsonPath('data.gravadas', '11.53')->assertJsonPath('data.igv', '2.07')->json('data.id');
+        $this->assertSame([['tipo_doc' => '02', 'serie' => 'F001', 'correlativo' => $correlativo, 'monto' => 10.0]], end($this->recibidos)['anticipos']);
+        $this->assertSame(8.0, $this->hay($this->producto));
+        $this->llamar('GET', "ventas/anticipos?tercero_id={$this->cliente->id}&tipo=01")->assertJsonPath('data.0.disponible', '108.00');
+        $this->llamar('GET', "ventas/comprobantes/{$final}")->assertJsonPath('data.anticipos_aplicados.0.anticipo.id', $anticipo);
+        $this->llamar('GET', "ventas/comprobantes/{$anticipo}")->assertJsonPath('data.es_anticipo', true)->assertJsonPath('data.aplicaciones.0.comprobante.id', $final);
+
+        // Ya descontado, el anticipo no se acredita ni se da de baja.
+        $this->seriesDeNotas();
+        $this->llamar('POST', "ventas/comprobantes/{$anticipo}/nota-credito", ['cod_motivo' => '01', 'des_motivo' => 'Error'])->assertStatus(422);
+        $this->darDeBaja($anticipo)->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'anticipo'));
+
+        // Si SUNAT rechaza la venta final y se anula, el anticipo vuelve a estar disponible.
+        $this->procesar($final);
+        $this->sunatRechaza = true;
+        $otra = $this->vender([...$aplicar(90), 'items' => [['producto_id' => $this->producto->id, 'cantidad' => 8, 'precio_unitario' => 11.80]]])->assertCreated()->json('data.id');
+        $this->llamar('GET', "ventas/anticipos?tercero_id={$this->cliente->id}&tipo=01")->assertJsonPath('data.0.disponible', '18.00');
+        $this->assertSame('rechazado', $this->procesar($otra)->sunat_estado);
+        $this->llamar('POST', "ventas/comprobantes/{$otra}/anular")->assertOk();
+        $this->llamar('GET', "ventas/anticipos?tercero_id={$this->cliente->id}&tipo=01")->assertJsonPath('data.0.disponible', '108.00');
     }
 
     public function test_nota_de_debito_es_una_deuda_aparte_que_se_cobra(): void

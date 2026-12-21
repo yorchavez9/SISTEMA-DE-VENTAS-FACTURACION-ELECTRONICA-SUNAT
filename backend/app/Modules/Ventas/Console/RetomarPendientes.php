@@ -7,8 +7,10 @@ use App\Models\Comprobante;
 use App\Models\Percepcion;
 use App\Models\ResumenDiario;
 use App\Models\Retencion;
+use App\Models\Reversion;
 use App\Modules\Cuentas\Jobs\ProcesarPercepcion;
 use App\Modules\Cuentas\Jobs\ProcesarRetencion;
+use App\Modules\Cuentas\Jobs\ProcesarReversion;
 use App\Modules\Ventas\Jobs\EmitirComprobante;
 use App\Modules\Ventas\Jobs\ProcesarBaja;
 use App\Modules\Ventas\Jobs\ProcesarResumen;
@@ -60,6 +62,13 @@ final class RetomarPendientes extends Command
             ->orderBy('id')->limit(200)->get(['id', 'empresa_id'])
             ->each(function (Baja $b) use (&$n): void {
                 ProcesarBaja::dispatch($b->empresa_id, $b->id);
+                $n++;
+            });
+        Reversion::query()->withoutGlobalScopes()->whereIn('estado', Reversion::EN_CURSO)
+            ->where('created_at', '>', now()->subDays(8))->where('updated_at', '<', now()->subMinutes(10))
+            ->orderBy('id')->limit(200)->get(['id', 'empresa_id'])
+            ->each(function (Reversion $r) use (&$n): void {
+                ProcesarReversion::dispatch($r->empresa_id, $r->id);
                 $n++;
             });
         $this->info("Reencolados: {$n}");

@@ -197,4 +197,38 @@ class ComprasTest extends TestCase
         $this->actingAs($otro)->getJson("/api/compras/{$id}", $this->headersEmpresa($ajena))->assertNotFound();
         $this->actingAs($otro)->getJson('/api/cuentas/pagar', $this->headersEmpresa($ajena))->assertJsonCount(0, 'data');
     }
+
+    public function test_orden_de_compra_se_cierra_con_la_compra_que_la_atiende(): void
+    {
+        $orden = fn (array $extra = []) => ['tercero_id' => $this->proveedor->id, 'almacen_id' => $this->almacen->id, 'fecha_entrega' => today()->addDays(5)->toDateString(),
+            'condiciones' => 'Pago a 30 días', 'items' => [['producto_id' => $this->producto->id, 'cantidad' => 10, 'precio' => 11.80]], ...$extra];
+        $this->llamar('POST', 'compras/ordenes', $orden(), $this->crearUsuarioConRol($this->empresa, 'Almacenero', 'al@test.pe'))->assertForbidden();
+        $this->llamar('POST', 'compras/ordenes', $orden(['fecha_entrega' => today()->subDay()->toDateString()]))->assertJsonValidationErrors('fecha_entrega');
+
+        $id = $this->llamar('POST', 'compras/ordenes', $orden())->assertCreated()->assertJsonPath('data.codigo', 'OC-000001')
+            ->assertJsonPath('data.total', '118.00')->assertJsonPath('data.estado', 'emitida')->json('data.id');
+        $this->assertSame(0.0, $this->saldo()[0], 'la orden no mueve stock');
+        $this->llamar('PUT', "compras/ordenes/{$id}", $orden(['items' => [['producto_id' => $this->producto->id, 'cantidad' => 5, 'precio' => 11.80]]]))
+            ->assertOk()->assertJsonPath('data.total', '59.00');
+        $this->llamar('POST', 'compras/ordenes', $orden())->assertCreated()->assertJsonPath('data.codigo', 'OC-000002');
+        $this->llamar('GET', 'compras/ordenes?search=OC-000001')->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $id);
+        $this->llamar('GET', 'compras/ordenes?estado=emitida&search=PROVEEDOR')->assertJsonCount(2, 'data');
+
+        // Otro proveedor no la atiende; la compra del proveedor la cierra, y al anularla vuelve a quedar pendiente.
+        $otro = $this->en(fn () => Tercero::create(['tipo_doc' => '6', 'num_doc' => '20100070971', 'razon_social' => 'OTRO SAC', 'es_proveedor' => true, 'activo' => true]));
+        $this->comprar(['orden_compra_id' => $id, 'tercero_id' => $otro->id])->assertJsonValidationErrors(['orden_compra_id' => 'otro proveedor']);
+        $compra = $this->comprar(['orden_compra_id' => $id])->assertCreated()->assertJsonPath('data.orden.codigo', 'OC-000001')->json('data.id');
+        $this->llamar('GET', "compras/ordenes/{$id}")->assertJsonPath('data.estado', 'recibida')->assertJsonPath('data.compra.id', $compra)
+            ->assertJsonPath('data.empresa.ruc', $this->empresa->ruc)->assertJsonPath('data.items.0.gravado', true);
+        $this->comprar(['orden_compra_id' => $id, 'correlativo' => '124'])->assertJsonValidationErrors(['orden_compra_id' => 'recibida']);
+        $this->llamar('PUT', "compras/ordenes/{$id}", $orden())->assertStatus(422);
+        $this->llamar('POST', "compras/{$compra}/anular", ['motivo' => 'Error'])->assertOk();
+        $this->llamar('GET', "compras/ordenes/{$id}")->assertJsonPath('data.estado', 'emitida')->assertJsonPath('data.compra_id', null);
+
+        $this->llamar('POST', "compras/ordenes/{$id}/anular", ['motivo' => 'Proveedor sin stock'])->assertOk()->assertJsonPath('data.estado', 'anulada');
+        $this->llamar('POST', "compras/ordenes/{$id}/anular", ['motivo' => 'Otra vez'])->assertStatus(422);
+
+        ['empresa' => $ajena, 'owner' => $otroDueno] = $this->crearEscenario('20100000002');
+        $this->actingAs($otroDueno)->getJson("/api/compras/ordenes/{$id}", $this->headersEmpresa($ajena))->assertNotFound();
+    }
 }

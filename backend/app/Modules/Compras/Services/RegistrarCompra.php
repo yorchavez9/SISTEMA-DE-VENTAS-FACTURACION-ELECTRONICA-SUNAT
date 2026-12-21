@@ -5,6 +5,7 @@ namespace App\Modules\Compras\Services;
 use App\Core\Tenancy\EmpresaContext;
 use App\Models\Compra;
 use App\Models\CompraItem;
+use App\Models\OrdenCompra;
 use App\Models\Producto;
 use App\Models\Retencion;
 use App\Models\Tercero;
@@ -65,6 +66,9 @@ final class RegistrarCompra
         try {
             $compra = DB::transaction(function () use ($cabecera, $items, $productos, $d, $user, &$retencion): Compra {
                 $compra = Compra::create($cabecera);
+                if ($ordenId = $d['orden_compra_id'] ?? null) {
+                    $this->atender($ordenId, $compra);
+                }
                 $compra->items()->createMany($items);
                 $this->ingresar($compra, $items, $productos, $user);
                 if ($d['pago'] ?? null) {
@@ -88,8 +92,9 @@ final class RegistrarCompra
         return DB::transaction(function () use ($id, $motivo, $user): Compra {
             $compra = Compra::query()->with('items.producto')->lockForUpdate()->findOrFail($id);
             abort_unless($compra->estado === 'registrada', 422, 'Esta compra ya está anulada.');
-            $emitida = $compra->retenciones()->where(fn ($q) => $q->whereNotNull('api_id')->orWhereNotNull('enviado_at'))->first();
-            abort_if($emitida !== null, 422, "No se puede anular: tiene el comprobante de retención {$emitida?->numero}, y su reversión aún no está disponible.");
+            // Una retención que llegó a la API solo se deja sin efecto revirtiéndola ante SUNAT.
+            $emitida = $compra->retenciones()->where('sunat_estado', '!=', Retencion::ANULADO)->where(fn ($q) => $q->whereNotNull('api_id')->orWhereNotNull('enviado_at'))->first();
+            abort_if($emitida !== null, 422, "No se puede anular: tiene el comprobante de retención {$emitida?->numero}. Reviértalo antes en Facturación SUNAT > Retenciones.");
             $compra->retenciones()->update(['sunat_estado' => Retencion::ANULADO]);
 
             $bienes = $compra->items->filter(fn (CompraItem $i) => $i->producto->tipo === 'bien');
@@ -101,6 +106,8 @@ final class RegistrarCompra
                 $this->kardex->mover($stock, BigDecimal::of($i->cantidad)->negated(), 'anulacion_compra', $compra, $user->id, BigDecimal::of($i->costo_unitario));
             }
             $this->tesoreria->devolverPagos($compra, $user);
+            // La orden que atendía vuelve a quedar pendiente.
+            OrdenCompra::query()->where('compra_id', $compra->id)->update(['estado' => OrdenCompra::EMITIDA, 'compra_id' => null]);
             $compra->update(['estado' => 'anulada', 'motivo_anulacion' => $motivo, 'vigente' => null]);
             activity('compras')->performedOn($compra)->withProperties(['motivo' => $motivo])->log("Anulación de compra {$compra->numero}");
 
@@ -150,6 +157,19 @@ final class RegistrarCompra
             'cantidad' => (string) $cantidad, 'valor' => (string) $valor, 'igv' => (string) $igv, 'total' => (string) $total,
             'costo_unitario' => (string) ($creditoFiscal ? $valor : $total)->dividedBy($cantidad, 6, RoundingMode::HalfUp),
         ];
+    }
+
+    /** La compra cierra la orden de compra del mismo proveedor que atiende. */
+    private function atender(int $ordenId, Compra $compra): void
+    {
+        $o = OrdenCompra::query()->lockForUpdate()->find($ordenId) ?? $this->error('orden_compra_id', 'La orden de compra no existe.');
+        if ($o->estado !== OrdenCompra::EMITIDA) {
+            $this->error('orden_compra_id', "La orden {$o->codigo} ya está ".($o->estado === OrdenCompra::RECIBIDA ? 'recibida' : 'anulada').'.');
+        }
+        if ($o->tercero_id !== $compra->tercero_id) {
+            $this->error('orden_compra_id', "La orden {$o->codigo} es de otro proveedor.");
+        }
+        $o->update(['estado' => OrdenCompra::RECIBIDA, 'compra_id' => $compra->id]);
     }
 
     private function error(string $campo, string $mensaje): never

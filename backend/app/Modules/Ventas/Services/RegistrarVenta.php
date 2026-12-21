@@ -32,6 +32,7 @@ final class RegistrarVenta
         private readonly EmisorSunat $emisor,
         private readonly Tesoreria $tesoreria,
         private readonly Cobranzas $cobranzas,
+        private readonly Anticipos $anticipos,
     ) {}
 
     /**
@@ -73,6 +74,7 @@ final class RegistrarVenta
             ]);
             $c->items()->createMany($venta['items']);
             $c->cuotas()->createMany($venta['cuotas']);
+            $this->aplicarAnticipos($c, $venta);
             $this->ajustarStock($c, $venta, 'venta', $user->id);
             $this->tesoreria->ajustarCobro($c, $venta['pagos'] ?? [], 'venta', $user);
 
@@ -162,7 +164,7 @@ final class RegistrarVenta
     {
         $previo = Comprobante::findOrFail($id);
         $this->exigirCorregible($previo);
-        $venta = $this->preparador->preparar([...$entrada, 'serie_id' => $previo->serie_id, 'almacen_id' => $previo->almacen_id, 'envio_modo' => null, 'cotizacion_id' => null], $user);
+        $venta = $this->preparador->preparar([...$entrada, 'serie_id' => $previo->serie_id, 'almacen_id' => $previo->almacen_id, 'envio_modo' => null, 'cotizacion_id' => null], $user, exceptoVenta: $previo->id);
 
         $porCobrar = $this->tesoreria->tieneCobros($previo) || ($previo->forma_pago === 'credito' && $this->tesoreria->turnoAbierto($user) !== null);
         if ($venta['pagos'] === null && $porCobrar) {
@@ -190,6 +192,8 @@ final class RegistrarVenta
             $c->cuotas()->delete();
             $c->items()->createMany($venta['items']);
             $c->cuotas()->createMany($venta['cuotas']);
+            $c->anticiposAplicados()->delete();
+            $this->aplicarAnticipos($c, $venta);
             $this->ajustarStock($c, $venta, 'correccion_venta', $user->id);
             if (! $sigueAlCredito) {
                 $this->tesoreria->ajustarCobro($c, $venta['pagos'] ?? [], 'correccion', $user);
@@ -261,6 +265,21 @@ final class RegistrarVenta
     private function porCobrar(array $venta): BigDecimal
     {
         return array_reduce($venta['cuotas'], fn (BigDecimal $s, array $q) => $s->plus($q['monto']), BigDecimal::zero());
+    }
+
+    /**
+     * Vuelve a comprobar el saldo con los anticipos bloqueados: dos ventas no aplican el mismo saldo.
+     *
+     * @param  array<string, mixed>  $venta
+     */
+    private function aplicarAnticipos(Comprobante $c, array $venta): void
+    {
+        if ($venta['anticipos'] === []) {
+            return;
+        }
+        $pedidos = array_map(fn (array $a) => ['comprobante_id' => $a['anticipo_id'], 'monto' => $a['monto']], $venta['anticipos']);
+        $aplicados = $this->anticipos->validar($pedidos, $c->tipo_comprobante, $c->tercero_id, $c->id, bloquear: true);
+        $c->anticiposAplicados()->createMany(array_map(fn (array $a) => ['anticipo_id' => $a['anticipo_id'], 'monto' => $a['monto']], $aplicados));
     }
 
     private function exigirCorregible(Comprobante $c): void

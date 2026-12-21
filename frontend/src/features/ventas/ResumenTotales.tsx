@@ -22,6 +22,12 @@ export function ResumenTotales({ t }: { t: Totales }) {
             <dd className="text-right">{formatMoneda(v)}</dd>
           </div>
         ))}
+      {Number(t.anticipos ?? 0) > 0 && (
+        <>
+          <dt className="text-muted-foreground">Anticipos aplicados</dt>
+          <dd className="text-right">−{formatMoneda(t.anticipos ?? 0)}</dd>
+        </>
+      )}
       <dt className="border-t pt-2 text-base font-semibold">Total</dt>
       <dd className="border-t pt-2 text-right text-base font-semibold">{formatMoneda(t.total)}</dd>
       {t.percepcion &&

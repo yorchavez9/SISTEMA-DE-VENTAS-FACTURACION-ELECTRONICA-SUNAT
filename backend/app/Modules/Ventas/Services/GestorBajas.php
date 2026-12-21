@@ -34,6 +34,8 @@ final class GestorBajas
         $baja = DB::transaction(function () use ($comprobanteId, $motivo, $user): Baja {
             $c = Comprobante::query()->lockForUpdate()->findOrFail($comprobanteId);
             $this->exigirNotaAnulable($c);
+            abort_if($c->aplicaciones()->whereHas('comprobante', fn ($q) => $q->where('estado', 'emitido'))->exists(), 422,
+                'Este anticipo ya se descontó en una venta: no se puede dar de baja.');
             abort_if($c->notas()->where('estado', 'emitido')->exists(), 422, 'Este comprobante tiene notas de crédito o débito: ya no se puede dar de baja.');
             abort_if($c->percepciones()->where('sunat_estado', '!=', Percepcion::ANULADO)->exists(), 422,
                 'Esta factura ya tiene comprobantes de percepción por sus cobros: no se puede dar de baja.');

@@ -86,6 +86,8 @@ export interface Totales {
   isc: string
   igv: string
   icbper: string
+  /** Anticipos aplicados (con IGV), ya descontados del total. */
+  anticipos?: string
   total: string
   tasa_igv: string
   detraccion: { cod_bien: string; descripcion: string; porcentaje: string; monto: string; cta_banco: string | null } | null
@@ -94,8 +96,21 @@ export interface Totales {
   percepcion?: { cod_regimen: string; descripcion: string; porcentaje: string; base: string; monto: string; en_cobro?: boolean } | null
 }
 
+export interface AnticipoDisponible {
+  id: number
+  numero: string
+  fecha_emision: string
+  total: string
+  disponible: string
+}
+
 export interface Comprobante extends Totales {
   id: number
+  /** Factura o boleta por un pago adelantado. */
+  es_anticipo?: boolean
+  anticipos_aplicados?: { id: number; monto: string; anticipo: { id: number; numero: string } }[]
+  /** En un anticipo: las ventas vigentes donde se descontó. */
+  aplicaciones?: { id: number; monto: string; comprobante: { id: number; numero: string } }[]
   serie_id: number | null
   almacen_id: number
   /** Número que tenía como nota de venta. */
@@ -229,6 +244,8 @@ export const ventasApi = {
   opcionesNota: async (id: number) => (await http.get<{ data: OpcionesNota }>(`/ventas/comprobantes/${id}/nota-credito`)).data.data,
   emitirNota: async (id: number, input: unknown, clave: string) =>
     (await http.post<{ data: Comprobante }>(`/ventas/comprobantes/${id}/nota-credito`, input, { headers: { 'Idempotency-Key': clave } })).data.data,
+  anticipos: async (terceroId: number, tipo: string) =>
+    (await http.get<{ data: AnticipoDisponible[] }>('/ventas/anticipos', { params: { tercero_id: terceroId, tipo } })).data.data,
   opcionesNotaDebito: async (id: number) => (await http.get<{ data: OpcionesNotaDebito }>(`/ventas/comprobantes/${id}/nota-debito`)).data.data,
   emitirNotaDebito: async (id: number, input: unknown, clave: string) =>
     (await http.post<{ data: Comprobante }>(`/ventas/comprobantes/${id}/nota-debito`, input, { headers: { 'Idempotency-Key': clave } })).data.data,

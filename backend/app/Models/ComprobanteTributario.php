@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Core\Tenancy\BelongsToEmpresa;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * Comprobante de retención (20) o de percepción (40): uno por cada pago o cobro que los lleva.
@@ -25,7 +26,7 @@ abstract class ComprobanteTributario extends Model
     /** Necesita que el usuario revise: la API rechazó los datos o no se sabe si llegó. */
     public const ERROR = 'error';
 
-    /** Se anuló el documento antes de que llegara a la API. */
+    /** Se anuló el documento antes de que llegara a la API, o SUNAT aceptó su reversión. */
     public const ANULADO = 'anulado';
 
     public const EN_CURSO = [self::POR_ENVIAR, self::ENVIADO];
@@ -45,6 +46,14 @@ abstract class ComprobanteTributario extends Model
     public function getNumeroAttribute(): string
     {
         return $this->serie.'-'.($this->correlativo ?? '…');
+    }
+
+    /** Tipo de comprobante: 20 o 40. */
+    abstract public function tipoDocumento(): string;
+
+    public function reversiones(): HasMany
+    {
+        return $this->hasMany(Reversion::class, $this->tipoDocumento() === '20' ? 'retencion_id' : 'percepcion_id')->orderBy('id');
     }
 
     public function usuario(): BelongsTo

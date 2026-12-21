@@ -34,7 +34,7 @@ return [
             'inventario_fisico' => 'Inventario físico',
         ]],
         'compras' => ['label' => 'Compras', 'acciones' => [
-            'ver' => 'Ver', 'crear' => 'Registrar', 'anular' => 'Anular',
+            'ver' => 'Ver', 'crear' => 'Registrar', 'anular' => 'Anular', 'ordenes' => 'Órdenes de compra',
         ]],
         'ventas' => ['label' => 'Ventas y comprobantes', 'acciones' => [
             'ver' => 'Ver', 'crear' => 'Emitir', 'anular' => 'Anular', 'corregir' => 'Corregir rechazados',

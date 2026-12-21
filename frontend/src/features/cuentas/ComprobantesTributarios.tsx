@@ -1,8 +1,13 @@
 import { useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { FileTextIcon, RotateCcwIcon } from 'lucide-react'
+import { FileTextIcon, RotateCcwIcon, Undo2Icon } from 'lucide-react'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { z } from 'zod'
 import { toast } from 'sonner'
-import { ESTADOS_RETENCION, type Retencion } from '@/features/compras/api'
+import { ESTADOS_RETENCION, type Retencion, type Reversion } from '@/features/compras/api'
+import { CampoTexto } from '@/components/shared/Campos'
+import { FormDialog } from '@/components/shared/FormDialog'
 import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Badge } from '@/components/ui/badge'
@@ -23,12 +28,31 @@ const VARIANTE: Record<Retencion['sunat_estado'], 'secondary' | 'destructive' | 
   anulado: 'outline',
 }
 
+const REVERSION: Record<Reversion['estado'], string> = {
+  por_enviar: 'por enviar',
+  sin_respuesta: 'sin respuesta de la API',
+  enviado: 'en proceso',
+  aceptado: 'aceptada',
+  rechazado: 'rechazada',
+  error: 'con error',
+}
+
+const reversionEnCurso = (c: Retencion) => !!c.reversion && ['por_enviar', 'sin_respuesta', 'enviado'].includes(c.reversion.estado)
+
 /** Estado SUNAT de un comprobante de retención o percepción, con el detalle del error si lo hay. */
 export function EstadoTributario({ c }: { c: Retencion }) {
   return (
     <div className="grid max-w-72 gap-1 leading-tight whitespace-normal">
       <Badge variant={VARIANTE[c.sunat_estado]}>{ESTADOS_RETENCION[c.sunat_estado]}</Badge>
       {(c.envio_error ?? c.sunat_mensaje) && <span className="text-muted-foreground text-xs">{c.envio_error ?? c.sunat_mensaje}</span>}
+      {c.reversion && (
+        <span className={c.reversion.estado === 'rechazado' || c.reversion.estado === 'error' ? 'text-destructive text-xs' : 'text-muted-foreground text-xs'}>
+          Reversión {REVERSION[c.reversion.estado]}
+          {c.reversion.identificador && ` (${c.reversion.identificador})`}
+          {(c.reversion.envio_error ?? (c.reversion.estado === 'rechazado' ? c.reversion.sunat_mensaje : null)) &&
+            `: ${c.reversion.envio_error ?? c.reversion.sunat_mensaje}`}
+        </span>
+      )}
     </div>
   )
 }
@@ -64,6 +88,10 @@ interface Props<T extends Retencion> {
   /** Rótulo del monto: retenido o percibido. */
   monto: string
   reintentar?: (id: number) => Promise<void>
+  /** Pide a SUNAT la reversión (RR) de uno aceptado. */
+  revertir?: (id: number, motivo: string) => Promise<void>
+  /** Acciones propias de la página, antes de las comunes. */
+  acciones?: (c: T) => ReactNode
   pdf: (id: number) => Promise<unknown>
   children?: ReactNode
 }
@@ -74,6 +102,7 @@ export function ComprobantesTributariosPage<T extends Retencion & { usuario: str
   const [estado, setEstado] = useState(TODOS)
   const [desde, setDesde] = useState('')
   const [hasta, setHasta] = useState('')
+  const [revirtiendo, setRevirtiendo] = useState<T | null>(null)
 
   const reintentar = p.reintentar
     ? async (c: T) => {
@@ -118,7 +147,17 @@ export function ComprobantesTributariosPage<T extends Retencion & { usuario: str
     {
       id: 'acciones',
       header: '',
-      cell: ({ row: { original: c } }) => <AccionesTributario c={c} reintentar={reintentar && (() => reintentar(c))} pdf={() => p.pdf(c.id)} />,
+      cell: ({ row: { original: c } }) => (
+        <div className="flex items-center justify-end gap-1">
+          {p.acciones?.(c)}
+          {p.revertir && c.sunat_estado === 'aceptado' && !reversionEnCurso(c) && (
+            <Button variant="ghost" size="icon-sm" title="Revertir" aria-label={`Revertir ${c.numero}`} onClick={() => setRevirtiendo(c)}>
+              <Undo2Icon />
+            </Button>
+          )}
+          <AccionesTributario c={c} reintentar={reintentar && (() => reintentar(c))} pdf={() => p.pdf(c.id)} />
+        </div>
+      ),
     },
   ]
 
@@ -132,7 +171,7 @@ export function ComprobantesTributariosPage<T extends Retencion & { usuario: str
         defaultSort="-id"
         buscador={p.buscador}
         filtros={{ estado: estado === TODOS ? undefined : estado, desde: desde || undefined, hasta: hasta || undefined }}
-        refrescarSi={(c) => c.sunat_estado === 'por_enviar' || c.sunat_estado === 'enviado'}
+        refrescarSi={(c) => c.sunat_estado === 'por_enviar' || c.sunat_estado === 'enviado' || reversionEnCurso(c)}
         vacio="No hay comprobantes con estos filtros."
         toolbar={
           <>
@@ -154,7 +193,29 @@ export function ComprobantesTributariosPage<T extends Retencion & { usuario: str
           </>
         }
       />
+      {revirtiendo && p.revertir && (
+        <RevertirDialog numero={revirtiendo.numero} queryKey={p.queryKey} onCerrar={() => setRevirtiendo(null)} guardar={(motivo) => p.revertir!(revirtiendo.id, motivo)} />
+      )}
       {p.children}
     </>
+  )
+}
+
+const revertirSchema = z.object({ motivo: z.string().trim().min(3, 'Explique el motivo.').max(100) })
+
+/** La reversión (RR) anula ante SUNAT un comprobante aceptado. Nada cambia aquí hasta que SUNAT la acepta. */
+function RevertirDialog(p: { numero: string; queryKey: readonly unknown[]; onCerrar: () => void; guardar: (motivo: string) => Promise<void> }) {
+  const form = useForm<z.infer<typeof revertirSchema>>({ resolver: zodResolver(revertirSchema), defaultValues: { motivo: '' } })
+  return (
+    <FormDialog
+      form={form}
+      queryKey={p.queryKey}
+      titulo={`Revertir ${p.numero}`}
+      descripcion="Se enviará a SUNAT una reversión (RR). Si la acepta, el comprobante queda anulado y lo retenido o percibido deja de contar."
+      onCerrar={p.onCerrar}
+      guardar={(v) => p.guardar(v.motivo)}
+    >
+      <CampoTexto control={form.control} name="motivo" label="Motivo (se envía a SUNAT)" maxLength={100} className="sm:col-span-2" />
+    </FormDialog>
   )
 }

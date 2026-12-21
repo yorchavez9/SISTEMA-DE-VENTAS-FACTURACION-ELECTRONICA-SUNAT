@@ -64,7 +64,7 @@ final class PagarController extends Controller
             'hasta' => ['nullable', 'date', 'after_or_equal:desde'],
         ]);
         $buscar = trim((string) $request->query('search', ''));
-        $query = Retencion::query()->with(['compra:id,numero,tipo_comprobante,proveedor_nombre,proveedor_num_doc,total', 'usuario:id,name'])
+        $query = Retencion::query()->with(['compra:id,numero,tipo_comprobante,proveedor_nombre,proveedor_num_doc,total', 'usuario:id,name', 'reversiones'])
             ->when($f['estado'] ?? null, fn ($q, $v) => $q->where('sunat_estado', $v))
             ->when($f['desde'] ?? null, fn ($q, $v) => $q->whereDate('fecha_emision', '>=', $v))
             ->when($f['hasta'] ?? null, fn ($q, $v) => $q->whereDate('fecha_emision', '<=', $v))
@@ -78,6 +78,7 @@ final class PagarController extends Controller
             ->through(fn (Retencion $r) => [
                 ...$r->only(['id', 'numero', 'importe', 'porcentaje', 'monto', 'sunat_estado', 'sunat_mensaje', 'envio_error', 'api_id']),
                 'fecha_emision' => $r->fecha_emision->toDateString(),
+                'reversion' => ($v = $r->reversiones->last()) ? $v->only(['id', 'estado', 'motivo', 'identificador', 'sunat_mensaje', 'envio_error']) : null,
                 'compra' => $r->compra?->only(['id', 'numero', 'tipo_comprobante', 'proveedor_nombre', 'proveedor_num_doc', 'total']),
                 'usuario' => $r->usuario?->name,
             ]));

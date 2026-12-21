@@ -38,6 +38,8 @@ export type Percepcion = Retencion
 export interface PercepcionFila extends Percepcion {
   comprobante: { id: number; numero: string; tipo_comprobante: string; cliente_nombre: string; cliente_num_doc: string; total: string } | null
   usuario: string | null
+  /** Lo percibido que falta devolver al cliente tras revertir la percepción. */
+  por_devolver: string | null
 }
 
 /** Lo que se percibe además de un cobro, como lo calcula el sistema. */
@@ -83,6 +85,12 @@ export const cobrarApi = {
   percepciones: async (params: ListParams) => (await http.get<Paginated<PercepcionFila>>('/cuentas/cobrar/percepciones', { params })).data,
   reintentarPercepcion: async (id: number) => {
     await http.post(`/cuentas/cobrar/percepciones/${id}/reintentar`)
+  },
+  revertirPercepcion: async (id: number, motivo: string) => {
+    await http.post(`/cuentas/cobrar/percepciones/${id}/revertir`, { motivo })
+  },
+  devolverPercepcion: async (id: number, input: { metodo: string; referencia: string | null }, clave: string) => {
+    await http.post(`/cuentas/cobrar/percepciones/${id}/devolver`, input, { headers: { 'Idempotency-Key': clave } })
   },
   pdfPercepcion: (id: number) => abrirEnPestana(() => pedirArchivo(`/cuentas/cobrar/percepciones/${id}/pdf`)),
 }

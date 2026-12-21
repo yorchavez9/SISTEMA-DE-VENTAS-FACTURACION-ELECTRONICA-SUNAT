@@ -107,7 +107,7 @@ final class CobrarController extends Controller
             'hasta' => ['nullable', 'date', 'after_or_equal:desde'],
         ]);
         $buscar = trim((string) $request->query('search', ''));
-        $query = Percepcion::query()->with(['comprobante:id,numero,tipo_comprobante,cliente_nombre,cliente_num_doc,total', 'usuario:id,name'])
+        $query = Percepcion::query()->with(['comprobante:id,numero,tipo_comprobante,cliente_nombre,cliente_num_doc,total', 'usuario:id,name', 'reversiones'])
             ->when($f['estado'] ?? null, fn ($q, $v) => $q->where('sunat_estado', $v))
             ->when($f['desde'] ?? null, fn ($q, $v) => $q->whereDate('fecha_emision', '>=', $v))
             ->when($f['hasta'] ?? null, fn ($q, $v) => $q->whereDate('fecha_emision', '<=', $v))
@@ -121,6 +121,9 @@ final class CobrarController extends Controller
             ->through(fn (Percepcion $p) => [
                 ...$p->only(['id', 'numero', 'importe', 'porcentaje', 'monto', 'sunat_estado', 'sunat_mensaje', 'envio_error', 'api_id']),
                 'fecha_emision' => $p->fecha_emision->toDateString(),
+                'reversion' => ($v = $p->reversiones->last()) ? $v->only(['id', 'estado', 'motivo', 'identificador', 'sunat_mensaje', 'envio_error']) : null,
+                // Revertida y aún no devuelta al cliente.
+                'por_devolver' => $p->sunat_estado === Percepcion::ANULADO && $p->caja_movimiento_id !== null && $p->devolucion_movimiento_id === null && $p->reversiones->contains('estado', 'aceptado') ? $p->monto : null,
                 'comprobante' => $p->comprobante?->only(['id', 'numero', 'tipo_comprobante', 'cliente_nombre', 'cliente_num_doc', 'total']),
                 'usuario' => $p->usuario?->name,
             ]));

@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Almacen;
 use App\Models\CajaMovimiento;
 use App\Models\Compra;
+use App\Models\OrdenCompra;
 use App\Models\Producto;
 use App\Modules\Caja\Services\Tesoreria;
 use App\Modules\Compras\Services\RegistrarCompra;
@@ -79,6 +80,7 @@ final class CompraController extends Controller
             'precios_con_igv' => ['required', 'boolean'],
             'total_documento' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:999999999'],
             'observacion' => ['nullable', 'string', 'max:250'],
+            'orden_compra_id' => ['nullable', 'integer'],
             'items' => ['required', 'array', 'list', 'min:1', 'max:200'],
             'items.*.producto_id' => ['required', 'integer', 'distinct', Rule::exists('productos', 'id')->where('empresa_id', $empresaId)],
             'items.*.cantidad' => ['required', 'numeric', 'decimal:0,6', 'gt:0', 'max:999999999'],
@@ -105,6 +107,7 @@ final class CompraController extends Controller
     private function cargar(Request $request, int $id): Compra
     {
         $c = Compra::query()->with(['items', 'almacen:id,nombre', 'usuario:id,name', 'pagos.usuario:id,name', 'retenciones'])->findOrFail($id);
+        $c->setAttribute('orden', OrdenCompra::query()->where('compra_id', $c->id)->first(['id', 'numero'])?->only(['id', 'codigo']));
         $c->setAttribute('saldo', $c->estado === 'registrada' ? (string) $this->pagos->saldo($c) : '0.00');
         // Porcentaje que se retendrá en el próximo pago, si corresponde.
         $c->setAttribute('retencion', $c->estado === 'registrada' ? $this->pagos->tasaRetencion($c)?->porcentaje : null);

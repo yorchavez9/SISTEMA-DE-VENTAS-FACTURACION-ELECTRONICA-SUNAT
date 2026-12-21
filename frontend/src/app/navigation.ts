@@ -62,6 +62,7 @@ export const navegacion: NavGroup[] = [
     icono: ShoppingBagIcon,
     items: [
       { titulo: 'Compras', ruta: '/compras', permiso: 'compras.ver' },
+      { titulo: 'Órdenes de compra', ruta: '/compras/ordenes', permiso: 'compras.ordenes' },
       { titulo: 'Liquidaciones de compra', ruta: '/compras/liquidaciones', permiso: 'compras.ver', fase: 'F13' },
       { titulo: 'SIRE RCE', ruta: '/compras/sire', permiso: 'sire.ver', fase: 'F13' },
     ],

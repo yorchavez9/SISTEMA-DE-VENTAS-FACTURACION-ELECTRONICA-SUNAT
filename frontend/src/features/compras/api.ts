@@ -38,6 +38,8 @@ export interface CompraDetalle extends Compra {
   /** Porcentaje que se retendrá en el próximo pago, si corresponde. */
   retencion?: string | null
   retenciones?: Retencion[]
+  /** Orden de compra que atendió. */
+  orden?: { id: number; codigo: string } | null
 }
 
 /** Comprobante de retención (tipo 20) emitido al pagar. */
@@ -52,6 +54,17 @@ export interface Retencion {
   sunat_mensaje: string | null
   envio_error: string | null
   api_id: number | null
+  /** La última reversión (RR) pedida, si la hay. */
+  reversion?: Reversion | null
+}
+
+export interface Reversion {
+  id: number
+  estado: 'por_enviar' | 'sin_respuesta' | 'enviado' | 'aceptado' | 'rechazado' | 'error'
+  motivo: string
+  identificador: string | null
+  sunat_mensaje: string | null
+  envio_error: string | null
 }
 
 /** Fila de Facturación SUNAT > Retenciones. */
@@ -133,5 +146,59 @@ export const comprasApi = {
   reintentarRetencion: async (id: number) => {
     await http.post(`/cuentas/pagar/retenciones/${id}/reintentar`)
   },
+  revertirRetencion: async (id: number, motivo: string) => {
+    await http.post(`/cuentas/pagar/retenciones/${id}/revertir`, { motivo })
+  },
   pdfRetencion: (id: number) => abrirEnPestana(() => pedirArchivo(`/cuentas/pagar/retenciones/${id}/pdf`)),
+}
+
+/** Pedido a un proveedor: interno, no va a SUNAT ni mueve stock. La cierra la compra que la atiende. */
+export interface OrdenCompra {
+  id: number
+  numero: number
+  codigo: string
+  tercero_id: number
+  proveedor_num_doc: string
+  proveedor_nombre: string
+  almacen_id: number
+  almacen: Nombrado
+  fecha_emision: string
+  fecha_entrega: string | null
+  total: string
+  condiciones: string | null
+  observacion: string | null
+  estado: 'emitida' | 'recibida' | 'anulada'
+  compra: { id: number; numero: string } | null
+  motivo_anulacion: string | null
+}
+
+export interface OrdenCompraDetalle extends OrdenCompra {
+  items: { id: number; producto_id: number; codigo: string; descripcion: string; unidad: string; cantidad: string; precio: string; total: string; gravado: boolean }[]
+  usuario: { id: number; name: string } | null
+  empresa: { ruc: string; razon_social: string; nombre_comercial: string | null; direccion: string | null; telefono: string | null; email: string | null }
+  proveedor_direccion: string | null
+}
+
+export interface OrdenCompraInput {
+  tercero_id: number
+  almacen_id: number
+  fecha_entrega: string | null
+  condiciones: string | null
+  observacion: string | null
+  items: { producto_id: number; cantidad: string; precio: string }[]
+}
+
+export const ordenesKeys = {
+  todo: ['compras', 'ordenes'] as const,
+  detalle: (id: number) => ['compras', 'ordenes', 'detalle', id] as const,
+}
+
+export const ordenesApi = {
+  listar: async (params: ListParams) => (await http.get<Paginated<OrdenCompra>>('/compras/ordenes', { params })).data,
+  ver: async (id: number) => (await http.get<{ data: OrdenCompraDetalle }>(`/compras/ordenes/${id}`)).data.data,
+  crear: async (input: OrdenCompraInput, clave: string) => (await http.post<{ data: OrdenCompraDetalle }>('/compras/ordenes', input, conClave(clave))).data.data,
+  actualizar: async (id: number, input: OrdenCompraInput) => (await http.put<{ data: OrdenCompraDetalle }>(`/compras/ordenes/${id}`, input)).data.data,
+  anular: async (id: number, motivo: string) => {
+    await http.post(`/compras/ordenes/${id}/anular`, { motivo })
+  },
 }

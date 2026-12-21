@@ -7,6 +7,7 @@ use App\Models\CajaMovimiento;
 use App\Models\CajaTurno;
 use App\Models\Compra;
 use App\Models\Comprobante;
+use App\Models\Percepcion;
 use App\Models\User;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
@@ -115,6 +116,20 @@ final class Tesoreria
         return $this->exigirTurno($user, true)->movimientos()->create([
             'tipo' => 'ingreso', 'origen' => 'percepcion', 'metodo' => $metodo, 'monto' => (string) $monto,
             'concepto' => "Percepción al cobrar {$c->numero}", 'referencia' => $referencia, 'user_id' => $user->id,
+        ]);
+    }
+
+    /** Devuelve al cliente lo percibido de una percepción revertida. Debe llamarse dentro de una transacción. */
+    public function devolverPercepcion(Percepcion $p, string $metodo, BigDecimal $monto, ?string $referencia, User $user): CajaMovimiento
+    {
+        $turno = $this->exigirTurno($user, true);
+        if ($metodo === CajaMovimiento::EFECTIVO) {
+            $this->exigirEfectivo($turno, $monto, 'metodo');
+        }
+
+        return $turno->movimientos()->create([
+            'tipo' => 'egreso', 'origen' => 'percepcion', 'metodo' => $metodo, 'monto' => (string) $monto,
+            'concepto' => "Devolución de percepción {$p->numero}", 'referencia' => $referencia, 'user_id' => $user->id,
         ]);
     }
 

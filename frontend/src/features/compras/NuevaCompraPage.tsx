@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useFieldArray, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -7,14 +7,14 @@ import { isAxiosError } from 'axios'
 import { Loader2Icon, PlusIcon, Trash2Icon, UserPlusIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { z } from 'zod'
-import { comprasApi, comprasKeys, FACTURA_COMPRA, TIPOS_COMPRA, type OpcionesCompra } from './api'
+import { comprasApi, comprasKeys, FACTURA_COMPRA, ordenesApi, ordenesKeys, TIPOS_COMPRA, type OpcionesCompra, type OrdenCompraDetalle } from './api'
 import { cajaKeys, METODOS } from '@/features/caja/api'
 import { catalogoKeys } from '@/features/catalogo/api'
 import { inventarioKeys } from '@/features/inventario/api'
 import { useSesion } from '@/features/auth/sesion-context'
 import { TerceroDialog } from '@/features/terceros/TerceroDialog'
 import type { Tercero } from '@/features/terceros/api'
-import { Buscador, BuscadorCliente } from '@/features/ventas/Selectores'
+import { Buscador, BuscadorCliente, type ClienteVenta } from '@/features/ventas/Selectores'
 import { CampoCheck, CampoSelect, CampoTexto } from '@/components/shared/Campos'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -84,14 +84,17 @@ function sumar(v: Pick<Valores, 'items' | 'tasa_igv' | 'precios_con_igv'>) {
 
 export function NuevaCompraPage() {
   const q = useQuery({ queryKey: comprasKeys.opciones, queryFn: comprasApi.opciones, staleTime: 0, gcTime: 0 })
+  const ordenId = Number(useSearchParams()[0].get('orden')) || null
+  const orden = useQuery({ queryKey: ordenesKeys.detalle(ordenId ?? 0), queryFn: () => ordenesApi.ver(ordenId!), enabled: ordenId !== null, staleTime: 0 })
+  const error = q.error ?? orden.error
   return (
     <>
       <PageHeader titulo="Registrar compra" descripcion="Copie los datos del comprobante del proveedor. Solo en soles." />
-      {q.error ? (
+      {error ? (
         <Alert variant="destructive">
-          <AlertDescription>{mensajeError(q.error)}</AlertDescription>
+          <AlertDescription>{mensajeError(error)}</AlertDescription>
         </Alert>
-      ) : !q.data ? (
+      ) : !q.data || (ordenId !== null && !orden.data) ? (
         <Skeleton className="h-64" />
       ) : q.data.almacenes.length === 0 ? (
         <Alert>
@@ -103,23 +106,27 @@ export function NuevaCompraPage() {
           </AlertDescription>
         </Alert>
       ) : (
-        <Formulario o={q.data} />
+        <Formulario o={q.data} orden={orden.data?.estado === 'emitida' ? orden.data : null} />
       )}
     </>
   )
 }
 
-function Formulario({ o }: { o: OpcionesCompra }) {
+/** Con una orden pendiente, parte de su proveedor, almacén y productos, y la cierra al registrarse. */
+function Formulario({ o, orden }: { o: OpcionesCompra; orden: OrdenCompraDetalle | null }) {
   const { puede } = useSesion()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const clave = useRef(nuevaIdempotencyKey())
-  const [proveedor, setProveedor] = useState<Tercero | null>(null)
+  const [proveedor, setProveedor] = useState<ClienteVenta | null>(
+    orden && { id: orden.tercero_id, tipo_doc: orden.proveedor_num_doc.length === 11 ? '6' : '1', num_doc: orden.proveedor_num_doc, razon_social: orden.proveedor_nombre },
+  )
   const [nuevo, setNuevo] = useState(false)
   const form = useForm<Valores>({
     resolver: zodResolver(schema),
     defaultValues: {
-      almacen_id: String(o.almacenes[0].id),
+      tercero_id: orden?.tercero_id,
+      almacen_id: String(o.almacenes.find((a) => a.id === orden?.almacen_id)?.id ?? o.almacenes[0].id),
       tipo_comprobante: FACTURA_COMPRA,
       serie: '',
       correlativo: '',
@@ -133,7 +140,15 @@ function Formulario({ o }: { o: OpcionesCompra }) {
       referencia: '',
       observacion: '',
       total_documento: '',
-      items: [],
+      items: (orden?.items ?? []).map((i) => ({
+        producto_id: i.producto_id,
+        sku: i.codigo,
+        nombre: i.descripcion,
+        unidad: i.unidad,
+        gravado: i.gravado,
+        cantidad: String(Number(i.cantidad)),
+        precio: String(Number(i.precio)),
+      })),
     },
   })
   const { control } = form
@@ -153,6 +168,7 @@ function Formulario({ o }: { o: OpcionesCompra }) {
           credito_fiscal: conCreditoFiscal && d.credito_fiscal,
           fecha_vencimiento: d.forma_pago === 'credito' ? d.fecha_vencimiento : null,
           observacion: d.observacion || null,
+          orden_compra_id: orden?.id ?? null,
           pago: d.forma_pago === 'contado' && pago !== SIN_PAGO ? { metodo: pago, referencia: referencia || null } : null,
           items: items.map(({ producto_id, cantidad, precio, gravado }) => ({ producto_id, cantidad, precio, gravado })),
         },
@@ -179,6 +195,13 @@ function Formulario({ o }: { o: OpcionesCompra }) {
 
   return (
     <>
+      {orden && (
+        <Alert className="mb-4">
+          <AlertDescription>
+            Atiende la orden {orden.codigo}: revise cantidades y precios contra el comprobante del proveedor. Al registrarla, la orden queda recibida.
+          </AlertDescription>
+        </Alert>
+      )}
       <form onSubmit={form.handleSubmit((d) => m.mutate(d))} noValidate className="grid items-start gap-4 lg:grid-cols-[1fr_20rem]">
         <div className="grid min-w-0 gap-4">
           <Card>

@@ -16,6 +16,7 @@ use App\Models\Serie;
 use App\Models\Stock;
 use App\Modules\Caja\Services\Tesoreria;
 use App\Modules\Ventas\Jobs\EmitirComprobante;
+use App\Modules\Ventas\Services\Anticipos;
 use App\Modules\Ventas\Services\EmisorSunat;
 use App\Modules\Ventas\Services\NotasCredito;
 use App\Modules\Ventas\Services\PreparadorVenta;
@@ -62,6 +63,14 @@ final class ComprobanteController extends Controller
     }
 
     /** Todo lo que necesita el formulario de venta. */
+    /** Anticipos del cliente con saldo, para descontarlos en una factura (tipo 01) o boleta (03). */
+    public function anticipos(Request $request, Anticipos $anticipos): JsonResponse
+    {
+        $d = $request->validate(['tercero_id' => ['required', 'integer'], 'tipo' => ['required', Rule::in(self::TIPOS)]]);
+
+        return response()->json(['data' => $anticipos->disponibles((int) $d['tercero_id'], $d['tipo'])]);
+    }
+
     public function opciones(Request $request, PreparadorVenta $preparador, EmpresaContext $context, Tesoreria $tesoreria): JsonResponse
     {
         return response()->json(['data' => [
@@ -182,7 +191,8 @@ final class ComprobanteController extends Controller
 
     private function cargar(int $id): Comprobante
     {
-        $c = Comprobante::query()->with(['items', 'cuotas', 'baja', 'cotizacion:id,numero', 'afectado:id,numero,tipo_comprobante', 'notas:id,afectado_id,tipo_comprobante,numero,total,estado,sunat_estado', 'cobros:id,comprobante_id,tipo,metodo,monto,referencia', 'usuario:id,name', 'sucursal:id,nombre', 'almacen:id,nombre', 'resumen:id,fecha_resumen,estado'])->findOrFail($id);
+        $c = Comprobante::query()->with(['items', 'cuotas', 'baja', 'cotizacion:id,numero', 'afectado:id,numero,tipo_comprobante', 'notas:id,afectado_id,tipo_comprobante,numero,total,estado,sunat_estado', 'cobros:id,comprobante_id,tipo,metodo,monto,referencia', 'usuario:id,name', 'sucursal:id,nombre', 'almacen:id,nombre', 'resumen:id,fecha_resumen,estado', 'anticiposAplicados.anticipo:id,numero',
+            'aplicaciones' => fn ($q) => $q->whereHas('comprobante', fn ($w) => $w->where('estado', 'emitido'))->with('comprobante:id,numero')])->findOrFail($id);
         if ($c->tipo_comprobante === Comprobante::NOTA_CREDITO) {
             $c->setAttribute('por_devolver', (string) $this->notas->porDevolver($c));
         }

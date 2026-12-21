@@ -8,8 +8,10 @@ use App\Modules\Catalogo\Http\Controllers\ClasificacionController;
 use App\Modules\Catalogo\Http\Controllers\ProductoController;
 use App\Modules\Catalogo\Http\Controllers\ProductoSunatController;
 use App\Modules\Compras\Http\Controllers\CompraController;
+use App\Modules\Compras\Http\Controllers\OrdenCompraController;
 use App\Modules\Cuentas\Http\Controllers\CobrarController;
 use App\Modules\Cuentas\Http\Controllers\PagarController;
+use App\Modules\Cuentas\Http\Controllers\ReversionController;
 use App\Modules\Empresas\Http\Controllers\ConsultaTokenController;
 use App\Modules\Empresas\Http\Controllers\EmpresaController;
 use App\Modules\Empresas\Http\Controllers\IntegracionController;
@@ -197,6 +199,13 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
     });
 
     // Compras y cuentas por pagar
+    Route::controller(OrdenCompraController::class)->prefix('compras/ordenes')->middleware('can:compras.ordenes')->group(function () {
+        Route::get('/', 'index');
+        Route::get('{id}', 'show')->whereNumber('id');
+        Route::post('/', 'store')->middleware('idempotente');
+        Route::put('{id}', 'update')->whereNumber('id');
+        Route::post('{id}/anular', 'anular')->whereNumber('id');
+    });
     Route::controller(CompraController::class)->prefix('compras')->group(function () {
         Route::get('/', 'index')->middleware('can:compras.ver');
         Route::middleware('can:compras.crear')->group(function () {
@@ -213,6 +222,7 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
         Route::post('{id}/pagos', 'pagar')->whereNumber('id')->middleware(['can:cuentas.pagar', 'idempotente']);
         Route::post('retenciones/{id}/reintentar', 'reintentar')->whereNumber('id')->middleware(['can:cuentas.pagar', 'throttle:integracion']);
         Route::get('retenciones', 'retenciones')->middleware('can:facturacion.retenciones');
+        Route::post('retenciones/{id}/revertir', [ReversionController::class, 'retencion'])->whereNumber('id')->middleware(['can:facturacion.retenciones', 'throttle:integracion']);
         Route::get('retenciones/{id}/pdf', 'pdf')->whereNumber('id')->middleware('throttle:integracion'); // cuentas.ver o facturacion.retenciones
     });
 
@@ -226,6 +236,8 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
         });
         Route::post('{id}/cobros', 'cobrar')->whereNumber('id')->middleware(['can:cuentas.cobrar', 'idempotente']);
         Route::get('percepciones', 'percepciones')->middleware('can:facturacion.percepciones');
+        Route::post('percepciones/{id}/revertir', [ReversionController::class, 'percepcion'])->whereNumber('id')->middleware(['can:facturacion.percepciones', 'throttle:integracion']);
+        Route::post('percepciones/{id}/devolver', [ReversionController::class, 'devolverPercepcion'])->whereNumber('id')->middleware(['can:cuentas.cobrar', 'idempotente']);
         Route::post('percepciones/{id}/reintentar', 'reintentarPercepcion')->whereNumber('id')->middleware(['can:cuentas.cobrar', 'throttle:integracion']);
         Route::get('percepciones/{id}/pdf', 'pdfPercepcion')->whereNumber('id')->middleware('throttle:integracion'); // cuentas.ver o facturacion.percepciones
     });
@@ -249,6 +261,7 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
         Route::middleware('can:ventas.crear')->group(function () {
             Route::get('opciones', 'opciones');
             Route::get('productos', 'productos');
+            Route::get('anticipos', 'anticipos');
             Route::post('calcular', 'calcular');
             Route::post('comprobantes', 'store')->middleware('idempotente');
             Route::post('notas-venta', 'notaVenta')->middleware(['can:cotizaciones.crear', 'idempotente']);

@@ -29,7 +29,7 @@ final class PreparadorVenta
 {
     private const CONSUMIDOR_FINAL = ['cliente_tipo_doc' => '0', 'cliente_num_doc' => '99999999', 'cliente_nombre' => 'CONSUMIDOR FINAL', 'cliente_direccion' => null];
 
-    public function __construct(private readonly EmpresaContext $context, private readonly CalculadoraComprobante $calculadora, private readonly RepartidorDescuento $repartidor) {}
+    public function __construct(private readonly EmpresaContext $context, private readonly CalculadoraComprobante $calculadora, private readonly RepartidorDescuento $repartidor, private readonly Anticipos $anticipos) {}
 
     /** Tasa que aplicará la API al emitir. */
     public function tasaIgv(): string
@@ -41,9 +41,10 @@ final class PreparadorVenta
      * @param  array<string, mixed>  $entrada
      * @param  bool  $completa  false en la vista previa: aún pueden faltar cliente y cuotas
      * @param  bool  $interna  nota de venta: sin serie, al contado y sin las reglas de SUNAT
-     * @return array{serie: Serie|null, cabecera: array<string, mixed>, items: list<array<string, mixed>>, cuotas: list<array<string, mixed>>, pagos: list<array{metodo: string, monto: string, referencia: string|null}>|null, controla_stock: list<bool>}
+     * @param  int|null  $exceptoVenta  al corregir: la propia venta, cuyos anticipos aplicados no cuentan como usados
+     * @return array{serie: Serie|null, cabecera: array<string, mixed>, items: list<array<string, mixed>>, cuotas: list<array<string, mixed>>, pagos: list<array{metodo: string, monto: string, referencia: string|null}>|null, controla_stock: list<bool>, anticipos: list<array{anticipo_id: int, monto: string}>}
      */
-    public function preparar(array $entrada, User $user, bool $completa = true, bool $interna = false): array
+    public function preparar(array $entrada, User $user, bool $completa = true, bool $interna = false, ?int $exceptoVenta = null): array
     {
         $d = $this->validar($entrada, $interna);
         $serie = $interna ? null : Serie::query()->findOrFail($d['serie_id']);
@@ -83,8 +84,41 @@ final class PreparadorVenta
             }
             $percepcion['en_cobro'] = true;
         }
+        $esAnticipo = (bool) ($d['es_anticipo'] ?? false);
+        if ($esAnticipo) {
+            if ($productos->contains(fn (Producto $p) => $p->tipo !== 'servicio' || $p->tip_afe_igv !== '10' || $p->tip_sis_isc !== null)) {
+                $this->error('items', 'Un comprobante de anticipo lleva el servicio o concepto del pago adelantado, gravado con IGV: no productos que muevan stock.');
+            }
+            if ($detraccion || $percepcion || $exportacion) {
+                $this->error('es_anticipo', 'Por ahora un anticipo no lleva detracción, percepción ni exportación.');
+            }
+            if (($d['forma_pago'] ?? null) === 'credito') {
+                $this->error('forma_pago', 'Un anticipo es dinero ya recibido: se emite al contado.');
+            }
+            if ($completa && ! isset($d['tercero_id'])) {
+                $this->error('tercero_id', 'Indique el cliente: el anticipo se le descontará en la venta final.');
+            }
+        }
+        $anticipos = [];
+        if (($d['anticipos'] ?? []) !== []) {
+            if ($esAnticipo) {
+                $this->error('anticipos', 'Un anticipo no aplica otros anticipos.');
+            }
+            if ($detraccion || $percepcion || $exportacion) {
+                $this->error('anticipos', 'Por ahora los anticipos no se aplican en ventas con detracción, percepción o exportación.');
+            }
+            if (array_filter($items, fn (array $i) => $i['tip_afe_igv'] !== '10' || $i['tip_sis_isc'] !== null) !== []) {
+                $this->error('anticipos', 'Por ahora los anticipos solo se aplican en ventas gravadas con IGV y sin ISC.');
+            }
+            if (! isset($d['tercero_id'])) {
+                $this->error('tercero_id', 'Indique el cliente del anticipo.');
+            }
+            $anticipos = $this->anticipos->validar($d['anticipos'], $tipo, (int) $d['tercero_id'], $exceptoVenta);
+            $t = $this->descontarAnticipos($t, $anticipos, $tasa);
+        }
         $cabecera = [
-            ...$this->importes($t), 'tasa_igv' => $tasa, 'detraccion' => $detraccion, 'percepcion' => $percepcion,
+            ...$this->importes($t), 'anticipos' => $t['anticipos'] ?? '0.00', 'es_anticipo' => $esAnticipo,
+            'tasa_igv' => $tasa, 'detraccion' => $detraccion, 'percepcion' => $percepcion,
         ];
         $cuotas = [];
         $pagos = null;
@@ -106,6 +140,28 @@ final class PreparadorVenta
         return [
             'serie' => $serie, 'cabecera' => $cabecera, 'items' => $items, 'cuotas' => $cuotas, 'pagos' => $pagos,
             'controla_stock' => array_map(fn (array $i) => $productos[$i['producto_id']]->tipo === 'bien', $items),
+            'anticipos' => array_map(fn (array $a) => ['anticipo_id' => $a['anticipo_id'], 'monto' => $a['monto']], $anticipos),
+        ];
+    }
+
+    /**
+     * Regla SUNAT 3287: el anticipo (con IGV) se descuenta del total, y su base de las operaciones gravadas.
+     *
+     * @param  array<string, string>  $t
+     * @param  list<array{monto: string}>  $anticipos
+     * @return array<string, string>
+     */
+    private function descontarAnticipos(array $t, array $anticipos, string $tasa): array
+    {
+        $monto = array_reduce($anticipos, fn (BigDecimal $s, array $a) => $s->plus($a['monto']), BigDecimal::zero())->toScale(2);
+        if (! $monto->isLessThan($t['total'])) {
+            $this->error('anticipos', "Los anticipos (S/ {$monto}) deben ser menores que el total de la venta (S/ {$t['total']}).");
+        }
+        $base = $monto->dividedBy(BigDecimal::of($tasa)->dividedBy(100, 6, RoundingMode::HalfUp)->plus(1), 2, RoundingMode::HalfUp);
+
+        return [
+            ...$t, 'anticipos' => (string) $monto, 'total' => (string) BigDecimal::of($t['total'])->minus($monto),
+            'gravadas' => (string) BigDecimal::of($t['gravadas'])->minus($base), 'igv' => (string) BigDecimal::of($t['igv'])->minus($monto->minus($base)),
         ];
     }
 
@@ -256,6 +312,10 @@ final class PreparadorVenta
             'almacen_id' => ['required', 'integer', $this->propio('almacenes')->where('activo', true)],
             'forma_pago' => ['required', Rule::in($interna ? ['contado'] : ['contado', 'credito'])],
             'envio_modo' => ['nullable', Rule::in(['individual', 'resumen'])],
+            'es_anticipo' => [$interna ? 'prohibited' : 'nullable', 'boolean'],
+            'anticipos' => [$interna ? 'prohibited' : 'nullable', 'array', 'list', 'max:10'],
+            'anticipos.*.comprobante_id' => ['required', 'integer', 'distinct'],
+            'anticipos.*.monto' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:999999999'],
             'observacion' => ['nullable', 'string', 'max:250'],
             'cuotas' => ['nullable', 'array', 'list', 'max:60'],
             'cuotas.*.monto' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:999999999'],
