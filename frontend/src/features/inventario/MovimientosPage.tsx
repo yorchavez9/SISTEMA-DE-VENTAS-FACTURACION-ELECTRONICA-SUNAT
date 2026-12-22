@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronDownIcon, EyeIcon, PlusIcon } from 'lucide-react'
-import { inventarioApi, inventarioKeys, TIPOS, type Operacion, type TipoOperacion } from './api'
+import { Link } from 'react-router'
+import { ChevronDownIcon, EyeIcon, PlusIcon, TruckIcon } from 'lucide-react'
+import { inventarioApi, inventarioKeys, TIPOS, type Almacen, type Operacion, type TipoOperacion } from './api'
 import { OperacionDialog } from './OperacionDialog'
 import { useSesion } from '@/features/auth/sesion-context'
 import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
@@ -107,17 +108,20 @@ export function MovimientosPage() {
         }
       />
       {nueva && almacenes.data && <OperacionDialog tipo={nueva} almacenes={almacenes.data} onCerrar={() => setNueva(undefined)} />}
-      {detalle && <DetalleDialog operacion={detalle} onCerrar={() => setDetalle(undefined)} />}
+      {detalle && <DetalleDialog operacion={detalle} almacenes={almacenes.data ?? []} onCerrar={() => setDetalle(undefined)} />}
     </>
   )
 }
 
-function DetalleDialog({ operacion: o, onCerrar }: { operacion: Operacion; onCerrar: () => void }) {
+function DetalleDialog({ operacion: o, almacenes, onCerrar }: { operacion: Operacion; almacenes: Almacen[]; onCerrar: () => void }) {
   const { puede } = useSesion()
   const verCostos = puede('productos.ver_costos')
   const q = useQuery({ queryKey: [...inventarioKeys.operaciones, 'detalle', o.id], queryFn: () => inventarioApi.operacion(o.id) })
   // Una transferencia tiene dos movimientos por producto: basta mostrar la salida.
   const movimientos = q.data?.movimientos?.filter((m) => o.tipo !== 'transferencia' || m.tipo === 'salida')
+  // Entre establecimientos distintos, el traslado necesita guía de remisión.
+  const sucursal = (id?: number) => almacenes.find((a) => a.id === id)?.sucursal.id
+  const conGuia = o.tipo === 'transferencia' && o.destino !== null && sucursal(o.almacen.id) !== sucursal(o.destino.id) && puede('guias.crear')
 
   return (
     <Dialog open onOpenChange={(v) => !v && onCerrar()}>
@@ -132,6 +136,14 @@ function DetalleDialog({ operacion: o, onCerrar }: { operacion: Operacion; onCer
               .join(' · ')}
           </DialogDescription>
         </DialogHeader>
+        {conGuia && (
+          <Button size="sm" variant="outline" className="justify-self-start" asChild>
+            <Link to={`/ventas/guias/nueva?transferencia=${o.id}`}>
+              <TruckIcon />
+              Guía de remisión
+            </Link>
+          </Button>
+        )}
         {q.error ? (
           <Alert variant="destructive">
             <AlertDescription>{mensajeError(q.error)}</AlertDescription>

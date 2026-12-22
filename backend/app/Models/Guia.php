@@ -42,7 +42,7 @@ class Guia extends Model
 
     protected $fillable = [
         'serie_id', 'serie', 'correlativo', 'fecha_emision', 'fecha_traslado', 'cod_traslado', 'mod_traslado', 'vehiculo_m1l',
-        'comprobante_id', 'tercero_id', 'destinatario_tipo_doc', 'destinatario_num_doc', 'destinatario_nombre',
+        'comprobante_id', 'operacion_id', 'tercero_id', 'destinatario_tipo_doc', 'destinatario_num_doc', 'destinatario_nombre',
         'almacen_id', 'llegada_almacen_id', 'partida_ubigeo', 'partida_direccion', 'partida_cod_local',
         'llegada_ubigeo', 'llegada_direccion', 'llegada_cod_local', 'peso_total', 'und_peso_total', 'num_bultos',
         'transportista', 'fecha_entrega_transportista', 'vehiculo', 'conductores',
@@ -73,6 +73,11 @@ class Guia extends Model
     public function comprobante(): BelongsTo
     {
         return $this->belongsTo(Comprobante::class);
+    }
+
+    public function operacion(): BelongsTo
+    {
+        return $this->belongsTo(OperacionInventario::class, 'operacion_id');
     }
 
     public function almacen(): BelongsTo

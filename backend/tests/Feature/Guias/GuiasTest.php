@@ -198,6 +198,31 @@ class GuiasTest extends TestCase
         $this->assertArrayNotHasKey('vehiculo', $p);
     }
 
+    public function test_guia_de_una_transferencia_lleva_solo_lo_transferido(): void
+    {
+        $otro = $this->en(function () {
+            $s = Sucursal::create(['nombre' => 'Sucursal Lima', 'cod_local' => '0001', 'direccion' => 'AV LIMA 456', 'ubigeo' => '150101', 'activo' => true]);
+
+            return Almacen::create(['sucursal_id' => $s->id, 'nombre' => 'Almacén Lima', 'activo' => true]);
+        });
+        $op = $this->llamar('POST', 'inventario/operaciones', [
+            'tipo' => 'transferencia', 'almacen_id' => $this->almacen->id, 'almacen_destino_id' => $otro->id,
+            'items' => [['producto_id' => $this->producto->id, 'cantidad' => 4]],
+        ])->assertCreated()->json('data.id');
+        $this->llamar('GET', "guias/transferencia/{$op}")->assertOk()
+            ->assertJsonPath('data.almacen_destino_id', $otro->id)->assertJsonPath('data.items.0.pendiente', '4');
+
+        $base = ['cod_traslado' => '04', 'tercero_id' => null, 'llegada_ubigeo' => null, 'llegada_direccion' => null, 'operacion_id' => $op, 'llegada_almacen_id' => $otro->id];
+        $this->guia([...$base, 'items' => [['producto_id' => $this->producto->id, 'cantidad' => 5]]])->assertUnprocessable()->assertJsonValidationErrors('items.0.cantidad');
+        $this->guia([...$base, 'llegada_almacen_id' => null])->assertUnprocessable();
+        $this->guia([...$base, 'items' => [['producto_id' => $this->producto->id, 'cantidad' => 4]]])->assertCreated()->assertJsonPath('data.operacion_id', $op);
+        $this->llamar('GET', "guias/transferencia/{$op}")->assertOk()->assertJsonCount(0, 'data.items');
+        $this->guia([...$base, 'operacion_id' => null, 'cod_traslado' => '01', 'tercero_id' => $this->cliente->id, 'llegada_ubigeo' => '150101',
+            'llegada_direccion' => 'AV LIMA 456', 'llegada_almacen_id' => null, 'comprobante_id' => null])->assertCreated();
+        $this->guia([...$base, 'cod_traslado' => '01', 'tercero_id' => $this->cliente->id, 'llegada_ubigeo' => '150101', 'llegada_direccion' => 'AV LIMA'])
+            ->assertUnprocessable()->assertJsonValidationErrors('operacion_id');
+    }
+
     public function test_reglas_de_emision(): void
     {
         $servicio = $this->en(fn () => Producto::create(['tipo' => 'servicio', 'sku' => 'S1', 'nombre' => 'Flete', 'unidad' => 'ZZ', 'precio_venta' => 10, 'tip_afe_igv' => '10']));

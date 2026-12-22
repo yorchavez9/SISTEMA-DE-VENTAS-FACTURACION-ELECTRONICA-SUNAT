@@ -265,6 +265,7 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
         Route::middleware('can:guias.crear')->group(function () {
             Route::get('opciones', 'opciones');
             Route::get('venta/{id}', 'venta')->whereNumber('id');
+            Route::get('transferencia/{id}', 'transferencia')->whereNumber('id');
             Route::post('/', 'store')->middleware('idempotente');
             Route::post('{id}/reintentar', 'reintentar')->whereNumber('id')->middleware('throttle:integracion');
         });

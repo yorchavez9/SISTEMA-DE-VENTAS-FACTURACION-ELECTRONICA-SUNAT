@@ -10,6 +10,7 @@ use App\Models\Almacen;
 use App\Models\Comprobante;
 use App\Models\EmpresaIntegracion;
 use App\Models\Guia;
+use App\Models\OperacionInventario;
 use App\Models\Serie;
 use App\Models\Tercero;
 use App\Modules\Guias\Jobs\ProcesarGuia;
@@ -74,6 +75,17 @@ final class GuiaController extends Controller
         ]]);
     }
 
+    /** Para acompañar una transferencia entre establecimientos: sus almacenes y lo que falta trasladar. */
+    public function transferencia(int $id, RegistrarGuia $guias): JsonResponse
+    {
+        $o = OperacionInventario::query()->where('tipo', OperacionInventario::TRANSFERENCIA)->findOrFail($id);
+
+        return response()->json(['data' => [
+            'id' => $o->id, 'numero' => $o->numero, 'almacen_id' => $o->almacen_id, 'almacen_destino_id' => $o->almacen_destino_id,
+            'items' => $guias->pendientesTransferencia($o),
+        ]]);
+    }
+
     public function store(Request $request, RegistrarGuia $guias): JsonResponse
     {
         return response()->json(['data' => $guias->crear($this->validar($request), $request->user())->load('items')], 201);
@@ -87,7 +99,7 @@ final class GuiaController extends Controller
             rescue(fn () => $emisor->procesar($g), report: false);
         }
 
-        return response()->json(['data' => $g->refresh()->load(['items', 'comprobante:id,numero', 'almacen:id,nombre', 'llegadaAlmacen:id,nombre', 'usuario:id,name'])]);
+        return response()->json(['data' => $g->refresh()->load(['items', 'comprobante:id,numero', 'operacion:id,numero', 'almacen:id,nombre', 'llegadaAlmacen:id,nombre', 'usuario:id,name'])]);
     }
 
     /** Vuelve a enviar una que la API no recibió o rechazó por sus datos, después de revisar el motivo. */
@@ -140,6 +152,7 @@ final class GuiaController extends Controller
             'mod_traslado' => ['required', Rule::in([Guia::PUBLICO, Guia::PRIVADO])],
             'fecha_traslado' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'],
             'comprobante_id' => ['nullable', 'integer', Rule::prohibitedIf(! $venta)],
+            'operacion_id' => ['nullable', 'integer', Rule::prohibitedIf($venta)],
             'tercero_id' => [Rule::requiredIf($venta), 'nullable', 'integer', Rule::exists('terceros', 'id')->where('empresa_id', $empresaId)],
             'almacen_id' => ['required', 'integer', Rule::exists('almacenes', 'id')->where('empresa_id', $empresaId)->where('activo', true)],
             'llegada_almacen_id' => [Rule::requiredIf(! $venta), 'nullable', 'integer', 'different:almacen_id', Rule::exists('almacenes', 'id')->where('empresa_id', $empresaId)],
