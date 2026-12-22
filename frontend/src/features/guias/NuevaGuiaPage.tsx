@@ -214,7 +214,7 @@ function Formulario({
         ? { id: previa.tercero_id, tipo_doc: previa.destinatario_tipo_doc, num_doc: previa.destinatario_num_doc, razon_social: previa.destinatario_nombre }
         : null),
   )
-  const almacenInicial = previa?.almacen_id ?? venta?.almacen_id ?? transferencia?.almacen_id ?? o.almacenes[0]?.id
+  const almacenInicial = previa?.almacen_id ?? venta?.almacen_id ?? transferencia?.almacen_id ?? o.almacenes.find((a) => a.permitido)?.id
   // Lo que viene de una venta o transferencia no se cambia: ni sus almacenes ni su cliente.
   const origen = venta ?? transferencia ?? (previa && (previa.comprobante_id !== null || previa.operacion_id !== null) ? previa : null)
   const conductoresPrevios = previa?.conductores?.length ? previa.conductores : [CONDUCTOR]
@@ -378,10 +378,12 @@ function Formulario({
               name="almacen_id"
               label="Sale de"
               disabled={transferencia !== null || !!previa?.operacion_id}
-              opciones={o.almacenes.map((a) => ({
-                value: String(a.id),
-                label: `${a.nombre} · ${a.sucursal.nombre}`,
-              }))}
+              opciones={o.almacenes
+                .filter((a) => a.permitido || String(a.id) === almacenId)
+                .map((a) => ({
+                  value: String(a.id),
+                  label: `${a.nombre} · ${a.sucursal.nombre}`,
+                }))}
             />
             {o.series.length > 1 && (
               <CampoSelect

@@ -8,6 +8,7 @@ use App\Models\OrdenCompra;
 use App\Models\Producto;
 use App\Models\Tercero;
 use App\Models\User;
+use App\Modules\Organizacion\Support\AlmacenesPermitidos;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Illuminate\Support\Facades\DB;
@@ -15,11 +16,12 @@ use Illuminate\Support\Facades\DB;
 /** Órdenes de compra: se emiten, se corrigen mientras nadie las atiende y se cierran con la compra que llega. */
 final class OrdenesCompra
 {
-    public function __construct(private readonly EmpresaContext $context) {}
+    public function __construct(private readonly EmpresaContext $context, private readonly AlmacenesPermitidos $almacenes) {}
 
     /** @param array<string, mixed> $d validados por OrdenCompraController */
     public function crear(array $d, User $user): OrdenCompra
     {
+        $this->almacenes->exigir($user, (int) $d['almacen_id']);
         $empresa = $this->context->require();
 
         return DB::transaction(function () use ($d, $user, $empresa): OrdenCompra {
@@ -37,8 +39,10 @@ final class OrdenesCompra
     }
 
     /** @param array<string, mixed> $d */
-    public function actualizar(int $id, array $d): OrdenCompra
+    public function actualizar(int $id, array $d, User $user): OrdenCompra
     {
+        $this->almacenes->exigir($user, (int) $d['almacen_id']);
+
         return DB::transaction(function () use ($id, $d): OrdenCompra {
             $o = OrdenCompra::query()->lockForUpdate()->findOrFail($id);
             abort_unless($o->estado === OrdenCompra::EMITIDA, 422, 'Solo se modifica una orden que aún no se recibió ni se anuló.');

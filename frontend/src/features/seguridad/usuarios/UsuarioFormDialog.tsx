@@ -6,6 +6,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Loader2Icon } from 'lucide-react'
 import { seguridadApi, seguridadKeys, type Usuario } from '../api'
+import { almacenesApi, organizacionKeys } from '@/features/organizacion/api'
+import { useSesion } from '@/features/auth/sesion-context'
+import { Checkbox } from '@/components/ui/checkbox'
 import { passwordSchema } from '@/features/auth/schemas'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -20,6 +23,7 @@ const base = z.object({
   email: z.email('Correo inválido.').max(150),
   rol_id: z.number({ error: 'Seleccione un rol.' }).int().positive('Seleccione un rol.'),
   estado: z.enum(['activo', 'inactivo']),
+  almacenes: z.array(z.number()),
 })
 const schemaCrear = base.extend({ password: passwordSchema })
 const schemaEditar = base.extend({ password: z.union([z.literal(''), passwordSchema]) })
@@ -40,10 +44,17 @@ export function UsuarioFormDialog({ abierto, onAbiertoChange, usuario }: Props) 
     queryFn: () => seguridadApi.roles({ per_page: 100, sort: 'name' }),
     enabled: abierto,
   })
+  const { puede } = useSesion()
+  // Sin permiso para ver almacenes, la lista no se muestra ni se envía (queda como estaba).
+  const almacenes = useQuery({
+    queryKey: [...organizacionKeys.almacenes, 'usuario'],
+    queryFn: () => almacenesApi.listar({ per_page: 200, sort: 'nombre' }),
+    enabled: abierto && puede('sucursales.ver'),
+  })
 
   const form = useForm<FormValues>({
     resolver: zodResolver(editando ? schemaEditar : schemaCrear),
-    defaultValues: { name: '', email: '', password: '', rol_id: 0, estado: 'activo' },
+    defaultValues: { name: '', email: '', password: '', rol_id: 0, estado: 'activo', almacenes: [] },
   })
 
   useEffect(() => {
@@ -55,12 +66,16 @@ export function UsuarioFormDialog({ abierto, onAbiertoChange, usuario }: Props) 
       password: '',
       rol_id: usuario?.rol?.id ?? 0,
       estado: usuario?.estado ?? 'activo',
+      almacenes: usuario?.almacenes ?? [],
     })
   }, [abierto, usuario, form])
 
+  // El propietario trabaja siempre con todos los almacenes.
+  const bloqueado = usuario?.es_propietario
   const guardar = useMutation({
     mutationFn: (v: FormValues) => {
-      const input = { ...v, password: v.password || undefined }
+      const { almacenes: elegidos, ...resto } = v
+      const input = { ...resto, password: v.password || undefined, ...(almacenes.data && !bloqueado && { almacenes: elegidos }) }
       return editando ? seguridadApi.actualizarUsuario(usuario.id, input) : seguridadApi.crearUsuario(input, idempotencyKey.current)
     },
     onSuccess: () => {
@@ -75,7 +90,6 @@ export function UsuarioFormDialog({ abierto, onAbiertoChange, usuario }: Props) 
   })
 
   const errores = form.formState.errors
-  const bloqueado = usuario?.es_propietario
 
   return (
     <Dialog open={abierto} onOpenChange={onAbiertoChange}>
@@ -144,6 +158,31 @@ export function UsuarioFormDialog({ abierto, onAbiertoChange, usuario }: Props) 
                 />
               </Field>
             </div>
+            {!bloqueado && (almacenes.data?.data.length ?? 0) > 1 && (
+              <Field>
+                <FieldLabel>Almacenes</FieldLabel>
+                <Controller
+                  control={form.control}
+                  name="almacenes"
+                  render={({ field }) => (
+                    <div className="grid max-h-40 gap-2 overflow-y-auto sm:grid-cols-2">
+                      {almacenes.data!.data.map((a) => (
+                        <label key={a.id} className="flex items-center gap-2 text-sm">
+                          <Checkbox
+                            checked={field.value.includes(a.id)}
+                            onCheckedChange={(c) => field.onChange(c ? [...field.value, a.id] : field.value.filter((x) => x !== a.id))}
+                          />
+                          <span>
+                            {a.nombre} <span className="text-muted-foreground">· {a.sucursal.nombre}</span>
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                />
+                <FieldDescription>Sin marcar ninguno, trabaja con todos. Limita desde dónde vende, compra y mueve stock.</FieldDescription>
+              </Field>
+            )}
           </FieldGroup>
         </form>
         <DialogFooter>

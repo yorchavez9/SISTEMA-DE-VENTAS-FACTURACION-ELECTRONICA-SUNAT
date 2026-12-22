@@ -116,6 +116,8 @@ export interface OpcionesGuia {
     sucursal_id: number
     nombre: string
     sucursal: SucursalGuia
+    /** La guía puede salir de él; la llegada puede ser cualquiera. */
+    permitido: boolean
   }[]
 }
 

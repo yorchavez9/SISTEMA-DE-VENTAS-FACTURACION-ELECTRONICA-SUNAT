@@ -18,6 +18,7 @@ use App\Models\Stock;
 use App\Models\TipoCambio;
 use App\Modules\Caja\Services\Tesoreria;
 use App\Modules\Catalogo\Services\ImagenProducto;
+use App\Modules\Organizacion\Support\AlmacenesPermitidos;
 use App\Modules\Ventas\Jobs\EmitirComprobante;
 use App\Modules\Ventas\Services\Anticipos;
 use App\Modules\Ventas\Services\EmisorSunat;
@@ -104,8 +105,8 @@ final class ComprobanteController extends Controller
             'series' => Serie::query()->with('sucursal:id,nombre')->whereIn('tipo_comprobante', self::TIPOS)
                 ->where('activo', true)->whereNotNull('api_serie_id')->orderBy('tipo_comprobante')->orderBy('serie')
                 ->get(['id', 'sucursal_id', 'tipo_comprobante', 'serie']),
-            'almacenes' => Almacen::query()->where('activo', true)->orderByDesc('es_principal')->orderBy('nombre')
-                ->get(['id', 'sucursal_id', 'nombre']),
+            'almacenes' => app(AlmacenesPermitidos::class)->filtrar(Almacen::query(), $request->user())->where('activo', true)
+                ->orderByDesc('es_principal')->orderBy('nombre')->get(['id', 'sucursal_id', 'nombre']),
             'listas_precio' => ListaPrecio::query()->orderBy('nombre')->get(['id', 'nombre']),
         ]]);
     }

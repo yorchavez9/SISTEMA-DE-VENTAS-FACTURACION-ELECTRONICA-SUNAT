@@ -5,6 +5,8 @@ import type { Nombrado } from '@/features/catalogo/api'
 export interface Almacen extends Nombrado {
   es_principal: boolean
   activo: boolean
+  /** El usuario puede operar desde él (se le limitan los almacenes en Usuarios). */
+  permitido: boolean
   sucursal: Nombrado
 }
 

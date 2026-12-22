@@ -72,6 +72,37 @@ class InventarioTest extends TestCase
         return [$s?->cantidad ?? '0.000000', $s?->costo_promedio];
     }
 
+    public function test_usuario_limitado_a_sus_almacenes(): void
+    {
+        $p = $this->producto('A');
+        $admin = $this->crearUsuarioConRol($this->empresa, 'Administrador', 'adm@test.pe');
+        $u = $this->ver("usuarios/{$admin->id}")->assertOk()->assertJsonPath('data.almacenes', [])->json('data');
+        $datos = ['name' => $u['name'], 'email' => $u['email'], 'rol_id' => $u['rol']['id'], 'estado' => 'activo'];
+        $this->actingAs($this->owner)->putJson("/api/usuarios/{$admin->id}", [...$datos, 'almacenes' => [$this->deposito]], $this->headersEmpresa($this->empresa))
+            ->assertOk()->assertJsonPath('data.almacenes', [$this->deposito]);
+
+        // Opera solo desde el suyo; el destino de una transferencia es libre.
+        $this->operar('inicial', [['producto_id' => $p->id, 'cantidad' => 5, 'costo_unitario' => 1]], [], $admin)
+            ->assertJsonValidationErrors(['almacen_id' => 'No tiene acceso al almacén']);
+        $this->operar('inicial', [['producto_id' => $p->id, 'cantidad' => 5, 'costo_unitario' => 1]], ['almacen_id' => $this->deposito], $admin)->assertCreated();
+        $this->operar('transferencia', [['producto_id' => $p->id, 'cantidad' => 2]], ['almacen_id' => $this->deposito, 'almacen_destino_id' => $this->almacen], $admin)->assertCreated();
+        $this->assertSame('2.000000', $this->saldo($p)[0]);
+
+        $marcas = collect($this->ver('inventario/almacenes', $admin)->assertOk()->json('data'))->pluck('permitido', 'id');
+        $this->assertSame([$this->almacen => false, $this->deposito => true], $marcas->all());
+        $this->assertSame([$this->deposito], array_column($this->ver('compras/opciones', $admin)->assertOk()->json('data.almacenes'), 'id'));
+        $this->assertSame([$this->deposito], array_column($this->ver('ventas/opciones', $admin)->assertOk()->json('data.almacenes'), 'id'));
+
+        // El propietario no se limita, y sin almacenes marcados vuelven todos.
+        $this->assertCount(2, $this->ver('compras/opciones')->json('data.almacenes'));
+        $this->actingAs($this->owner)->putJson("/api/usuarios/{$admin->id}", [...$datos, 'almacenes' => []], $this->headersEmpresa($this->empresa))
+            ->assertOk()->assertJsonPath('data.almacenes', []);
+        $this->operar('salida', [['producto_id' => $p->id, 'cantidad' => 1]], [], $admin)->assertCreated();
+        // Sin enviar la lista, no cambia.
+        $this->actingAs($this->owner)->putJson("/api/usuarios/{$admin->id}", [...$datos, 'almacenes' => [$this->almacen]], $this->headersEmpresa($this->empresa))->assertOk();
+        $this->actingAs($this->owner)->putJson("/api/usuarios/{$admin->id}", $datos, $this->headersEmpresa($this->empresa))->assertOk()->assertJsonPath('data.almacenes', [$this->almacen]);
+    }
+
     public function test_costo_promedio_y_kardex(): void
     {
         $p = $this->producto('A');

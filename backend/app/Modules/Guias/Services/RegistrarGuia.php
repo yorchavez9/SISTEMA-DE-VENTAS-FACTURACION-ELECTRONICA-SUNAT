@@ -16,6 +16,7 @@ use App\Models\Sucursal;
 use App\Models\Tercero;
 use App\Models\User;
 use App\Modules\Guias\Jobs\ProcesarGuia;
+use App\Modules\Organizacion\Support\AlmacenesPermitidos;
 use Brick\Math\BigDecimal;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -74,6 +75,7 @@ final class RegistrarGuia
     {
         $serie = Serie::query()->where('tipo_comprobante', '09')->where('activo', true)->whereNotNull('api_serie_id')->find($d['serie_id'])
             ?? throw ValidationException::withMessages(['serie_id' => 'Elija una serie de guía de remisión activa.']);
+        app(AlmacenesPermitidos::class)->exigir($user, (int) $d['almacen_id']);
         $partida = Almacen::query()->with('sucursal')->findOrFail($d['almacen_id']);
         $this->exigirDireccion($partida->sucursal, 'almacen_id');
         $productos = $this->productos($d['items']);

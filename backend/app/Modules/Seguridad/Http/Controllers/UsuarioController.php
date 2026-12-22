@@ -5,6 +5,7 @@ namespace App\Modules\Seguridad\Http\Controllers;
 use App\Core\Http\ListQuery;
 use App\Core\Tenancy\EmpresaContext;
 use App\Http\Controllers\Controller;
+use App\Models\Almacen;
 use App\Models\Empresa;
 use App\Models\User;
 use App\Modules\Saas\Support\LimitesPlan;
@@ -31,7 +32,7 @@ final class UsuarioController extends Controller
 
     public function index(Request $request): AnonymousResourceCollection
     {
-        $query = $this->usuarios()->getQuery()->with(['roles', 'cuenta:id,owner_user_id']);
+        $query = $this->usuarios()->getQuery()->with(['roles', 'cuenta:id,owner_user_id', 'almacenes:id']);
 
         return UsuarioResource::collection(
             ListQuery::paginate($query, $request, ['users.name', 'users.email'], ['name', 'email', 'created_at'], 'name')
@@ -58,6 +59,7 @@ final class UsuarioController extends Controller
 
             $empresa->usuarios()->attach($user->id, ['estado' => $request->validated('estado')]);
             $user->syncRoles([$this->rol($request->integer('rol_id'))]);
+            $this->asignarAlmacenes($request, $user);
 
             return $user;
         });
@@ -84,10 +86,11 @@ final class UsuarioController extends Controller
             $this->empresa()->usuarios()->updateExistingPivot($user->id, ['estado' => $request->validated('estado')]);
             $user->unsetRelation('roles');
             $user->syncRoles([$this->rol($request->integer('rol_id'))]);
+            $this->asignarAlmacenes($request, $user);
         });
 
         activity('usuarios')->performedOn($user)->event('updated')
-            ->withProperties(['rol_id' => $request->integer('rol_id'), 'estado' => $request->validated('estado')])
+            ->withProperties(['rol_id' => $request->integer('rol_id'), 'estado' => $request->validated('estado'), 'almacenes' => $request->validated('almacenes')])
             ->log('Acceso de usuario actualizado');
 
         return new UsuarioResource($this->buscar($user->id));
@@ -144,6 +147,18 @@ final class UsuarioController extends Controller
         return response()->json(['message' => 'Acceso retirado.']);
     }
 
+    /** Solo toca los almacenes de la empresa activa: las asignaciones en otras empresas de la cuenta se conservan. */
+    private function asignarAlmacenes(UsuarioRequest $request, User $user): void
+    {
+        if (! $request->has('almacenes')) {
+            return;
+        }
+        $propios = Almacen::query()->pluck('id')->all();
+        $user->almacenes()->detach($propios);
+        $user->almacenes()->attach(array_values(array_intersect(array_map('intval', $request->validated('almacenes')), $propios)));
+        $user->unsetRelation('almacenes');
+    }
+
     private function usuarios(): BelongsToMany
     {
         return $this->empresa()->usuarios()->where('users.cuenta_id', $this->empresa()->cuenta_id);
@@ -152,7 +167,7 @@ final class UsuarioController extends Controller
     private function buscar(int $id): User
     {
         /** @var User */
-        return $this->usuarios()->with(['roles', 'cuenta:id,owner_user_id'])->findOrFail($id);
+        return $this->usuarios()->with(['roles', 'cuenta:id,owner_user_id', 'almacenes:id'])->findOrFail($id);
     }
 
     private function empresa(): Empresa

@@ -16,6 +16,7 @@ use App\Models\Tercero;
 use App\Modules\Guias\Jobs\ProcesarGuia;
 use App\Modules\Guias\Services\EmisorGuia;
 use App\Modules\Guias\Services\RegistrarGuia;
+use App\Modules\Organizacion\Support\AlmacenesPermitidos;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -47,7 +48,7 @@ final class GuiaController extends Controller
     }
 
     /** Todo lo que necesita el formulario. */
-    public function opciones(): JsonResponse
+    public function opciones(Request $request, AlmacenesPermitidos $permitidos): JsonResponse
     {
         $i = EmpresaIntegracion::query()->first();
 
@@ -58,7 +59,8 @@ final class GuiaController extends Controller
             'series' => Serie::query()->where('tipo_comprobante', '09')->where('activo', true)->whereNotNull('api_serie_id')
                 ->orderBy('serie')->get(['id', 'sucursal_id', 'serie']),
             'almacenes' => Almacen::query()->with('sucursal:id,nombre,direccion,ubigeo,cod_local')->where('activo', true)
-                ->orderByDesc('es_principal')->orderBy('nombre')->get(['id', 'sucursal_id', 'nombre']),
+                ->orderByDesc('es_principal')->orderBy('nombre')->get(['id', 'sucursal_id', 'nombre'])
+                ->each(fn (Almacen $a) => $a->setAttribute('permitido', $permitidos->puede($request->user(), $a->id))),
         ]]);
     }
 

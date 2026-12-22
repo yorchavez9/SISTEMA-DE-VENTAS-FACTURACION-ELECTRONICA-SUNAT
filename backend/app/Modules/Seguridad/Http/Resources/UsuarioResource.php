@@ -20,6 +20,8 @@ final class UsuarioResource extends JsonResource
             'estado' => $this->pivot?->estado ?? $this->estado,
             'rol' => $rol ? ['id' => $rol->id, 'name' => $rol->name] : null,
             'es_propietario' => $this->id === $this->cuenta?->owner_user_id,
+            // Vacío: trabaja con todos.
+            'almacenes' => $this->whenLoaded('almacenes', fn () => $this->almacenes->pluck('id')->values()),
             'ultimo_acceso_at' => $this->ultimo_acceso_at?->toIso8601String(),
             'created_at' => $this->created_at?->toIso8601String(),
         ];

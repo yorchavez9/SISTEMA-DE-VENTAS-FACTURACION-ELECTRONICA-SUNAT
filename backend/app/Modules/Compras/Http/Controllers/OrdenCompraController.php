@@ -59,7 +59,7 @@ final class OrdenCompraController extends Controller
 
     public function update(Request $request, int $id): JsonResponse
     {
-        return response()->json(['data' => $this->ordenes->actualizar($id, $this->validar($request))->load('items')]);
+        return response()->json(['data' => $this->ordenes->actualizar($id, $this->validar($request), $request->user())->load('items')]);
     }
 
     public function anular(Request $request, int $id): JsonResponse

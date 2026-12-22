@@ -23,6 +23,8 @@ export interface Usuario {
   estado: 'activo' | 'inactivo'
   rol: { id: number; name: string } | null
   es_propietario: boolean
+  /** Almacenes a los que se limita; vacío = todos. */
+  almacenes?: number[]
   ultimo_acceso_at: string | null
   created_at: string | null
 }
@@ -33,6 +35,7 @@ export interface UsuarioInput {
   password?: string
   rol_id: number
   estado: 'activo' | 'inactivo'
+  almacenes?: number[]
 }
 
 export const seguridadKeys = {

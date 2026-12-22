@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Modules\Caja\Services\Tesoreria;
 use App\Modules\Cuentas\Services\Pagos;
 use App\Modules\Inventario\Services\Kardex;
+use App\Modules\Organizacion\Support\AlmacenesPermitidos;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -35,6 +36,7 @@ final class RegistrarCompra
     /** @param array<string, mixed> $d validados por CompraController */
     public function ejecutar(array $d, User $user): Compra
     {
+        app(AlmacenesPermitidos::class)->exigir($user, (int) $d['almacen_id']);
         $proveedor = Tercero::findOrFail($d['tercero_id']);
         if ($d['tipo_comprobante'] === Compra::FACTURA && $proveedor->tipo_doc !== '6') {
             $this->error('tercero_id', 'Una factura solo la emite un proveedor con RUC.');

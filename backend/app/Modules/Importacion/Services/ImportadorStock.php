@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Modules\Importacion\Support\LibroExcel;
 use App\Modules\Inventario\Services\Kardex;
 use App\Modules\Inventario\Services\RegistrarOperacion;
+use App\Modules\Organizacion\Support\AlmacenesPermitidos;
 use Brick\Math\BigDecimal;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -25,7 +26,7 @@ final class ImportadorStock extends Importador
     /** @var array<int, OperacionInventario> una por almacén */
     private array $operaciones = [];
 
-    public function __construct(LibroExcel $libro, private readonly Kardex $kardex, private readonly RegistrarOperacion $registrar)
+    public function __construct(LibroExcel $libro, private readonly Kardex $kardex, private readonly RegistrarOperacion $registrar, private readonly AlmacenesPermitidos $permitidos)
     {
         parent::__construct($libro);
     }
@@ -69,6 +70,9 @@ final class ImportadorStock extends Importador
         ], ['cantidad' => [...$numero, 'gt:0'], 'costo_unitario' => $conCosto ? [...$numero, 'min:0'] : ['exclude']])->validate();
 
         $almacen = $this->almacen($fila)->id;
+        if (! $this->permitidos->puede($this->user, $almacen)) {
+            $this->error("No tiene acceso al almacén {$this->almacen($fila)->nombre}.");
+        }
         $producto = $this->producto($fila)->id;
         $operacion = $this->operaciones[$almacen] ??= $this->registrar->crear([
             'tipo' => OperacionInventario::INICIAL, 'almacen_id' => $almacen, 'observacion' => 'Importación desde Excel',

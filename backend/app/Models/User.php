@@ -45,6 +45,12 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->belongsTo(Cuenta::class);
     }
 
+    /** Almacenes asignados; con el alcance de la empresa activa, solo los de esa empresa. */
+    public function almacenes(): BelongsToMany
+    {
+        return $this->belongsToMany(Almacen::class)->withTimestamps();
+    }
+
     public function empresas(): BelongsToMany
     {
         return $this->belongsToMany(Empresa::class)->withPivot('estado')->withTimestamps();

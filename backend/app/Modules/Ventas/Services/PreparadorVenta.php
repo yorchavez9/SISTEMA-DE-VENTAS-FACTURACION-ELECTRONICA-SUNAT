@@ -14,6 +14,7 @@ use App\Models\TasaTributaria;
 use App\Models\Tercero;
 use App\Models\TipoCambio;
 use App\Models\User;
+use App\Modules\Organizacion\Support\AlmacenesPermitidos;
 use App\Modules\Ventas\Support\CalculadoraComprobante;
 use App\Modules\Ventas\Support\RepartidorDescuento;
 use Brick\Math\BigDecimal;
@@ -30,7 +31,7 @@ final class PreparadorVenta
 {
     private const CONSUMIDOR_FINAL = ['cliente_tipo_doc' => '0', 'cliente_num_doc' => '99999999', 'cliente_nombre' => 'CONSUMIDOR FINAL', 'cliente_direccion' => null];
 
-    public function __construct(private readonly EmpresaContext $context, private readonly CalculadoraComprobante $calculadora, private readonly RepartidorDescuento $repartidor, private readonly Anticipos $anticipos) {}
+    public function __construct(private readonly EmpresaContext $context, private readonly CalculadoraComprobante $calculadora, private readonly RepartidorDescuento $repartidor, private readonly Anticipos $anticipos, private readonly AlmacenesPermitidos $almacenes) {}
 
     /** Tasa que aplicará la API al emitir. */
     public function tasaIgv(): string
@@ -55,6 +56,7 @@ final class PreparadorVenta
         if ($factura && $this->context->require()->tax_regime === 'rus') {
             $this->error('serie_id', 'El Nuevo RUS no emite facturas.');
         }
+        $this->almacenes->exigir($user, (int) $d['almacen_id']);
         $sucursalId = Almacen::query()->whereKey($d['almacen_id'])->value('sucursal_id');
         if ($serie !== null && $sucursalId !== $serie->sucursal_id) {
             $this->error('almacen_id', 'El almacén debe ser de la misma sucursal que la serie.');

@@ -50,7 +50,10 @@ type FormValues = z.infer<typeof schema>
 
 export function OperacionDialog({ tipo, almacenes, onCerrar }: { tipo: TipoOperacion; almacenes: Almacen[]; onCerrar: () => void }) {
   const { puede } = useSesion()
-  const opciones = almacenes.filter((a) => a.activo).map((a) => ({ value: String(a.id), label: `${a.nombre} (${a.sucursal.nombre})` }))
+  const opcion = (a: Almacen) => ({ value: String(a.id), label: `${a.nombre} (${a.sucursal.nombre})` })
+  // Sale de un almacén del usuario; el destino de una transferencia puede ser cualquiera.
+  const opciones = almacenes.filter((a) => a.activo && a.permitido).map(opcion)
+  const destinos = almacenes.filter((a) => a.activo).map(opcion)
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: { tipo, almacen_id: opciones[0]?.value ?? '', almacen_destino_id: '', observacion: '', items: [] },
@@ -101,8 +104,8 @@ export function OperacionDialog({ tipo, almacenes, onCerrar }: { tipo: TipoOpera
           control={control}
           name="almacen_destino_id"
           label="Hacia el almacén"
-          opciones={opciones.filter((o) => o.value !== String(almacenId))}
-          descripcion={opciones.length < 2 ? 'Necesita dos almacenes activos: créelos en Configuración.' : undefined}
+          opciones={destinos.filter((o) => o.value !== String(almacenId))}
+          descripcion={destinos.length < 2 ? 'Necesita dos almacenes activos: créelos en Configuración.' : undefined}
         />
       )}
       <CampoTexto

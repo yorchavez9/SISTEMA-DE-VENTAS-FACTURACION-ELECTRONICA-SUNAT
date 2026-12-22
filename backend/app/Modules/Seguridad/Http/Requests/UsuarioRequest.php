@@ -30,6 +30,9 @@ final class UsuarioRequest extends FormRequest
                     ->where('guard_name', CatalogoPermisos::GUARD),
             ],
             'estado' => ['required', Rule::in([User::ESTADO_ACTIVO, User::ESTADO_INACTIVO])],
+            // Vacío: todos los almacenes. Si no se envía, no cambia.
+            'almacenes' => ['sometimes', 'array', 'max:200'],
+            'almacenes.*' => ['integer', 'distinct', Rule::exists('almacenes', 'id')->where('empresa_id', app(EmpresaContext::class)->id())],
         ];
     }
 

@@ -13,6 +13,7 @@ use App\Models\Producto;
 use App\Modules\Caja\Services\Tesoreria;
 use App\Modules\Compras\Services\RegistrarCompra;
 use App\Modules\Cuentas\Services\Pagos;
+use App\Modules\Organizacion\Support\AlmacenesPermitidos;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -40,7 +41,7 @@ final class CompraController extends Controller
     public function opciones(Request $request, Tesoreria $tesoreria): JsonResponse
     {
         return response()->json(['data' => [
-            'almacenes' => Almacen::query()->with('sucursal:id,nombre')->where('activo', true)->orderByDesc('es_principal')->orderBy('nombre')->get(['id', 'nombre', 'sucursal_id']),
+            'almacenes' => app(AlmacenesPermitidos::class)->filtrar(Almacen::query(), $request->user())->with('sucursal:id,nombre')->where('activo', true)->orderByDesc('es_principal')->orderBy('nombre')->get(['id', 'nombre', 'sucursal_id']),
             'credito_fiscal' => $this->context->require()->tax_regime !== 'rus',
             'puede_pagar' => $request->user()->can('cuentas.pagar') && $tesoreria->turnoAbierto($request->user()) !== null,
         ]]);

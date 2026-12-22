@@ -8,17 +8,20 @@ use App\Models\MovimientoInventario;
 use App\Models\OperacionInventario;
 use App\Models\Stock;
 use App\Models\User;
+use App\Modules\Organizacion\Support\AlmacenesPermitidos;
 use Brick\Math\BigDecimal;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 final class RegistrarOperacion
 {
-    public function __construct(private readonly EmpresaContext $context, private readonly Kardex $kardex) {}
+    public function __construct(private readonly EmpresaContext $context, private readonly Kardex $kardex, private readonly AlmacenesPermitidos $almacenes) {}
 
     /** @param array<string, mixed> $d validados por OperacionController */
     public function ejecutar(array $d, User $user): OperacionInventario
     {
+        $this->almacenes->exigir($user, (int) $d['almacen_id']);
+
         // Reintenta si MySQL cancela la transacción por un bloqueo mutuo.
         return DB::transaction(function () use ($d, $user): OperacionInventario {
             $transferencia = $d['tipo'] === OperacionInventario::TRANSFERENCIA;

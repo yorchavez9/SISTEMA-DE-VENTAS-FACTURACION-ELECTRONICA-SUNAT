@@ -11,6 +11,7 @@ use App\Models\MovimientoInventario;
 use App\Models\OperacionInventario;
 use App\Models\Producto;
 use App\Models\Stock;
+use App\Modules\Organizacion\Support\AlmacenesPermitidos;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -25,10 +26,12 @@ final class InventarioController extends Controller
     private const TOTAL = '(select coalesce(sum(s.cantidad), 0) from stocks s where s.producto_id = productos.id)';
 
     /** Para los selectores: quien maneja inventario puede no tener acceso a Sucursales. */
-    public function almacenes(): JsonResponse
+    /** Todos, porque el destino de una transferencia es libre; `permitido` marca con cuáles opera el usuario. */
+    public function almacenes(Request $request, AlmacenesPermitidos $permitidos): JsonResponse
     {
         return response()->json(['data' => Almacen::query()->with('sucursal:id,nombre')
-            ->orderByDesc('es_principal')->orderBy('nombre')->get(['id', 'sucursal_id', 'nombre', 'es_principal', 'activo'])]);
+            ->orderByDesc('es_principal')->orderBy('nombre')->get(['id', 'sucursal_id', 'nombre', 'es_principal', 'activo'])
+            ->each(fn (Almacen $a) => $a->setAttribute('permitido', $permitidos->puede($request->user(), $a->id)))]);
     }
 
     public function stocks(Request $request): AnonymousResourceCollection
