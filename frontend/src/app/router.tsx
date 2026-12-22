@@ -14,6 +14,7 @@ const PlataformaPage = lazy(() => import('@/features/saas/PlataformaPage').then(
 const ProductosPage = lazy(() => import('@/features/catalogo/ProductosPage').then((m) => ({ default: m.ProductosPage })))
 const MovimientosPage = lazy(() => import('@/features/inventario/MovimientosPage').then((m) => ({ default: m.MovimientosPage })))
 const StockPage = lazy(() => import('@/features/inventario/StockPage').then((m) => ({ default: m.StockPage })))
+const CuentasBancariasPage = lazy(() => import('@/features/caja/CuentasBancariasPage').then((m) => ({ default: m.CuentasBancariasPage })))
 const CajaPage = lazy(() => import('@/features/caja/CajaPage').then((m) => ({ default: m.CajaPage })))
 const PosPage = lazy(() => import('@/features/pos/PosPage').then((m) => ({ default: m.PosPage })))
 const BajasPage = lazy(() => import('@/features/ventas/BajasPage').then((m) => ({ default: m.BajasPage })))
@@ -161,6 +162,14 @@ export const router = createBrowserRouter([
                 <RequirePermiso permiso="ventas.crear">
                   <PosPage />
                 </RequirePermiso>
+              </RequirePermiso>
+            ),
+          },
+          {
+            path: 'caja/cuentas',
+            element: (
+              <RequirePermiso permiso="caja.ver">
+                <CuentasBancariasPage />
               </RequirePermiso>
             ),
           },

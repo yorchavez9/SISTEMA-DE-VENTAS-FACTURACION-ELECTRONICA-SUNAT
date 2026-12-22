@@ -802,6 +802,33 @@ class VentasTest extends TestCase
         return ['pagos' => array_map(fn ($m, $v) => ['metodo' => $m, 'monto' => $v], array_keys($montos), $montos)];
     }
 
+    public function test_cobros_que_no_son_efectivo_van_a_su_cuenta_bancaria(): void
+    {
+        $cuenta = fn (array $d) => $this->llamar('POST', 'caja/cuentas-bancarias', ['banco' => 'BCP', 'moneda' => 'PEN', 'metodos' => [], 'activo' => true, ...$d]);
+        $bcp = $cuenta(['numero' => '191-1234567-0-11', 'cci' => '00219100123456701155', 'metodos' => ['yape', 'tarjeta']])->assertCreated()->json('data.id');
+        $cuenta(['numero' => '191-1234567-0-11'])->assertJsonValidationErrors('numero');
+        $cuenta(['numero' => '1', 'cci' => '123'])->assertJsonValidationErrors('cci');
+        $cuenta(['banco' => 'BBVA', 'numero' => '0011-0100', 'moneda' => 'USD', 'metodos' => ['plin']])->assertJsonValidationErrors('metodos');
+        // Tarjeta pasa a la nueva cuenta: cada medio va a una sola.
+        $ibk = $cuenta(['banco' => 'Interbank', 'numero' => '200-300', 'metodos' => ['tarjeta']])->assertCreated()->json('data.id');
+
+        $this->abrirCaja();
+        $this->vender(self::pagos(['efectivo' => 3.60, 'yape' => 10, 'tarjeta' => 5, 'plin' => 5]))->assertCreated();
+
+        $cuentas = collect($this->llamar('GET', 'caja/cuentas-bancarias')->assertOk()->json('data'))->keyBy('id');
+        $this->assertSame([['yape'], '10.00'], [$cuentas[$bcp]['metodos'], $cuentas[$bcp]['saldo']]);
+        $this->assertSame([['tarjeta'], '5.00'], [$cuentas[$ibk]['metodos'], $cuentas[$ibk]['saldo']]);
+        $this->llamar('GET', "caja/cuentas-bancarias/{$bcp}/movimientos")->assertJsonCount(1, 'data')->assertJsonPath('data.0.metodo', 'yape');
+        // Plin no tiene cuenta y el efectivo nunca va a una.
+        $this->assertSame(2, $this->en(fn () => CajaMovimiento::query()->whereNull('cuenta_bancaria_id')->count()));
+
+        $this->llamar('DELETE', "caja/cuentas-bancarias/{$bcp}")->assertUnprocessable();
+        $this->llamar('PUT', "caja/cuentas-bancarias/{$bcp}", ['banco' => 'BCP', 'numero' => '191-1234567-0-11', 'moneda' => 'PEN', 'metodos' => ['yape'], 'activo' => false])
+            ->assertOk()->assertJsonPath('data.metodos', []);
+        $vendedor = $this->crearUsuarioConRol($this->empresa, 'Vendedor', 'v@test.pe');
+        $this->llamar('POST', 'caja/cuentas-bancarias', ['banco' => 'X', 'numero' => '1', 'moneda' => 'PEN', 'metodos' => [], 'activo' => true], $vendedor)->assertForbidden();
+    }
+
     public function test_turno_de_caja_con_varios_medios_de_pago_y_arqueo(): void
     {
         $turno = $this->abrirCaja(100);

@@ -67,3 +67,36 @@ export const cajaApi = {
     await http.post('/caja/movimientos', input, { headers: { 'Idempotency-Key': clave } })
   },
 }
+
+/** Medios de pago que van a una cuenta bancaria (todos menos efectivo). */
+export const METODOS_BANCO = ['tarjeta', 'yape', 'plin', 'transferencia'] as const
+
+export interface CuentaBancaria {
+  id: number
+  banco: string
+  numero: string
+  cci: string | null
+  moneda: 'PEN' | 'USD'
+  activo: boolean
+  /** Medios de pago que recibe. */
+  metodos: Metodo[]
+  ingresos: string
+  egresos: string
+  saldo: string
+}
+
+export const cuentasBancariasKeys = {
+  todo: ['caja', 'cuentas-bancarias'] as const,
+  movimientos: (id: number, params: unknown) => ['caja', 'cuentas-bancarias', id, params] as const,
+}
+
+export const cuentasBancariasApi = {
+  listar: async () => (await http.get<{ data: CuentaBancaria[] }>('/caja/cuentas-bancarias')).data.data,
+  guardar: async (id: number | null, input: unknown) =>
+    (id ? await http.put<{ data: CuentaBancaria }>(`/caja/cuentas-bancarias/${id}`, input) : await http.post<{ data: CuentaBancaria }>('/caja/cuentas-bancarias', input)).data.data,
+  eliminar: async (id: number) => {
+    await http.delete(`/caja/cuentas-bancarias/${id}`)
+  },
+  movimientos: async (id: number, params: ListParams & { desde?: string; hasta?: string }) =>
+    (await http.get<Paginated<Movimiento & { turno: { caja: { nombre: string } | null } | null }>>(`/caja/cuentas-bancarias/${id}/movimientos`, { params })).data,
+}

@@ -82,7 +82,14 @@ export const navegacion: NavSeccion[] = [
   {
     titulo: 'Finanzas',
     entradas: [
-      { titulo: 'Caja', icono: WalletIcon, ruta: '/caja', permiso: 'caja.ver' },
+      {
+        titulo: 'Caja',
+        icono: WalletIcon,
+        items: [
+          { titulo: 'Turnos', ruta: '/caja', permiso: 'caja.ver' },
+          { titulo: 'Cuentas bancarias', ruta: '/caja/cuentas', permiso: 'caja.ver' },
+        ],
+      },
       {
         titulo: 'Cuentas',
         icono: HandCoinsIcon,

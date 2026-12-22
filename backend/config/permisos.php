@@ -51,7 +51,7 @@ return [
         ]],
         'guias' => ['label' => 'Guías de remisión', 'acciones' => ['ver' => 'Ver', 'crear' => 'Emitir', 'anular' => 'Anular']],
         'caja' => ['label' => 'Caja', 'acciones' => [
-            'ver' => 'Ver', 'abrir' => 'Abrir turno', 'cerrar' => 'Cerrar turno', 'cerrar_ajeno' => 'Cerrar turnos de otros usuarios', 'movimientos' => 'Ingresos y egresos',
+            'ver' => 'Ver', 'abrir' => 'Abrir turno', 'cerrar' => 'Cerrar turno', 'cerrar_ajeno' => 'Cerrar turnos de otros usuarios', 'movimientos' => 'Ingresos y egresos', 'cuentas_bancarias' => 'Cuentas bancarias',
         ]],
         'cuentas' => ['label' => 'Cuentas por cobrar y pagar', 'acciones' => [
             'ver' => 'Ver', 'cobrar' => 'Registrar cobros', 'pagar' => 'Registrar pagos',

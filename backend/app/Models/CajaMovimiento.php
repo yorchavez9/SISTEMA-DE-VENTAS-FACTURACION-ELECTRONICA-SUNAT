@@ -17,7 +17,20 @@ class CajaMovimiento extends Model
 
     protected $table = 'caja_movimientos';
 
-    protected $fillable = ['caja_turno_id', 'tipo', 'origen', 'metodo', 'monto', 'importe_documento', 'concepto', 'referencia', 'comprobante_id', 'compra_id', 'user_id'];
+    protected $fillable = ['caja_turno_id', 'tipo', 'origen', 'metodo', 'cuenta_bancaria_id', 'monto', 'importe_documento', 'concepto', 'referencia', 'comprobante_id', 'compra_id', 'user_id'];
+
+    /** Lo que no es efectivo va a la cuenta bancaria de su medio, si hay una configurada. */
+    protected static function booted(): void
+    {
+        static::creating(function (self $m): void {
+            $m->cuenta_bancaria_id ??= CuentaBancaria::paraMetodo($m->metodo)?->id;
+        });
+    }
+
+    public function cuentaBancaria(): BelongsTo
+    {
+        return $this->belongsTo(CuentaBancaria::class);
+    }
 
     protected function casts(): array
     {

@@ -3,6 +3,7 @@
 use App\Modules\Auditoria\Http\Controllers\AuditoriaController;
 use App\Modules\Auth\Http\Controllers\AuthController;
 use App\Modules\Auth\Http\Controllers\CuentaUsuarioController;
+use App\Modules\Caja\Http\Controllers\CuentaBancariaController;
 use App\Modules\Caja\Http\Controllers\TurnoController;
 use App\Modules\Catalogo\Http\Controllers\ClasificacionController;
 use App\Modules\Catalogo\Http\Controllers\ProductoController;
@@ -204,6 +205,17 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
     });
 
     // Caja
+    Route::controller(CuentaBancariaController::class)->prefix('caja/cuentas-bancarias')->group(function () {
+        Route::middleware('can:caja.ver')->group(function () {
+            Route::get('/', 'index');
+            Route::get('{id}/movimientos', 'movimientos')->whereNumber('id');
+        });
+        Route::middleware('can:caja.cuentas_bancarias')->group(function () {
+            Route::post('/', 'store');
+            Route::put('{id}', 'update')->whereNumber('id');
+            Route::delete('{id}', 'destroy')->whereNumber('id');
+        });
+    });
     Route::controller(TurnoController::class)->prefix('caja')->group(function () {
         Route::middleware('can:caja.ver')->group(function () {
             Route::get('actual', 'actual');
