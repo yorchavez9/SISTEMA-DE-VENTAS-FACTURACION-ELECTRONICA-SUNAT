@@ -46,6 +46,12 @@ class GuiasTest extends TestCase
     /** Falla del próximo POST de guía: null, 'rechaza' o 'pierde' (la crea, pero la respuesta no llega). */
     private ?string $falla = null;
 
+    /** Si SUNAT rechaza la guía al consultar su ticket. */
+    private bool $sunatRechaza = false;
+
+    /** @var list<array<string, mixed>> correcciones recibidas por la API (PUT) */
+    private array $correcciones = [];
+
     /** @var list<array<string, mixed>> facturas recibidas por la API */
     private array $facturas = [];
 
@@ -100,14 +106,19 @@ class GuiasTest extends TestCase
     /** Por venta, con vehículo y conductor propios («GRR - Transporte privado»). */
     private function guia(array $extra = [])
     {
-        return $this->llamar('POST', 'guias', [
+        return $this->llamar('POST', 'guias', $this->datosGuia($extra));
+    }
+
+    private function datosGuia(array $extra = []): array
+    {
+        return [
             'serie_id' => $this->serie->id, 'cod_traslado' => '01', 'mod_traslado' => '02', 'fecha_traslado' => today()->toDateString(),
             'tercero_id' => $this->cliente->id, 'almacen_id' => $this->almacen->id, 'llegada_ubigeo' => '150101', 'llegada_direccion' => 'AV LIMA 456, CERCADO',
             'peso_total' => 12.5, 'und_peso_total' => 'KGM', 'num_bultos' => 2,
             'vehiculo' => ['placa' => 'abc-123'],
             'conductores' => [['tipo_doc' => '1', 'num_doc' => '44004400', 'nombres' => 'Roberto', 'apellidos' => 'Rodriguez', 'licencia' => 'q44004400']],
             'items' => [['producto_id' => $this->producto->id, 'cantidad' => 2]], ...$extra,
-        ]);
+        ];
     }
 
     private function simularApi(): void
@@ -143,6 +154,14 @@ class GuiasTest extends TestCase
             }
             if ($r->method() === 'GET' && $ruta === '/guias-remision') {
                 return Http::response(['estado' => 'exito', 'datos' => ['datos' => array_values($this->enApi)]]);
+            }
+            if ($r->method() === 'PUT' && preg_match('#^/guias-remision/(\d+)$#', $ruta)) {
+                $this->correcciones[] = $r->data();
+
+                return Http::response(['estado' => 'exito', 'datos' => ['id' => 70]]);
+            }
+            if ($r->method() === 'GET' && preg_match('#^/guias-remision/(\d+)/estado$#', $ruta, $m) && $this->sunatRechaza) {
+                return Http::response(['estado' => 'exito', 'datos' => [...$this->enApi[$m[1]], 'sunat' => ['estado' => 'rechazado', 'codigo' => '2554', 'descripcion' => 'Placa no registrada']]]);
             }
             if ($r->method() === 'GET' && preg_match('#^/guias-remision/(\d+)/estado$#', $ruta, $m)) {
                 return Http::response(['estado' => 'exito', 'datos' => [...$this->enApi[$m[1]], 'sunat' => ['estado' => 'aceptado', 'codigo' => '0', 'descripcion' => 'La Guia ha sido aceptada']]]);
@@ -300,6 +319,42 @@ class GuiasTest extends TestCase
 
         $aceptada = $this->guia()->assertCreated()->json('data.id');
         $this->llamar('POST', "guias/{$aceptada}/descartar")->assertUnprocessable();
+    }
+
+    public function test_corregir_una_guia_con_datos_rechazados_la_envia_de_nuevo(): void
+    {
+        $this->falla = 'rechaza';
+        $id = $this->guia()->assertCreated()->assertJsonPath('data.sunat_estado', 'error')->json('data.id');
+
+        $this->llamar('PUT', "guias/{$id}", $this->datosGuia(['vehiculo' => ['placa' => 'XYZ-789']]))->assertOk()
+            ->assertJsonPath('data.sunat_estado', 'enviado')->assertJsonPath('data.numero', 'T001-1');
+        $this->assertCount(2, $this->recibidas);
+        $this->assertSame(['placa' => 'XYZ789'], $this->recibidas[1]['vehiculo']);
+        $this->assertSame([], $this->correcciones);
+    }
+
+    public function test_guia_rechazada_por_sunat_se_corrige_en_la_api(): void
+    {
+        $venta = $this->vender(3);
+        $this->sunatRechaza = true;
+        $id = $this->guia(['comprobante_id' => $venta])->assertCreated()->json('data.id');
+        $this->llamar('GET', "guias/{$id}")->assertJsonPath('data.sunat_estado', 'rechazado')->assertJsonPath('data.sunat_mensaje', 'Placa no registrada');
+        // Rechazada, lo suyo vuelve a estar por despachar.
+        $this->llamar('GET', "guias/venta/{$venta}")->assertJsonPath('data.items.0.pendiente', '3');
+
+        $this->sunatRechaza = false;
+        $this->llamar('PUT', "guias/{$id}", $this->datosGuia(['comprobante_id' => $venta, 'mod_traslado' => '01', 'vehiculo' => null, 'conductores' => [],
+            'transportista' => ['num_doc' => '20000000002', 'razon_social' => 'TRANSPORTES SAC'], 'items' => [['producto_id' => $this->producto->id, 'cantidad' => 3]]]))
+            ->assertOk()->assertJsonPath('data.sunat_estado', 'enviado')->assertJsonPath('data.sunat_mensaje', null);
+        $this->assertCount(1, $this->recibidas);
+        $this->assertCount(1, $this->correcciones);
+        $this->assertSame('T001', $this->correcciones[0]['serie']);
+        $this->assertArrayNotHasKey('vehiculo', $this->correcciones[0]);
+        $this->assertSame('20000000002', $this->correcciones[0]['transportista']['num_doc']);
+
+        $this->llamar('GET', "guias/{$id}")->assertJsonPath('data.sunat_estado', 'aceptado')->assertJsonPath('data.comprobante_id', $venta);
+        $this->llamar('GET', "guias/venta/{$venta}")->assertJsonCount(0, 'data.items');
+        $this->llamar('PUT', "guias/{$id}", $this->datosGuia())->assertUnprocessable();
     }
 
     public function test_permisos_y_aislamiento(): void

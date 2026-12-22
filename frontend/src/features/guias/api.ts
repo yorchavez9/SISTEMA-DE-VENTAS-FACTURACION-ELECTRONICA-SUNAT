@@ -79,8 +79,16 @@ export interface Guia {
 }
 
 export interface GuiaDetalle extends Guia {
+  serie_id: number
+  tercero_id: number | null
+  comprobante_id: number | null
+  en_factura: boolean
+  operacion_id: number | null
+  almacen_id: number
+  llegada_almacen_id: number | null
   items: {
     id: number
+    producto_id: number
     codigo: string
     descripcion: string
     unidad: string
@@ -182,6 +190,7 @@ export const guiasApi = {
   transferencia: async (id: number) => (await http.get<{ data: TransferenciaParaGuia }>(`/guias/transferencia/${id}`)).data.data,
   ver: async (id: number) => (await http.get<{ data: GuiaDetalle }>(`/guias/${id}`)).data.data,
   crear: async (input: GuiaInput, clave: string) => (await http.post<{ data: GuiaDetalle }>('/guias', input, conClave(clave))).data.data,
+  corregir: async (id: number, input: GuiaInput) => (await http.put<{ data: GuiaDetalle }>(`/guias/${id}`, input)).data.data,
   reintentar: async (id: number) => (await http.post<{ data: Guia }>(`/guias/${id}/reintentar`)).data.data,
   descartar: async (id: number) => (await http.post<{ data: Guia }>(`/guias/${id}/descartar`)).data.data,
   archivo: (id: number, archivo: 'pdf' | 'xml' | 'cdr') => pedirArchivo(`/guias/${id}/${archivo}`),

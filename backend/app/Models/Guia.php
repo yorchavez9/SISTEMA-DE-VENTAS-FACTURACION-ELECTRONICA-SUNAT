@@ -60,6 +60,13 @@ class Guia extends Model
         ];
     }
 
+    /** No llegó a la API (nunca se intentó o la API rechazó los datos) o SUNAT la rechazó. */
+    public function corregible(): bool
+    {
+        return ($this->api_id === null && $this->enviado_at === null && in_array($this->sunat_estado, [self::ERROR, self::POR_ENVIAR], true))
+            || $this->sunat_estado === self::RECHAZADO;
+    }
+
     public function getNumeroAttribute(): string
     {
         return $this->serie.'-'.($this->correlativo ?? '…');

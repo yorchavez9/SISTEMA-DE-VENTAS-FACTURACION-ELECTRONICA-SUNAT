@@ -112,6 +112,14 @@ final class GuiaController extends Controller
         return response()->json(['data' => $g->refresh()->load(['items', 'comprobante:id,numero', 'operacion:id,numero', 'almacen:id,nombre', 'llegadaAlmacen:id,nombre', 'usuario:id,name'])]);
     }
 
+    public function update(Request $request, int $id, RegistrarGuia $guias): JsonResponse
+    {
+        $g = $guias->corregir($id, $this->validar($request), $request->user());
+        Cache::forget("guia-estado:{$id}"); // la próxima apertura consulta el nuevo envío
+
+        return response()->json(['data' => $g->load('items')]);
+    }
+
     /** Vuelve a enviar una que la API no recibió o rechazó por sus datos, después de revisar el motivo. */
     public function reintentar(int $id): JsonResponse
     {
@@ -127,8 +135,7 @@ final class GuiaController extends Controller
     public function descartar(int $id): JsonResponse
     {
         $g = Guia::query()->findOrFail($id);
-        $nunca = $g->api_id === null && $g->enviado_at === null && in_array($g->sunat_estado, [Guia::ERROR, Guia::POR_ENVIAR], true);
-        abort_unless($nunca || $g->sunat_estado === Guia::RECHAZADO, 422, 'Solo se descarta una guía que no llegó a la API o que SUNAT rechazó.');
+        abort_unless($g->corregible(), 422, 'Solo se descarta una guía que no llegó a la API o que SUNAT rechazó.');
         $g->update(['sunat_estado' => Guia::DESCARTADO]);
         activity('guias')->performedOn($g)->log("Guía {$g->numero} descartada");
 

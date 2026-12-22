@@ -46,6 +46,16 @@ final class EmisorGuia
             }
         }
 
+        if ($g->sunat_estado === Guia::POR_ENVIAR) { // ya está en la API: se corrigió aquí después de un rechazo
+            $r = $api->corregir($g, $this->payload($g));
+            if (! $r->ok()) {
+                return $this->fallo($g, $r);
+            }
+            $g->update(['sunat_estado' => Guia::ENVIADO, 'envio_error' => null]);
+
+            return true;
+        }
+
         $e = $api->estado($g);
         if ($e->ok()) {
             $this->guardar($g, $e->datos ?? []);

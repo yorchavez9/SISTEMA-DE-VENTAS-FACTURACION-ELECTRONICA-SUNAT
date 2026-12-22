@@ -17,6 +17,16 @@ final class GuiaApi
         return $this->client->post('/guias-remision', $payload, $g);
     }
 
+    /**
+     * «Actualizar guía rechazada»: corrige una no aceptada para reenviarla.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public function corregir(Guia $g, array $payload): SunatApiResponse
+    {
+        return $this->client->put("/guias-remision/{$g->api_id}", $payload, $g);
+    }
+
     /** Filtro documentado: por_pagina. */
     public function listar(Guia $g): SunatApiResponse
     {

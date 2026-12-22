@@ -7,7 +7,20 @@ import { isAxiosError } from 'axios'
 import { Loader2Icon, PlusIcon, Trash2Icon, XIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { z } from 'zod'
-import { ENTRE_ESTABLECIMIENTOS, guiasApi, guiasKeys, MOTIVOS, PRIVADO, PUBLICO, VENTA, type GuiaInput, type OpcionesGuia, type TransferenciaParaGuia, type VentaParaGuia } from './api'
+import {
+  ENTRE_ESTABLECIMIENTOS,
+  guiasApi,
+  guiasKeys,
+  MOTIVOS,
+  PRIVADO,
+  PUBLICO,
+  VENTA,
+  type GuiaInput,
+  type GuiaDetalle,
+  type OpcionesGuia,
+  type TransferenciaParaGuia,
+  type VentaParaGuia,
+} from './api'
 import { BuscadorProducto } from '@/features/inventario/BuscadorProducto'
 import { BuscadorCliente, type ClienteVenta } from '@/features/ventas/Selectores'
 import { useSesion } from '@/features/auth/sesion-context'
@@ -142,61 +155,108 @@ export function NuevaGuiaPage() {
     staleTime: 0,
   })
 
-  const error = opciones.error ?? venta.error ?? transferencia.error
+  const corregirId = Number(params.get('corregir')) || null
+  const previa = useQuery({
+    queryKey: guiasKeys.detalle(corregirId ?? 0),
+    queryFn: () => guiasApi.ver(corregirId!),
+    enabled: corregirId !== null,
+    staleTime: 0,
+  })
+
+  const error = opciones.error ?? venta.error ?? transferencia.error ?? previa.error
   return (
     <>
-      <PageHeader titulo="Nueva guía de remisión" descripcion={venta.data ? `Despacho de ${venta.data.numero}` : transferencia.data ? `Transferencia ${transferencia.data.numero}` : 'Remitente, tipo 09.'} />
+      <PageHeader
+        titulo={previa.data ? `Corregir guía ${previa.data.numero}` : 'Nueva guía de remisión'}
+        descripcion={
+          previa.data
+            ? (previa.data.envio_error ?? previa.data.sunat_mensaje ?? 'Rechazada por SUNAT.')
+            : venta.data
+              ? `Despacho de ${venta.data.numero}`
+              : transferencia.data
+                ? `Transferencia ${transferencia.data.numero}`
+                : 'Remitente, tipo 09.'
+        }
+      />
       {error ? (
         <Alert variant="destructive">
           <AlertDescription>{mensajeError(error)}</AlertDescription>
         </Alert>
-      ) : !opciones.data || (ventaId !== null && !venta.data) || (transferenciaId !== null && !transferencia.data) ? (
+      ) : !opciones.data || (ventaId !== null && !venta.data) || (transferenciaId !== null && !transferencia.data) || (corregirId !== null && !previa.data) ? (
         <Skeleton className="h-96" />
       ) : (
-        <Formulario o={opciones.data} venta={venta.data ?? null} transferencia={transferencia.data ?? null} />
+        <Formulario o={opciones.data} venta={venta.data ?? null} transferencia={transferencia.data ?? null} previa={previa.data ?? null} />
       )}
     </>
   )
 }
 
-function Formulario({ o, venta, transferencia }: { o: OpcionesGuia; venta: VentaParaGuia | null; transferencia: TransferenciaParaGuia | null }) {
+function Formulario({
+  o,
+  venta,
+  transferencia,
+  previa,
+}: {
+  o: OpcionesGuia
+  venta: VentaParaGuia | null
+  transferencia: TransferenciaParaGuia | null
+  /** Al corregir una guía no aceptada. */
+  previa: GuiaDetalle | null
+}) {
   const { puede } = useSesion()
   const navigate = useNavigate()
   const qc = useQueryClient()
   const clave = useRef(nuevaIdempotencyKey())
-  const [destinatario, setDestinatario] = useState<ClienteVenta | null>(venta?.tercero ?? null)
-  const almacenInicial = venta?.almacen_id ?? transferencia?.almacen_id ?? o.almacenes[0]?.id
-  const origen = venta ?? transferencia
+  const [destinatario, setDestinatario] = useState<ClienteVenta | null>(
+    venta?.tercero ??
+      (previa?.tercero_id
+        ? { id: previa.tercero_id, tipo_doc: previa.destinatario_tipo_doc, num_doc: previa.destinatario_num_doc, razon_social: previa.destinatario_nombre }
+        : null),
+  )
+  const almacenInicial = previa?.almacen_id ?? venta?.almacen_id ?? transferencia?.almacen_id ?? o.almacenes[0]?.id
+  // Lo que viene de una venta o transferencia no se cambia: ni sus almacenes ni su cliente.
+  const origen = venta ?? transferencia ?? (previa && (previa.comprobante_id !== null || previa.operacion_id !== null) ? previa : null)
+  const conductoresPrevios = previa?.conductores?.length ? previa.conductores : [CONDUCTOR]
 
   const form = useForm<Form>({
     resolver: zodResolver(schema),
     defaultValues: {
-      cod_traslado: transferencia ? ENTRE_ESTABLECIMIENTOS : VENTA,
-      serie_id: o.series.length === 1 ? String(o.series[0].id) : '',
-      fecha_traslado: hoyLima(),
+      cod_traslado: previa?.cod_traslado ?? (transferencia ? ENTRE_ESTABLECIMIENTOS : VENTA),
+      serie_id: previa ? String(previa.serie_id) : o.series.length === 1 ? String(o.series[0].id) : '',
+      fecha_traslado: previa && previa.fecha_traslado.slice(0, 10) >= hoyLima() ? previa.fecha_traslado.slice(0, 10) : hoyLima(),
       almacen_id: almacenInicial ? String(almacenInicial) : '',
-      llegada_almacen_id: transferencia ? String(transferencia.almacen_destino_id) : '',
-      tercero_id: venta?.tercero?.id ?? null,
-      llegada_direccion: venta?.tercero?.direccion ?? '',
-      llegada_ubigeo: venta?.tercero?.ubigeo ?? '',
-      mod_traslado: PRIVADO,
-      vehiculo_m1l: false,
-      placa: '',
-      conductores: [CONDUCTOR],
-      transportista_ruc: '',
-      transportista_nombre: '',
-      transportista_mtc: '',
-      peso_total: '',
-      und_peso_total: 'KGM',
-      num_bultos: '',
-      items: (origen?.items ?? []).map((i) => ({
-        producto_id: i.producto_id,
-        sku: i.codigo,
-        nombre: i.descripcion,
-        unidad: i.unidad,
-        maximo: i.pendiente,
-        cantidad: i.pendiente,
-      })),
+      llegada_almacen_id: previa?.llegada_almacen_id ? String(previa.llegada_almacen_id) : transferencia ? String(transferencia.almacen_destino_id) : '',
+      tercero_id: previa?.tercero_id ?? venta?.tercero?.id ?? null,
+      llegada_direccion: previa && previa.cod_traslado === VENTA ? previa.llegada_direccion : (venta?.tercero?.direccion ?? ''),
+      llegada_ubigeo: previa && previa.cod_traslado === VENTA ? previa.llegada_ubigeo : (venta?.tercero?.ubigeo ?? ''),
+      mod_traslado: previa?.mod_traslado ?? PRIVADO,
+      vehiculo_m1l: previa?.vehiculo_m1l ?? false,
+      placa: previa?.vehiculo?.placa ?? '',
+      conductores: conductoresPrevios,
+      transportista_ruc: previa?.transportista?.num_doc ?? '',
+      transportista_nombre: previa?.transportista?.razon_social ?? '',
+      transportista_mtc: previa?.transportista?.nro_mtc ?? '',
+      peso_total: previa ? String(Number(previa.peso_total)) : '',
+      und_peso_total: previa?.und_peso_total ?? 'KGM',
+      num_bultos: previa?.num_bultos ? String(previa.num_bultos) : '',
+      // Al corregir, el servidor revisa lo que falta trasladar.
+      items: previa
+        ? previa.items.map((i) => ({
+            producto_id: i.producto_id,
+            sku: i.codigo,
+            nombre: i.descripcion,
+            unidad: i.unidad,
+            maximo: null,
+            cantidad: String(Number(i.cantidad)),
+          }))
+        : ((venta ?? transferencia)?.items ?? []).map((i) => ({
+            producto_id: i.producto_id,
+            sku: i.codigo,
+            nombre: i.descripcion,
+            unidad: i.unidad,
+            maximo: i.pendiente,
+            cantidad: i.pendiente,
+          })),
     },
   })
   const { control, setValue, handleSubmit, setError } = form
@@ -255,11 +315,11 @@ function Formulario({ o, venta, transferencia }: { o: OpcionesGuia; venta: Venta
                 conductores: d.conductores,
               }),
       }
-      return guiasApi.crear(input, clave.current)
+      return previa ? guiasApi.corregir(previa.id, input) : guiasApi.crear(input, clave.current)
     },
     onSuccess: (g) => {
       void qc.invalidateQueries({ queryKey: guiasKeys.todo })
-      toast.success(`Guía ${g.numero} registrada.`)
+      toast.success(previa ? `Guía ${g.numero} corregida y enviada.` : `Guía ${g.numero} registrada.`)
       navigate(`/ventas/guias?ver=${g.id}`)
     },
     onError: (e) => {
@@ -305,7 +365,7 @@ function Formulario({ o, venta, transferencia }: { o: OpcionesGuia; venta: Venta
               control={control}
               name="cod_traslado"
               label="Motivo"
-              disabled={origen !== null}
+              disabled={origen !== null || previa !== null}
               opciones={Object.entries(MOTIVOS).map(([value, label]) => ({
                 value,
                 label,
@@ -316,7 +376,7 @@ function Formulario({ o, venta, transferencia }: { o: OpcionesGuia; venta: Venta
               control={control}
               name="almacen_id"
               label="Sale de"
-              disabled={transferencia !== null}
+              disabled={transferencia !== null || !!previa?.operacion_id}
               opciones={o.almacenes.map((a) => ({
                 value: String(a.id),
                 label: `${a.nombre} · ${a.sucursal.nombre}`,
@@ -344,7 +404,7 @@ function Formulario({ o, venta, transferencia }: { o: OpcionesGuia; venta: Venta
                 control={control}
                 name="llegada_almacen_id"
                 label="Llega a"
-                disabled={transferencia !== null}
+                disabled={transferencia !== null || !!previa?.operacion_id}
                 descripcion={llegadas.length === 0 ? 'Necesita otro establecimiento con almacén.' : undefined}
                 opciones={llegadas.map((a) => ({
                   value: String(a.id),
@@ -355,7 +415,7 @@ function Formulario({ o, venta, transferencia }: { o: OpcionesGuia; venta: Venta
               <>
                 <Field data-invalid={!!form.formState.errors.tercero_id} className="sm:col-span-2">
                   <FieldLabel htmlFor="destinatario">Destinatario</FieldLabel>
-                  {venta ? (
+                  {venta || previa?.comprobante_id ? (
                     <p className="text-sm">
                       {destinatario ? `${destinatario.num_doc} · ${destinatario.razon_social}` : 'La venta no tiene cliente registrado.'}
                     </p>

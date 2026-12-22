@@ -29,42 +29,85 @@ final class RegistrarGuia
     /** @param array<string, mixed> $d validados por GuiaController */
     public function crear(array $d, User $user): Guia
     {
-        $integracion = EmpresaIntegracion::query()->first();
-        abort_unless((bool) $integracion?->estaVerificada(), 422, 'Conecte la API de facturación antes de emitir guías.');
-        abort_unless($integracion->gre_configurado, 422, 'Registre las credenciales de guías de remisión en Configuración > SUNAT y certificado.');
-
-        $guia = DB::transaction(function () use ($d, $user): Guia {
-            $serie = Serie::query()->where('tipo_comprobante', '09')->where('activo', true)->whereNotNull('api_serie_id')->find($d['serie_id'])
-                ?? throw ValidationException::withMessages(['serie_id' => 'Elija una serie de guía de remisión activa.']);
-            $partida = Almacen::query()->with('sucursal')->findOrFail($d['almacen_id']);
-            $this->exigirDireccion($partida->sucursal, 'almacen_id');
-            $productos = $this->productos($d['items']);
-
-            $datos = [
-                'serie_id' => $serie->id, 'serie' => $serie->serie, 'fecha_emision' => today()->toDateString(), 'fecha_traslado' => $d['fecha_traslado'],
-                'cod_traslado' => $d['cod_traslado'], 'mod_traslado' => $d['mod_traslado'], 'almacen_id' => $partida->id,
-                'partida_ubigeo' => $partida->sucursal->ubigeo, 'partida_direccion' => $partida->sucursal->direccion,
-                'peso_total' => $d['peso_total'], 'und_peso_total' => $d['und_peso_total'], 'num_bultos' => $d['num_bultos'] ?? null,
-                ...$this->transporte($d), 'sunat_estado' => Guia::POR_ENVIAR, 'user_id' => $user->id,
-            ];
-            $datos += $d['cod_traslado'] === Guia::ENTRE_ESTABLECIMIENTOS
-                ? $this->entreEstablecimientos($partida, (int) $d['llegada_almacen_id'], $d)
-                : $this->porVenta($d, $productos);
-
-            $g = Guia::create($datos);
-            $g->items()->createMany(collect($d['items'])->map(fn ($i) => [
-                'producto_id' => $i['producto_id'], 'codigo' => $productos[$i['producto_id']]->sku ?: (string) $i['producto_id'],
-                'descripcion' => $productos[$i['producto_id']]->nombre, 'unidad' => $productos[$i['producto_id']]->unidad,
-                'cantidad' => (string) BigDecimal::of((string) $i['cantidad']),
-            ])->all());
-            activity('guias')->performedOn($g)->withProperties(['motivo' => $g->cod_traslado])->log('Guía de remisión '.$g->serie);
-
-            return $g;
-        }, 3);
-
+        $this->exigirIntegracion();
+        $guia = DB::transaction(fn (): Guia => $this->guardar($d, $user, null), 3);
         ProcesarGuia::dispatch($guia->empresa_id, $guia->id);
 
         return $guia->refresh();
+    }
+
+    /**
+     * Corrige una guía que no llegó a la API o que SUNAT rechazó. Conserva serie, número, motivo y la venta o
+     * transferencia que acompaña; si ya está en la API, se le envía la corrección (PUT /guias-remision/{id}).
+     *
+     * @param  array<string, mixed>  $d  validados por GuiaController
+     */
+    public function corregir(int $id, array $d, User $user): Guia
+    {
+        $this->exigirIntegracion();
+        $guia = DB::transaction(function () use ($id, $d, $user): Guia {
+            $g = Guia::query()->lockForUpdate()->findOrFail($id);
+            abort_unless($g->corregible(), 422, 'Solo se corrige una guía que no llegó a la API o que SUNAT rechazó.');
+            if ($g->en_factura && (int) ($d['tercero_id'] ?? 0) !== $g->tercero_id) {
+                throw ValidationException::withMessages(['tercero_id' => 'La guía está declarada en una factura: el destinatario debe ser el mismo cliente.']);
+            }
+            // Sus cantidades no cuentan contra lo que falta trasladar de su venta o transferencia.
+            $g->items()->delete();
+
+            return $this->guardar([...$d, 'serie_id' => $g->serie_id, 'cod_traslado' => $g->cod_traslado,
+                'comprobante_id' => $g->en_factura ? null : $g->comprobante_id, 'operacion_id' => $g->operacion_id], $user, $g);
+        }, 3);
+        ProcesarGuia::dispatch($guia->empresa_id, $guia->id);
+
+        return $guia->refresh();
+    }
+
+    private function exigirIntegracion(): void
+    {
+        $integracion = EmpresaIntegracion::query()->first();
+        abort_unless((bool) $integracion?->estaVerificada(), 422, 'Conecte la API de facturación antes de emitir guías.');
+        abort_unless($integracion->gre_configurado, 422, 'Registre las credenciales de guías de remisión en Configuración > SUNAT y certificado.');
+    }
+
+    /** @param array<string, mixed> $d */
+    private function guardar(array $d, User $user, ?Guia $previa): Guia
+    {
+        $serie = Serie::query()->where('tipo_comprobante', '09')->where('activo', true)->whereNotNull('api_serie_id')->find($d['serie_id'])
+            ?? throw ValidationException::withMessages(['serie_id' => 'Elija una serie de guía de remisión activa.']);
+        $partida = Almacen::query()->with('sucursal')->findOrFail($d['almacen_id']);
+        $this->exigirDireccion($partida->sucursal, 'almacen_id');
+        $productos = $this->productos($d['items']);
+
+        $datos = [
+            'serie_id' => $serie->id, 'serie' => $serie->serie, 'fecha_emision' => $previa?->fecha_emision->toDateString() ?? today()->toDateString(),
+            'fecha_traslado' => $d['fecha_traslado'],
+            'cod_traslado' => $d['cod_traslado'], 'mod_traslado' => $d['mod_traslado'], 'almacen_id' => $partida->id,
+            'partida_ubigeo' => $partida->sucursal->ubigeo, 'partida_direccion' => $partida->sucursal->direccion,
+            'peso_total' => $d['peso_total'], 'und_peso_total' => $d['und_peso_total'], 'num_bultos' => $d['num_bultos'] ?? null,
+            'sunat_estado' => Guia::POR_ENVIAR, 'user_id' => $previa?->user_id ?? $user->id,
+            // Lo que no aplica a la nueva modalidad se limpia al corregir.
+            'transportista' => null, 'fecha_entrega_transportista' => null, 'vehiculo' => null, 'conductores' => null, 'vehiculo_m1l' => false,
+            'llegada_almacen_id' => null, 'partida_cod_local' => null, 'llegada_cod_local' => null, 'tercero_id' => null,
+            'sunat_codigo' => null, 'sunat_mensaje' => null, 'envio_error' => null,
+        ];
+        $datos = [...$datos, ...$this->transporte($d), ...($d['cod_traslado'] === Guia::ENTRE_ESTABLECIMIENTOS
+            ? $this->entreEstablecimientos($partida, (int) $d['llegada_almacen_id'], $d)
+            : $this->porVenta($d, $productos))];
+
+        if ($previa) {
+            $previa->update(array_diff_key($datos, array_flip($previa->en_factura ? ['comprobante_id'] : [])));
+            $g = $previa;
+        } else {
+            $g = Guia::create($datos);
+        }
+        $g->items()->createMany(collect($d['items'])->map(fn ($i) => [
+            'producto_id' => $i['producto_id'], 'codigo' => $productos[$i['producto_id']]->sku ?: (string) $i['producto_id'],
+            'descripcion' => $productos[$i['producto_id']]->nombre, 'unidad' => $productos[$i['producto_id']]->unidad,
+            'cantidad' => (string) BigDecimal::of((string) $i['cantidad']),
+        ])->all());
+        activity('guias')->performedOn($g)->withProperties(['motivo' => $g->cod_traslado])->log(($previa ? 'Corrección de la guía ' : 'Guía de remisión ').$g->numero);
+
+        return $g;
     }
 
     /**

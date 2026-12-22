@@ -104,7 +104,9 @@ export function GuiaDialog({ id, onCerrar }: { id: number; onCerrar: () => void 
                   )}
                 </Dato>
               )}
-              {g.operacion && <Dato titulo="Transferencia">{`N.º ${g.operacion.numero}${g.llegada_almacen ? ` · ${g.almacen.nombre} → ${g.llegada_almacen.nombre}` : ''}`}</Dato>}
+              {g.operacion && (
+                <Dato titulo="Transferencia">{`N.º ${g.operacion.numero}${g.llegada_almacen ? ` · ${g.almacen.nombre} → ${g.llegada_almacen.nombre}` : ''}`}</Dato>
+              )}
               {g.usuario && <Dato titulo="Emitida por">{`${g.usuario.name} · ${formatFecha(g.fecha_emision)}`}</Dato>}
             </dl>
 
@@ -166,6 +168,11 @@ function Acciones({
       {puede('guias.anular') && descartable && (
         <Button variant="outline" size="sm" disabled={ocupado} onClick={() => accion('descartar')}>
           Descartar
+        </Button>
+      )}
+      {puede('guias.crear') && (sinEnviar || g.sunat_estado === 'rechazado') && (
+        <Button variant="outline" size="sm" asChild>
+          <Link to={`/ventas/guias/nueva?corregir=${g.id}`}>Corregir</Link>
         </Button>
       )}
       {puede('guias.crear') && sinEnviar && (
