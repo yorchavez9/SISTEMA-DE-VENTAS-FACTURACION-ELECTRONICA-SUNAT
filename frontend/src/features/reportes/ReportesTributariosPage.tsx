@@ -3,6 +3,8 @@ import { useSearchParams } from 'react-router'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { BotonExcel } from './TablaReporte'
+import { KardexSunatReporte } from './KardexSunatReporte'
+import { useSesion } from '@/features/auth/sesion-context'
 import { http } from '@/lib/http'
 import { guardarArchivo, TIPOS_COMPROBANTE } from '@/features/ventas/api'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -28,7 +30,9 @@ const REPORTES = {
   'por-cliente': 'Por cliente',
 } as const
 type Reporte = keyof typeof REPORTES
-const PESTANAS = { ...REPORTES, xml: 'Archivos XML' } as const
+const PESTANAS = { ...REPORTES, xml: 'Archivos XML', 'kardex-sunat': 'Inventario valorizado' } as const
+/** Se arma con el kardex de este sistema, no con la API, y usa su propio período. */
+const KARDEX = 'kardex-sunat'
 
 const TIPOS = { '01': 'Facturas', '03': 'Boletas', '07': 'Notas de crédito', '08': 'Notas de débito' } as const
 const TODOS = 'todos'
@@ -41,7 +45,10 @@ const soles = (v: unknown) => formatMoneda(Number(v ?? 0))
 export function ReportesTributariosPage() {
   const hoy = hoyLima()
   const [params, setParams] = useSearchParams()
-  const actual = Object.keys(PESTANAS).find((r) => r === params.get('reporte')) ?? 'registro-ventas'
+  const { puede } = useSesion()
+  const conKardex = puede('productos.ver_costos')
+  const pestanas = Object.entries(PESTANAS).filter(([v]) => v !== KARDEX || conKardex)
+  const actual = pestanas.find(([r]) => r === params.get('reporte'))?.[0] ?? 'registro-ventas'
   const [desde, setDesde] = useState(`${hoy.slice(0, 8)}01`)
   const [hasta, setHasta] = useState(hoy)
   const valido = desde !== '' && hasta !== '' && desde <= hasta
@@ -52,19 +59,24 @@ export function ReportesTributariosPage() {
         titulo="Reportes tributarios"
         descripcion="Los arma la API de facturación con los comprobantes que recibió. No incluyen notas de venta ni ventas sin enviar."
       />
-      <div className="flex flex-wrap items-center gap-2">
+      <div className={`flex flex-wrap items-center gap-2 ${actual === KARDEX ? 'hidden' : ''}`}>
         <Input type="date" className="w-40" aria-label="Desde" value={desde} max={hasta} onChange={(e) => setDesde(e.target.value)} />
         <Input type="date" className="w-40" aria-label="Hasta" value={hasta} min={desde} onChange={(e) => setHasta(e.target.value)} />
       </div>
       <Tabs value={actual} onValueChange={(v) => setParams({ reporte: v }, { replace: true })}>
         <TabsList className="flex-wrap">
-          {Object.entries(PESTANAS).map(([v, t]) => (
+          {pestanas.map(([v, t]) => (
             <TabsTrigger key={v} value={v}>
               {t}
             </TabsTrigger>
           ))}
         </TabsList>
-        {!valido ? (
+        {conKardex && (
+          <TabsContent value={KARDEX} className="grid gap-4">
+            <KardexSunatReporte />
+          </TabsContent>
+        )}
+        {actual === KARDEX ? null : !valido ? (
           <Alert className="mt-2">
             <AlertDescription>Elija un rango de fechas válido.</AlertDescription>
           </Alert>

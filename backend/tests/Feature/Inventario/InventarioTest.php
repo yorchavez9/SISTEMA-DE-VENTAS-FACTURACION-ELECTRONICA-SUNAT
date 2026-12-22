@@ -103,6 +103,37 @@ class InventarioTest extends TestCase
         $this->actingAs($this->owner)->putJson("/api/usuarios/{$admin->id}", $datos, $this->headersEmpresa($this->empresa))->assertOk()->assertJsonPath('data.almacenes', [$this->almacen]);
     }
 
+    public function test_formato_13_1_desde_el_kardex(): void
+    {
+        $p = $this->producto('A');
+        $this->travel(-1)->months();
+        $this->operar('inicial', [['producto_id' => $p->id, 'cantidad' => 10, 'costo_unitario' => 4]])->assertCreated();
+        $this->travelBack();
+        $this->operar('entrada', [['producto_id' => $p->id, 'cantidad' => 10, 'costo_unitario' => 6]])->assertCreated();
+        $t = $this->operar('transferencia', [['producto_id' => $p->id, 'cantidad' => 5]], ['almacen_destino_id' => $this->deposito])->assertCreated()->json('data.numero');
+        $mes = now()->format('Y-m');
+
+        $filas = $this->ver("reportes/kardex-sunat?periodo={$mes}&almacen_id={$this->almacen}")->assertOk()->json('data.filas');
+        $this->assertCount(3, $filas);
+        $this->assertSame(['Saldo anterior', '10.000000', '4.000000', '40.00'], [$filas[0]['operacion'], $filas[0]['saldo_cantidad'], $filas[0]['saldo_costo_unitario'], $filas[0]['saldo_costo_total']]);
+        $this->assertSame(['99', '10.000000', null, '100.00'], [$filas[1]['tipo_operacion'], $filas[1]['entrada_cantidad'], $filas[1]['salida_cantidad'], $filas[1]['saldo_costo_total']]);
+        $this->assertSame(['00', (string) $t, '11', '5.000000', '5.000000', '25.000000', '75.00'],
+            [$filas[2]['tipo_documento'], $filas[2]['numero'], $filas[2]['tipo_operacion'], $filas[2]['salida_cantidad'], $filas[2]['salida_costo_unitario'], $filas[2]['salida_costo_total'], $filas[2]['saldo_costo_total']]);
+
+        // El mes anterior trae el saldo inicial (16); un mes sin saldo ni movimientos, nada.
+        $antes = $this->ver('reportes/kardex-sunat?periodo='.now()->subMonth()->format('Y-m')."&almacen_id={$this->almacen}")->json('data.filas');
+        $this->assertSame(['16'], array_column($antes, 'tipo_operacion'));
+        $this->assertSame([], $this->ver('reportes/kardex-sunat?periodo='.now()->subMonths(2)->format('Y-m')."&almacen_id={$this->almacen}")->json('data.filas'));
+        $this->ver('reportes/kardex-sunat?periodo='.now()->addMonth()->format('Y-m')."&almacen_id={$this->almacen}")->assertJsonValidationErrors('periodo');
+
+        // Sin almacén: solo la lista de almacenes; el Excel sí lo exige.
+        $this->ver("reportes/kardex-sunat?periodo={$mes}")->assertOk()->assertJsonCount(0, 'data.filas')->assertJsonCount(2, 'data.almacenes');
+        $this->ver("reportes/kardex-sunat/excel?periodo={$mes}")->assertJsonValidationErrors('almacen_id');
+        $this->ver("reportes/kardex-sunat/excel?periodo={$mes}&almacen_id={$this->almacen}")->assertOk()->assertDownload("formato-13-1-{$mes}-{$this->almacen}.xlsx");
+        $vendedor = $this->crearUsuarioConRol($this->empresa, 'Vendedor', 'v@test.pe');
+        $this->ver("reportes/kardex-sunat?periodo={$mes}&almacen_id={$this->almacen}", $vendedor)->assertForbidden();
+    }
+
     public function test_costo_promedio_y_kardex(): void
     {
         $p = $this->producto('A');

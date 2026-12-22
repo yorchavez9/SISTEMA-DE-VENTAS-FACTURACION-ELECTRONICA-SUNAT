@@ -28,6 +28,7 @@ use App\Modules\Organizacion\Http\Controllers\SucursalController;
 use App\Modules\Reportes\Http\Controllers\AlertasController;
 use App\Modules\Reportes\Http\Controllers\DashboardController;
 use App\Modules\Reportes\Http\Controllers\ReporteAlmacenController;
+use App\Modules\Reportes\Http\Controllers\ReporteKardexController;
 use App\Modules\Reportes\Http\Controllers\ReporteTributarioController;
 use App\Modules\Reportes\Http\Controllers\ReporteVentasController;
 use App\Modules\Saas\Http\Controllers\CuentaController;
@@ -356,6 +357,11 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
         Route::get('registro-ventas/excel', 'registroVentasExcel');
         Route::get('exportar-zip', 'exportarZip');
         Route::get('{reporte}', 'show');
+    });
+    // Libro tributario desde el kardex: exige ver costos.
+    Route::controller(ReporteKardexController::class)->prefix('reportes/kardex-sunat')->middleware(['can:reportes.tributarios', 'can:productos.ver_costos'])->group(function () {
+        Route::get('/', 'index');
+        Route::get('excel', 'excel');
     });
     Route::controller(ReporteAlmacenController::class)->prefix('reportes')->middleware('can:reportes.comerciales')->group(function () {
         Route::get('compras', 'compras')->middleware('can:compras.ver');
