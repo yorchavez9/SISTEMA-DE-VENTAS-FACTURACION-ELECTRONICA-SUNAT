@@ -40,8 +40,11 @@ import { UsuariosPage } from '@/features/seguridad/usuarios/UsuariosPage'
 import { RolesPage } from '@/features/seguridad/roles/RolesPage'
 import { RolFormPage } from '@/features/seguridad/roles/RolFormPage'
 import { AuditoriaPage } from '@/features/auditoria/AuditoriaPage'
-import { EmpresaPage } from '@/features/empresa/EmpresaPage'
-import { FacturacionPage } from '@/features/empresa/FacturacionPage'
+import { ComprobantesAjustesPage, EmpresaPage, TributosPage } from '@/features/empresa/EmpresaPage'
+import { FacturacionPage, PlanApiPage, RegimenPage, SunatPage } from '@/features/empresa/FacturacionPage'
+import { TipoCambioPage } from '@/features/empresa/TipoCambioPage'
+import { ConsultaDniRucPage } from '@/features/empresa/ConsultaDniRucPage'
+import { ConfiguracionInicio, ConfiguracionLayout } from '@/features/configuracion/ConfiguracionLayout'
 import { OrganizacionPage } from '@/features/organizacion/OrganizacionPage'
 import { NotFoundPage } from '@/components/shared/NotFoundPage'
 
@@ -311,68 +314,131 @@ export const router = createBrowserRouter([
             ),
           },
           {
-            path: 'configuracion/empresa',
-            element: (
-              <RequirePermiso permiso={'empresa.ver'}>
-                <EmpresaPage />
-              </RequirePermiso>
-            ),
-          },
-          {
-            path: 'configuracion/facturacion',
-            element: (
-              <RequirePermiso permiso={'empresa.integracion'}>
-                <FacturacionPage />
-              </RequirePermiso>
-            ),
-          },
-          {
-            path: 'configuracion/sucursales',
-            element: (
-              <RequirePermiso permiso={['sucursales.ver', 'series.ver']}>
-                <OrganizacionPage />
-              </RequirePermiso>
-            ),
-          },
-          {
-            path: 'configuracion/usuarios',
-            element: (
-              <RequirePermiso permiso="usuarios.ver">
-                <UsuariosPage />
-              </RequirePermiso>
-            ),
-          },
-          {
-            path: 'configuracion/roles',
-            element: (
-              <RequirePermiso permiso="roles.ver">
-                <RolesPage />
-              </RequirePermiso>
-            ),
-          },
-          {
-            path: 'configuracion/roles/nuevo',
-            element: (
-              <RequirePermiso permiso="roles.crear">
-                <RolFormPage />
-              </RequirePermiso>
-            ),
-          },
-          {
-            path: 'configuracion/roles/:id',
-            element: (
-              <RequirePermiso permiso="roles.editar">
-                <RolFormPage />
-              </RequirePermiso>
-            ),
-          },
-          {
-            path: 'configuracion/auditoria',
-            element: (
-              <RequirePermiso permiso="auditoria.ver">
-                <AuditoriaPage />
-              </RequirePermiso>
-            ),
+            path: 'configuracion',
+            element: <ConfiguracionLayout />,
+            children: [
+              { index: true, element: <ConfiguracionInicio /> },
+              {
+                path: 'empresa',
+                element: (
+                  <RequirePermiso permiso={'empresa.ver'}>
+                    <EmpresaPage />
+                  </RequirePermiso>
+                ),
+              },
+              {
+                path: 'comprobantes',
+                element: (
+                  <RequirePermiso permiso={'empresa.ver'}>
+                    <ComprobantesAjustesPage />
+                  </RequirePermiso>
+                ),
+              },
+              {
+                path: 'tributos',
+                element: (
+                  <RequirePermiso permiso={'empresa.ver'}>
+                    <TributosPage />
+                  </RequirePermiso>
+                ),
+              },
+              {
+                path: 'tipo-cambio',
+                element: (
+                  <RequirePermiso permiso={'empresa.ver'}>
+                    <TipoCambioPage />
+                  </RequirePermiso>
+                ),
+              },
+              {
+                path: 'facturacion',
+                element: (
+                  <RequirePermiso permiso={'empresa.integracion'}>
+                    <FacturacionPage />
+                  </RequirePermiso>
+                ),
+              },
+              {
+                path: 'facturacion/sunat',
+                element: (
+                  <RequirePermiso permiso={'empresa.integracion'}>
+                    <SunatPage />
+                  </RequirePermiso>
+                ),
+              },
+              {
+                path: 'facturacion/regimen',
+                element: (
+                  <RequirePermiso permiso={'empresa.integracion'}>
+                    <RegimenPage />
+                  </RequirePermiso>
+                ),
+              },
+              {
+                path: 'facturacion/plan',
+                element: (
+                  <RequirePermiso permiso={'empresa.integracion'}>
+                    <PlanApiPage />
+                  </RequirePermiso>
+                ),
+              },
+              {
+                path: 'consulta-dni-ruc',
+                element: (
+                  <RequirePermiso permiso={'empresa.integracion'}>
+                    <ConsultaDniRucPage />
+                  </RequirePermiso>
+                ),
+              },
+              {
+                path: 'sucursales',
+                element: (
+                  <RequirePermiso permiso={['sucursales.ver','series.ver']}>
+                    <OrganizacionPage />
+                  </RequirePermiso>
+                ),
+              },
+              {
+                path: 'usuarios',
+                element: (
+                  <RequirePermiso permiso={'usuarios.ver'}>
+                    <UsuariosPage />
+                  </RequirePermiso>
+                ),
+              },
+              {
+                path: 'roles',
+                element: (
+                  <RequirePermiso permiso={'roles.ver'}>
+                    <RolesPage />
+                  </RequirePermiso>
+                ),
+              },
+              {
+                path: 'roles/nuevo',
+                element: (
+                  <RequirePermiso permiso={'roles.crear'}>
+                    <RolFormPage />
+                  </RequirePermiso>
+                ),
+              },
+              {
+                path: 'roles/:id',
+                element: (
+                  <RequirePermiso permiso={'roles.editar'}>
+                    <RolFormPage />
+                  </RequirePermiso>
+                ),
+              },
+              {
+                path: 'auditoria',
+                element: (
+                  <RequirePermiso permiso={'auditoria.ver'}>
+                    <AuditoriaPage />
+                  </RequirePermiso>
+                ),
+              },
+            ],
           },
           { path: '*', element: <NotFoundPage /> },
         ],

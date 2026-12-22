@@ -3,22 +3,30 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Loader2Icon } from 'lucide-react'
+import { ExternalLinkIcon, Loader2Icon } from 'lucide-react'
 import { empresaApi, empresaKeys, type ConsultaToken } from './api'
-import { CampoTexto } from '@/components/shared/Campos'
+import { Carga, Estado, Seccion } from '@/features/configuracion/ajustes'
+import { CampoSecreto } from '@/components/shared/Campos'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
-import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
+import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { aplicarErroresValidacion, mensajeError } from '@/lib/errors'
 
 const schema = z.object({ token: z.string().trim().min(1, 'Ingrese el token.').max(1000).regex(/^\S+$/, 'El token no lleva espacios.') })
 
 /** Token propio de cada empresa para consultar DNI y RUC (apisperu.com). */
-export function ConsultaTokenCard() {
+export function ConsultaDniRucPage() {
+  const q = useQuery({ queryKey: empresaKeys.consultaToken, queryFn: empresaApi.consultaToken })
+  return (
+    <>
+      <PageHeader titulo="Consulta DNI y RUC" descripcion="Completa automáticamente nombre y dirección al registrar clientes y proveedores." />
+      <Carga q={q}>{(d) => <Token datos={d} />}</Carga>
+    </>
+  )
+}
+
+function Token({ datos }: { datos: ConsultaToken }) {
   const queryClient = useQueryClient()
-  const { data, error } = useQuery({ queryKey: empresaKeys.consultaToken, queryFn: empresaApi.consultaToken })
   const form = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { token: '' } })
   const aplicar = (d: ConsultaToken) => queryClient.setQueryData(empresaKeys.consultaToken, d)
 
@@ -36,41 +44,43 @@ export function ConsultaTokenCard() {
   })
 
   return (
-    <Card className="max-w-3xl">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          Consulta de DNI y RUC
-          {data && <Badge variant={data.configurado ? 'default' : 'outline'}>{data.configurado ? 'Configurada' : 'Sin configurar'}</Badge>}
-        </CardTitle>
-        <CardDescription>
-          Completa los datos de clientes y proveedores. Obtenga su token en{' '}
-          <a href="https://apisperu.com/servicios/dniruc/" target="_blank" rel="noreferrer" className="underline">
-            apisperu.com
-          </a>
-          .
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {error && (
-          <Alert variant="destructive">
-            <AlertDescription>{mensajeError(error)}</AlertDescription>
-          </Alert>
-        )}
+    <>
+      <Seccion titulo="Estado" descripcion="Sin token, los datos de clientes y proveedores se llenan a mano.">
+        <div className="panel flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3.5">
+          <div className="grid gap-0.5">
+            <span className="text-sm font-medium">Servicio de apisperu.com</span>
+            <span className="text-muted-foreground text-xs">Búsqueda por DNI y por RUC</span>
+          </div>
+          <Estado activo={datos.configurado} si="Activa" no="Sin configurar" />
+        </div>
+      </Seccion>
+
+      <Seccion
+        titulo={datos.configurado ? 'Reemplazar token' : 'Token de acceso'}
+        descripcion={
+          <>
+            Obtenga su token en{' '}
+            <a href="https://apisperu.com/servicios/dniruc/" target="_blank" rel="noreferrer" className="text-primary inline-flex items-center gap-0.5 underline-offset-4 hover:underline">
+              apisperu.com
+              <ExternalLinkIcon className="size-3" />
+            </a>
+            . Se guarda cifrado y nunca se vuelve a mostrar.
+          </>
+        }
+      >
         <form onSubmit={form.handleSubmit((v) => guardar.mutate(v))} noValidate className="grid gap-4">
-          <CampoTexto
+          <CampoSecreto
             control={form.control}
             name="token"
-            label={data?.configurado ? 'Reemplazar token' : 'Token'}
-            type="password"
-            autoComplete="new-password"
-            placeholder={data?.configurado ? '••••••••' : undefined}
-            descripcion="Se guarda cifrado. Al guardarlo se prueba con una consulta del RUC de esta empresa."
+            label="Token"
+            placeholder={datos.configurado ? 'Token guardado · escriba uno nuevo para reemplazarlo' : undefined}
+            descripcion="Al guardarlo se prueba con una consulta del RUC de esta empresa."
           />
-          <div className="flex justify-end gap-2">
-            {data?.configurado && (
+          <div className="flex flex-wrap justify-end gap-2">
+            {datos.configurado && (
               <ConfirmDialog
                 trigger={
-                  <Button type="button" variant="outline">
+                  <Button type="button" variant="ghost">
                     Quitar token
                   </Button>
                 }
@@ -81,6 +91,7 @@ export function ConsultaTokenCard() {
                 onConfirmar={async () => {
                   try {
                     aplicar(await empresaApi.quitarConsultaToken())
+                    toast.success('Token quitado.')
                   } catch (e) {
                     toast.error(mensajeError(e))
                   }
@@ -93,7 +104,7 @@ export function ConsultaTokenCard() {
             </Button>
           </div>
         </form>
-      </CardContent>
-    </Card>
+      </Seccion>
+    </>
   )
 }

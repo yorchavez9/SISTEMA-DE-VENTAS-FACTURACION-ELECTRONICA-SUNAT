@@ -13,6 +13,7 @@ import {
   UsersIcon,
   WalletIcon,
 } from 'lucide-react'
+import { PERMISOS_AJUSTES } from '@/features/configuracion/secciones'
 
 export interface NavItem {
   titulo: string
@@ -120,18 +121,7 @@ export const navegacion: NavSeccion[] = [
   {
     titulo: 'Sistema',
     entradas: [
-      {
-        titulo: 'Configuración',
-        icono: SettingsIcon,
-        items: [
-          { titulo: 'Empresa', ruta: '/configuracion/empresa', permiso: 'empresa.ver' },
-          { titulo: 'Facturación electrónica', ruta: '/configuracion/facturacion', permiso: 'empresa.integracion' },
-          { titulo: 'Sucursales y series', ruta: '/configuracion/sucursales', permiso: ['sucursales.ver', 'series.ver'] },
-          { titulo: 'Usuarios', ruta: '/configuracion/usuarios', permiso: 'usuarios.ver' },
-          { titulo: 'Roles y permisos', ruta: '/configuracion/roles', permiso: 'roles.ver' },
-          { titulo: 'Auditoría', ruta: '/configuracion/auditoria', permiso: 'auditoria.ver' },
-        ],
-      },
+      { titulo: 'Configuración', icono: SettingsIcon, ruta: '/configuracion', permiso: PERMISOS_AJUSTES },
     ],
   },
 ]

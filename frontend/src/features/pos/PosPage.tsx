@@ -45,7 +45,7 @@ export function PosPage() {
       ) : !o ? (
         <Skeleton className="h-64" />
       ) : !o.puede_emitir && !conNota ? (
-        <Aviso texto="Conecte la API de facturación en Configuración > Facturación electrónica antes de vender." />
+        <Aviso texto="Conecte la API de facturación en Configuración › Conexión antes de vender." />
       ) : !o.turno ? (
         <SinTurno />
       ) : (series.length === 0 && !conNota) || almacenes.length === 0 ? (

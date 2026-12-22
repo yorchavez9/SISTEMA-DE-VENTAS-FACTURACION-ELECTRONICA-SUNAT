@@ -37,7 +37,7 @@ export function EmpresaSwitcher() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="sm" className="max-w-72" disabled={cambiando}>
+        <Button variant="outline" size="sm" className="max-w-72 min-w-0 shrink" disabled={cambiando}>
           <Building2Icon />
           <span className="truncate">{empresa ? `${empresa.ruc} · ${empresa.nombre_comercial ?? empresa.razon_social}` : 'Sin empresa'}</span>
           <ChevronsUpDownIcon className="opacity-50" />

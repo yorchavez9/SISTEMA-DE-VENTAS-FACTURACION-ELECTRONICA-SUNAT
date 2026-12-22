@@ -170,7 +170,7 @@ function VentaPage({ correccion: c, cotizacion, notaVenta }: { correccion?: Comp
         <Skeleton className="h-64" />
       ) : !o.puede_emitir && !conNota ? (
         <Alert>
-          <AlertDescription>Conecte la API de facturación en Configuración &gt; Facturación electrónica antes de emitir.</AlertDescription>
+          <AlertDescription>Conecte la API de facturación en Configuración › Conexión antes de emitir.</AlertDescription>
         </Alert>
       ) : c ? (
         <Formulario opciones={o} correccion={c} />
@@ -509,7 +509,7 @@ function Formulario({ opciones: o, correccion: c, cotizacion, conNota = false, n
                       ? v.moneda === 'USD'
                         ? `Tipo de cambio de hoy: ${o.tipo_cambio}. Los precios se escriben en dólares; el cobro entra a caja en soles.`
                         : undefined
-                      : 'Para vender en dólares registre el tipo de cambio de hoy en Configuración > Empresa.'
+                      : 'Para vender en dólares registre el tipo de cambio de hoy en Configuración › Tipo de cambio.'
                   }
                 />
               )}

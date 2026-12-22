@@ -5,22 +5,21 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { CheckCircle2Icon, CircleIcon, Loader2Icon, PlugZapIcon } from 'lucide-react'
+import { CheckCircle2Icon, ChevronDownIcon, CircleIcon, KeyRoundIcon, Loader2Icon, PlugZapIcon, RefreshCwIcon } from 'lucide-react'
 import { empresaApi, empresaKeys, type Credenciales, type Empresa, type Integracion, type IntegracionRespuesta, type SuscripcionApi } from './api'
-import { ConsultaTokenCard } from './ConsultaTokenCard'
-import { CampoArchivo, CampoSelect, CampoTexto } from '@/components/shared/Campos'
+import { Carga, Estado, Requisito, Seccion } from '@/features/configuracion/ajustes'
+import { CampoArchivo, CampoOpciones, CampoSecreto, CampoSelect, CampoTexto } from '@/components/shared/Campos'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Skeleton } from '@/components/ui/skeleton'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { aplicarErroresValidacion, mensajeError } from '@/lib/errors'
 import { formatFecha, formatFechaHora } from '@/lib/format'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 
 /** URL de la colección de la API; cada cliente puede cambiarla. */
 const URL_API = 'https://sunat.kodevo.es/api/v1'
@@ -29,7 +28,7 @@ const requerido = z.string().trim().min(1, 'Campo obligatorio.')
 const certificado = z.custom<File>((v) => v instanceof File, 'Seleccione el certificado.')
 const gre = { client_id: z.string().trim(), client_secret: z.string().trim() }
 const parGre = (v: { client_id: string; client_secret: string }) => !!v.client_id === !!v.client_secret
-const errorGre = { path: ['client_secret'], message: 'Ingrese client_id y client_secret juntos.' }
+const errorGre = { path: ['client_secret'], message: 'Ingrese el ID y el secreto juntos.' }
 
 const REGIMENES = [
   { value: 'general', label: 'Régimen General' },
@@ -38,9 +37,15 @@ const REGIMENES = [
   { value: 'rus', label: 'Nuevo RUS' },
 ]
 const ENTORNOS = [
-  { value: 'beta', label: 'Beta (pruebas)' },
-  { value: 'production', label: 'Producción' },
+  { value: 'beta', label: 'Pruebas (beta)', descripcion: 'SUNAT valida los comprobantes, pero no tienen valor tributario. Ideal para empezar.' },
+  { value: 'production', label: 'Producción', descripcion: 'Los comprobantes tienen validez tributaria ante SUNAT.' },
 ]
+
+/* ---------------- Datos compartidos ---------------- */
+
+function useIntegracion() {
+  return useQuery({ queryKey: empresaKeys.integracion, queryFn: empresaApi.integracion })
+}
 
 /** Aplica la respuesta a la caché y refresca la sesión (banner, entorno y series dependen de ella). */
 function useAplicar(onCredenciales?: (c: Credenciales) => void) {
@@ -60,64 +65,92 @@ function useErrorFormulario<T extends FieldValues>(form: UseFormReturn<T>) {
   }
 }
 
+function Enviar({ pendiente, children }: { pendiente: boolean; children: ReactNode }) {
+  return (
+    <div className="flex justify-end md:col-span-2">
+      <Button type="submit" disabled={pendiente}>
+        {pendiente && <Loader2Icon className="animate-spin" />}
+        {children}
+      </Button>
+    </div>
+  )
+}
+
+/** Subtítulo dentro de un formulario largo. */
+function Grupo({ titulo, descripcion, children }: { titulo: string; descripcion?: string; children: ReactNode }) {
+  return (
+    <fieldset className="grid gap-4 md:col-span-2 md:grid-cols-2">
+      <legend className="mb-1 grid gap-0.5 md:col-span-2">
+        <span className="text-muted-foreground text-xs font-medium tracking-wide uppercase">{titulo}</span>
+        {descripcion && <span className="text-muted-foreground text-xs">{descripcion}</span>}
+      </legend>
+      {children}
+    </fieldset>
+  )
+}
+
+/** La URL de la API casi nunca cambia: queda plegada como opción avanzada. */
+function Avanzado({ children }: { children: ReactNode }) {
+  return (
+    <Collapsible className="md:col-span-2">
+      <CollapsibleTrigger className="focus-ring text-muted-foreground hover:text-foreground group flex items-center gap-1 rounded-md text-xs font-medium transition-colors">
+        <ChevronDownIcon className="size-3.5 transition-transform group-data-[state=open]:rotate-180" />
+        Opciones avanzadas
+      </CollapsibleTrigger>
+      <CollapsibleContent className="data-[state=open]:animate-collapsible-down data-[state=closed]:animate-collapsible-up overflow-hidden">
+        <div className="pt-3">{children}</div>
+      </CollapsibleContent>
+    </Collapsible>
+  )
+}
+
+/** Secciones que necesitan la API conectada. */
+function RequiereConexion({ i, children }: { i: Integracion; children: ReactNode }) {
+  if (i.estado === 'verificada') return <>{children}</>
+  return (
+    <Requisito
+      icono={PlugZapIcon}
+      titulo="Primero conecte la API de facturación"
+      descripcion="Esta sección se habilita cuando la conexión de su empresa con la API está verificada."
+      enlace={{ texto: 'Ir a Conexión', ruta: '/configuracion/facturacion' }}
+    />
+  )
+}
+
+/* ---------------- Conexión ---------------- */
+
 export function FacturacionPage() {
-  const integracion = useQuery({ queryKey: empresaKeys.integracion, queryFn: empresaApi.integracion })
+  const integracion = useIntegracion()
   const empresa = useQuery({ queryKey: empresaKeys.empresa, queryFn: empresaApi.obtener })
   const [credenciales, setCredenciales] = useState<Credenciales | null>(null)
-  const i = integracion.data
-  const error = integracion.error ?? empresa.error
+  const datos = integracion.data && empresa.data ? { i: integracion.data, e: empresa.data } : undefined
 
   return (
     <>
-      <PageHeader titulo="Facturación electrónica" descripcion="Conexión de esta empresa con la API de facturación y SUNAT." />
-      {error && (
-        <Alert variant="destructive">
-          <AlertDescription>{mensajeError(error)}</AlertDescription>
-        </Alert>
-      )}
-      {(integracion.isPending || empresa.isPending) && <Skeleton className="h-96" />}
-      {i && empresa.data && (
-        <>
-          <Estado i={i} onCredenciales={setCredenciales} />
-          <Tabs defaultValue={i.estado === 'verificada' ? 'sunat' : 'conexion'}>
-            <TabsList>
-              <TabsTrigger value="conexion">Conexión</TabsTrigger>
-              <TabsTrigger value="sunat" disabled={i.estado !== 'verificada'}>
-                SUNAT y certificado
-              </TabsTrigger>
-              <TabsTrigger value="regimen" disabled={i.estado !== 'verificada'}>
-                Régimen tributario
-              </TabsTrigger>
-              <TabsTrigger value="plan" disabled={i.estado !== 'verificada'}>
-                Plan de la API
-              </TabsTrigger>
-              <TabsTrigger value="consulta">Consulta DNI/RUC</TabsTrigger>
-            </TabsList>
-            <TabsContent value="conexion" className="pt-2">
-              <Conexion i={i} empresa={empresa.data} onCredenciales={setCredenciales} />
-            </TabsContent>
-            <TabsContent value="sunat" className="grid items-start gap-4 pt-2 lg:grid-cols-2">
-              <DatosSunat i={i} />
-              <Certificado i={i} />
-            </TabsContent>
-            <TabsContent value="regimen" className="pt-2">
-              <Regimen key={`${i.tax_regime}-${i.nrus_categoria}-${i.igv_rate_override}`} i={i} />
-            </TabsContent>
-            <TabsContent value="plan" className="pt-2">
-              <PlanApi />
-            </TabsContent>
-            <TabsContent value="consulta" className="pt-2">
-              <ConsultaTokenCard />
-            </TabsContent>
-          </Tabs>
-        </>
-      )}
+      <PageHeader titulo="Conexión" descripcion="El enlace de esta empresa con la API de facturación, que envía sus comprobantes a SUNAT." />
+      <Carga q={{ data: datos, error: integracion.error ?? empresa.error, isPending: integracion.isPending || empresa.isPending }}>
+        {({ i, e }) => (
+          <>
+            <EstadoConexion i={i} onCredenciales={setCredenciales} />
+            <Seccion
+              titulo={i.estado === 'verificada' ? 'Credenciales' : 'Conectar'}
+              descripcion={
+                i.estado === 'verificada'
+                  ? 'Para usar otras credenciales de la API, ingréselas aquí. Se comprueban antes de reemplazar las actuales.'
+                  : 'Elija cómo conectar su empresa. Solo hay que hacerlo una vez.'
+              }
+            >
+              {i.estado === 'verificada' ? <Conectar i={i} /> : <Metodos i={i} empresa={e} onCredenciales={setCredenciales} />}
+            </Seccion>
+          </>
+        )}
+      </Carga>
       <CredencialesDialog credenciales={credenciales} onCerrar={() => setCredenciales(null)} />
     </>
   )
 }
 
-function Estado({ i, onCredenciales }: { i: Integracion; onCredenciales: (c: Credenciales) => void }) {
+function EstadoConexion({ i, onCredenciales }: { i: Integracion; onCredenciales: (c: Credenciales) => void }) {
   const aplicar = useAplicar(onCredenciales)
   const [confirmar, setConfirmar] = useState(false)
   const probar = useMutation({
@@ -132,116 +165,97 @@ function Estado({ i, onCredenciales }: { i: Integracion; onCredenciales: (c: Cre
   })
 
   const pasos = [
-    { ok: i.estado === 'verificada', texto: 'API conectada' },
-    { ok: i.certificado_configurado, texto: i.cert_vence_at ? `Certificado (vence ${i.cert_vence_at})` : 'Certificado cargado desde aquí' },
-    { ok: i.gre_configurado, texto: 'Credenciales de guías (GRE)' },
+    { ok: i.estado === 'verificada', texto: 'API conectada', detalle: i.verificada_at ? `Verificada el ${formatFechaHora(i.verificada_at)}` : 'Aún sin verificar' },
+    { ok: i.certificado_configurado, texto: 'Certificado digital', detalle: i.cert_vence_at ? `Vence el ${i.cert_vence_at}` : 'Se carga en SUNAT y certificado' },
+    { ok: i.gre_configurado, texto: 'Credenciales de guías de remisión', detalle: 'Opcional, solo si emite guías' },
   ]
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex flex-wrap items-center gap-2">
-          Estado
-          <Badge variant={i.estado === 'verificada' ? 'default' : i.estado === 'error' ? 'destructive' : 'outline'}>
-            {i.estado === 'verificada' ? 'Conectada' : i.estado === 'error' ? 'Con error' : 'Sin configurar'}
-          </Badge>
-          <Badge variant="secondary">{i.entorno === 'production' ? 'Producción' : 'Beta'}</Badge>
-        </CardTitle>
-        <CardDescription>{i.verificada_at ? `Verificada: ${formatFechaHora(i.verificada_at)}` : 'Aún no se ha verificado la conexión.'}</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {i.ultimo_error && (
-          <Alert variant="destructive">
-            <AlertDescription>{i.ultimo_error}</AlertDescription>
-          </Alert>
-        )}
-        <ul className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-          {pasos.map((p) => (
-            <li key={p.texto} className="flex items-center gap-2">
-              {p.ok ? <CheckCircle2Icon className="size-4 text-green-600" /> : <CircleIcon className="text-muted-foreground size-4" />}
-              {p.texto}
-            </li>
-          ))}
-          <li>
-            <Link to="/configuracion/sucursales" className="underline underline-offset-4">
-              Ver sucursales y series
-            </Link>
-          </li>
-        </ul>
-        {i.api_key && (
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => probar.mutate()} disabled={probar.isPending}>
+    <Seccion
+      titulo="Estado"
+      descripcion="Lo que falta para emitir comprobantes electrónicos."
+      acciones={
+        i.api_key && (
+          <>
+            <Button variant="outline" size="sm" onClick={() => probar.mutate()} disabled={probar.isPending}>
               {probar.isPending ? <Loader2Icon className="animate-spin" /> : <PlugZapIcon />}
               Probar conexión
             </Button>
             {i.estado === 'verificada' && (
-              <Button variant="outline" onClick={() => setConfirmar(true)}>
+              <Button variant="ghost" size="sm" onClick={() => setConfirmar(true)}>
+                <RefreshCwIcon />
                 Regenerar credenciales
               </Button>
             )}
-          </div>
+          </>
+        )
+      }
+    >
+      <div className="panel grid gap-4 rounded-xl p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Estado activo={i.estado === 'verificada'} si="Conectada" no={i.estado === 'error' ? 'Con error' : 'Sin configurar'} />
+          <Badge variant={i.entorno === 'production' ? 'default' : 'secondary'}>{i.entorno === 'production' ? 'Producción' : 'Pruebas (beta)'}</Badge>
+        </div>
+        <ul className="grid gap-3">
+          {pasos.map((p) => (
+            <li key={p.texto} className="flex items-start gap-3">
+              {p.ok ? <CheckCircle2Icon className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" /> : <CircleIcon className="text-muted-foreground mt-0.5 size-4 shrink-0" />}
+              <span className="grid">
+                <span className="text-sm font-medium">{p.texto}</span>
+                <span className="text-muted-foreground text-xs">{p.detalle}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+        {i.estado === 'verificada' && (
+          <Link to="/configuracion/sucursales" className="text-primary w-fit text-sm underline-offset-4 hover:underline">
+            Revisar sucursales y series
+          </Link>
         )}
-        <ConfirmDialog
-          abierto={confirmar}
-          onAbiertoChange={setConfirmar}
-          titulo="¿Regenerar las credenciales de la API?"
-          descripcion="Las credenciales actuales dejarán de funcionar, también en cualquier otro sistema que las use."
-          textoConfirmar="Regenerar"
-          destructivo
-          onConfirmar={async () => {
-            try {
-              aplicar(await empresaApi.regenerar())
-            } catch (e) {
-              toast.error(mensajeError(e))
-            }
-          }}
-        />
-      </CardContent>
-    </Card>
+      </div>
+      {i.ultimo_error && (
+        <Alert variant="destructive">
+          <AlertTitle>Último error</AlertTitle>
+          <AlertDescription>{i.ultimo_error}</AlertDescription>
+        </Alert>
+      )}
+      <ConfirmDialog
+        abierto={confirmar}
+        onAbiertoChange={setConfirmar}
+        titulo="¿Regenerar las credenciales de la API?"
+        descripcion="Las credenciales actuales dejarán de funcionar, también en cualquier otro sistema que las use."
+        textoConfirmar="Regenerar"
+        destructivo
+        onConfirmar={async () => {
+          try {
+            aplicar(await empresaApi.regenerar())
+          } catch (e) {
+            toast.error(mensajeError(e))
+          }
+        }}
+      />
+    </Seccion>
   )
 }
 
-function Conexion({ i, empresa, onCredenciales }: { i: Integracion; empresa: Empresa; onCredenciales: (c: Credenciales) => void }) {
+function Metodos({ i, empresa, onCredenciales }: { i: Integracion; empresa: Empresa; onCredenciales: (c: Credenciales) => void }) {
   return (
-    <Tabs defaultValue="existentes">
-      <TabsList>
+    <Tabs defaultValue="existentes" className="gap-4">
+      <TabsList className="h-auto max-w-full flex-wrap justify-start">
         <TabsTrigger value="existentes">Ya tengo credenciales</TabsTrigger>
-        <TabsTrigger value="registro">Registrar empresa</TabsTrigger>
+        <TabsTrigger value="registro">Registrar mi empresa</TabsTrigger>
         <TabsTrigger value="recuperar">Recuperar credenciales</TabsTrigger>
       </TabsList>
-      <TabsContent value="existentes" className="pt-2">
+      <TabsContent value="existentes">
         <Conectar i={i} />
       </TabsContent>
-      <TabsContent value="registro" className="pt-2">
+      <TabsContent value="registro">
         <Registrar i={i} empresa={empresa} onCredenciales={onCredenciales} />
       </TabsContent>
-      <TabsContent value="recuperar" className="pt-2">
+      <TabsContent value="recuperar">
         <Recuperar i={i} onCredenciales={onCredenciales} />
       </TabsContent>
     </Tabs>
-  )
-}
-
-function Seccion({ titulo, descripcion, children }: { titulo: string; descripcion?: string; children: ReactNode }) {
-  return (
-    <Card className="max-w-3xl">
-      <CardHeader>
-        <CardTitle>{titulo}</CardTitle>
-        {descripcion && <CardDescription>{descripcion}</CardDescription>}
-      </CardHeader>
-      <CardContent>{children}</CardContent>
-    </Card>
-  )
-}
-
-function Enviar({ pendiente, children }: { pendiente: boolean; children: ReactNode }) {
-  return (
-    <div className="flex justify-end sm:col-span-2">
-      <Button type="submit" disabled={pendiente}>
-        {pendiente && <Loader2Icon className="animate-spin" />}
-        {children}
-      </Button>
-    </div>
   )
 }
 
@@ -264,14 +278,15 @@ function Conectar({ i }: { i: Integracion }) {
   })
 
   return (
-    <Seccion titulo="Credenciales de la API" descripcion="Se comprueban antes de guardarse y deben pertenecer al RUC de esta empresa. Se almacenan cifradas.">
-      <form onSubmit={form.handleSubmit((v) => m.mutate(v))} noValidate className="grid gap-4 sm:grid-cols-2">
-        <CampoTexto control={form.control} name="api_base_url" label="URL de la API" className="sm:col-span-2" />
-        <CampoTexto control={form.control} name="api_key" label="API key" autoComplete="off" placeholder={i.api_key ?? undefined} />
-        <CampoTexto control={form.control} name="api_secret" label="API secret" type="password" autoComplete="new-password" />
-        <Enviar pendiente={m.isPending}>Verificar y guardar</Enviar>
-      </form>
-    </Seccion>
+    <form onSubmit={form.handleSubmit((v) => m.mutate(v))} noValidate className="grid gap-4 md:grid-cols-2">
+      <CampoTexto control={form.control} name="api_key" label="API key" autoComplete="off" spellCheck={false} placeholder={i.api_key ?? undefined} />
+      <CampoSecreto control={form.control} name="api_secret" label="API secret" />
+      <p className="text-muted-foreground text-xs md:col-span-2">Deben pertenecer al RUC de esta empresa. Se guardan cifradas.</p>
+      <Avanzado>
+        <CampoTexto control={form.control} name="api_base_url" label="URL de la API" descripcion="Cámbiela solo si su proveedor se lo indica." />
+      </Avanzado>
+      <Enviar pendiente={m.isPending}>Verificar y guardar</Enviar>
+    </form>
   )
 }
 
@@ -319,40 +334,50 @@ function Registrar({ i, empresa, onCredenciales }: { i: Integracion; empresa: Em
   const { control } = form
 
   return (
-    <Seccion
-      titulo={`Registrar ${empresa.razon_social} (RUC ${empresa.ruc})`}
-      descripcion="Crea la empresa en la API de facturación. La clave SOL, el certificado y su contraseña se envían a la API y no se guardan en este sistema."
-    >
-      <form onSubmit={form.handleSubmit((v) => m.mutate(v))} noValidate className="grid gap-4 sm:grid-cols-2">
-        <CampoTexto control={control} name="api_base_url" label="URL de la API" className="sm:col-span-2" />
-        <CampoTexto control={control} name="direccion" label="Dirección fiscal" className="sm:col-span-2" />
+    <form onSubmit={form.handleSubmit((v) => m.mutate(v))} noValidate className="grid gap-7 md:grid-cols-2">
+      <p className="text-muted-foreground text-sm md:col-span-2">
+        Crea <span className="text-foreground font-medium">{empresa.razon_social}</span> (RUC {empresa.ruc}) en la API de facturación. La clave SOL, el certificado y su
+        contraseña se envían a la API y no se guardan en este sistema.
+      </p>
+      <Grupo titulo="Dirección fiscal">
+        <CampoTexto control={control} name="direccion" label="Dirección" className="md:col-span-2" />
         <CampoTexto control={control} name="ubigeo" label="Ubigeo" inputMode="numeric" maxLength={6} />
-        <CampoTexto control={control} name="departamento" label="Departamento" />
-        <CampoTexto control={control} name="provincia" label="Provincia" />
         <CampoTexto control={control} name="distrito" label="Distrito" />
-        <CampoTexto control={control} name="sol_user" label="Usuario SOL" autoComplete="off" />
-        <CampoTexto control={control} name="sol_pass" label="Clave SOL" type="password" autoComplete="new-password" />
-        <CampoArchivo control={control} name="certificado" label="Certificado digital (.pfx)" accept=".pfx,.p12" />
-        <CampoTexto control={control} name="contrasena_certificado" label="Contraseña del certificado" type="password" autoComplete="new-password" />
-        <CampoSelect control={control} name="tax_regime" label="Régimen" opciones={REGIMENES} />
+        <CampoTexto control={control} name="provincia" label="Provincia" />
+        <CampoTexto control={control} name="departamento" label="Departamento" />
+      </Grupo>
+      <Grupo titulo="Acceso a SUNAT" descripcion="Su usuario secundario de la Clave SOL.">
+        <CampoTexto control={control} name="sol_user" label="Usuario SOL" autoComplete="off" spellCheck={false} />
+        <CampoSecreto control={control} name="sol_pass" label="Clave SOL" />
+      </Grupo>
+      <Grupo titulo="Certificado digital">
+        <CampoArchivo control={control} name="certificado" label="Archivo (.pfx o .p12)" accept=".pfx,.p12" />
+        <CampoSecreto control={control} name="contrasena_certificado" label="Contraseña del certificado" />
+      </Grupo>
+      <Grupo titulo="Emisión">
+        <CampoSelect control={control} name="tax_regime" label="Régimen tributario" opciones={REGIMENES} />
         <CampoSelect control={control} name="entorno" label="Entorno" opciones={ENTORNOS} />
         <CampoSelect
           control={control}
           name="plan"
           label="Plan de la API"
-          className="sm:col-span-2"
-          descripcion="Lo factura el proveedor de la API. Revise con él precios y límites vigentes."
+          className="md:col-span-2"
           opciones={[
             { value: 'free', label: 'Gratis' },
             { value: 'pro', label: 'Profesional' },
             { value: 'business', label: 'Empresarial' },
           ]}
         />
-        <CampoTexto control={control} name="client_id" label="client_id (guías, opcional)" autoComplete="off" />
-        <CampoTexto control={control} name="client_secret" label="client_secret (guías, opcional)" type="password" autoComplete="new-password" />
-        <Enviar pendiente={m.isPending}>Registrar</Enviar>
-      </form>
-    </Seccion>
+      </Grupo>
+      <Grupo titulo="Guías de remisión (opcional)" descripcion="Credenciales de la API de guías de SUNAT. Puede agregarlas después.">
+        <CampoTexto control={control} name="client_id" label="ID de cliente (client_id)" autoComplete="off" spellCheck={false} />
+        <CampoSecreto control={control} name="client_secret" label="Secreto (client_secret)" />
+      </Grupo>
+      <Avanzado>
+        <CampoTexto control={control} name="api_base_url" label="URL de la API" descripcion="Cámbiela solo si su proveedor se lo indica." />
+      </Avanzado>
+      <Enviar pendiente={m.isPending}>Registrar empresa</Enviar>
+    </form>
   )
 }
 
@@ -369,69 +394,124 @@ function Recuperar({ i, onCredenciales }: { i: Integracion; onCredenciales: (c: 
   const verificar = useMutation({ mutationFn: empresaApi.verificarRecuperacion, onSuccess: aplicar, onError })
 
   return (
-    <Seccion titulo="Recuperar credenciales" descripcion="La API envía un código al correo con el que se registró la empresa.">
-      <form onSubmit={form.handleSubmit((v) => verificar.mutate(v))} noValidate className="grid gap-4">
+    <form onSubmit={form.handleSubmit((v) => verificar.mutate(v))} noValidate className="grid gap-5">
+      <ol className="grid gap-5">
+        <li className="grid gap-2">
+          <span className="text-sm font-medium">1. Pida un código</span>
+          <span className="text-muted-foreground text-xs">La API lo envía al correo con el que se registró la empresa.</span>
+          <Button
+            type="button"
+            variant="outline"
+            className="w-fit"
+            disabled={solicitar.isPending}
+            onClick={async () => {
+              if (await form.trigger('api_base_url')) solicitar.mutate(form.getValues('api_base_url'))
+            }}
+          >
+            {solicitar.isPending ? <Loader2Icon className="animate-spin" /> : <KeyRoundIcon />}
+            Enviar código al correo
+          </Button>
+        </li>
+        <li className="grid gap-2">
+          <span className="text-sm font-medium">2. Ingréselo aquí</span>
+          <CampoTexto control={form.control} name="token" label="Código recibido" autoComplete="one-time-code" spellCheck={false} />
+        </li>
+      </ol>
+      <Avanzado>
         <CampoTexto control={form.control} name="api_base_url" label="URL de la API" />
-        <Button
-          type="button"
-          variant="outline"
-          className="justify-self-start"
-          disabled={solicitar.isPending}
-          onClick={async () => {
-            if (await form.trigger('api_base_url')) solicitar.mutate(form.getValues('api_base_url'))
-          }}
-        >
-          {solicitar.isPending && <Loader2Icon className="animate-spin" />}
-          Enviar código al correo
-        </Button>
-        <CampoTexto control={form.control} name="token" label="Código recibido" autoComplete="off" />
-        <Enviar pendiente={verificar.isPending}>Verificar código</Enviar>
-      </form>
-    </Seccion>
+      </Avanzado>
+      <Enviar pendiente={verificar.isPending}>Verificar código</Enviar>
+    </form>
   )
 }
 
-const sunatSchema = z.object({ entorno: z.enum(['beta', 'production']), ...gre }).refine(parGre, errorGre)
-type SunatValues = z.infer<typeof sunatSchema>
+function CredencialesDialog({ credenciales, onCerrar }: { credenciales: Credenciales | null; onCerrar: () => void }) {
+  return (
+    <Dialog open={credenciales !== null} onOpenChange={(v) => !v && onCerrar()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Guarde sus credenciales</DialogTitle>
+          <DialogDescription>Ya quedaron configuradas en el sistema. El secret no se volverá a mostrar: guarde una copia en un lugar seguro.</DialogDescription>
+        </DialogHeader>
+        <dl className="panel grid gap-3 rounded-lg p-3 text-sm">
+          <div>
+            <dt className="text-muted-foreground">API key</dt>
+            <dd className="font-mono break-all">{credenciales?.api_key}</dd>
+          </div>
+          <div>
+            <dt className="text-muted-foreground">API secret</dt>
+            <dd className="font-mono break-all">{credenciales?.api_secret}</dd>
+          </div>
+        </dl>
+        <DialogFooter>
+          <Button onClick={onCerrar}>Ya las guardé</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
 
-function DatosSunat({ i }: { i: Integracion }) {
+/* ---------------- SUNAT y certificado ---------------- */
+
+export function SunatPage() {
+  return (
+    <>
+      <PageHeader titulo="SUNAT y certificado" descripcion="Dónde se emiten sus comprobantes y con qué firma digital." />
+      <Carga q={useIntegracion()}>
+        {(i) => (
+          <RequiereConexion i={i}>
+            <Entorno i={i} />
+            <Certificado i={i} />
+            <Guias i={i} />
+          </RequiereConexion>
+        )}
+      </Carga>
+    </>
+  )
+}
+
+const entornoSchema = z.object({ entorno: z.enum(['beta', 'production']) })
+
+function Entorno({ i }: { i: Integracion }) {
   const aplicar = useAplicar()
-  const [porConfirmar, setPorConfirmar] = useState<SunatValues | null>(null)
-  const form = useForm<SunatValues>({ resolver: zodResolver(sunatSchema), defaultValues: { entorno: i.entorno, client_id: '', client_secret: '' } })
+  const [porConfirmar, setPorConfirmar] = useState(false)
+  const form = useForm<z.infer<typeof entornoSchema>>({ resolver: zodResolver(entornoSchema), defaultValues: { entorno: i.entorno } })
   const m = useMutation({
-    mutationFn: empresaApi.sunat,
+    mutationFn: (entorno: 'beta' | 'production') => empresaApi.sunat({ entorno, client_id: '', client_secret: '' }),
     onSuccess: (r) => {
       aplicar(r)
-      form.reset({ entorno: r.data.entorno, client_id: '', client_secret: '' })
-      toast.success('Datos SUNAT actualizados.')
+      form.reset({ entorno: r.data.entorno })
+      toast.success(r.data.entorno === 'production' ? 'Ahora emite en producción.' : 'Ahora emite en pruebas.')
     },
-    onError: useErrorFormulario(form),
+    onError: (e) => {
+      form.reset({ entorno: i.entorno })
+      toast.error(mensajeError(e))
+    },
   })
 
   return (
-    <Seccion titulo="Datos SUNAT">
-      <form
-        onSubmit={form.handleSubmit((v) => (v.entorno === 'production' && i.entorno !== 'production' ? setPorConfirmar(v) : m.mutate(v)))}
-        noValidate
-        className="grid gap-4 sm:grid-cols-2"
-      >
-        <CampoSelect control={form.control} name="entorno" label="Entorno" opciones={ENTORNOS} className="sm:col-span-2" />
-        <CampoTexto control={form.control} name="client_id" label="client_id (guías)" autoComplete="off" placeholder={i.gre_configurado ? 'Configurado' : undefined} />
-        <CampoTexto control={form.control} name="client_secret" label="client_secret (guías)" type="password" autoComplete="new-password" />
-        <p className="text-muted-foreground text-sm sm:col-span-2">
-          Deje vacías las credenciales de guías para no cambiarlas. La API solo permite indicar el usuario y la clave SOL al registrar la empresa; para
-          cambiarlos después, contacte a su proveedor.
-        </p>
-        <Enviar pendiente={m.isPending}>Guardar</Enviar>
-      </form>
+    <Seccion titulo="Entorno de emisión" descripcion="Empiece en pruebas y pase a producción cuando todo esté listo.">
+      <CampoOpciones
+        control={form.control}
+        name="entorno"
+        label="Emitir en"
+        disabled={m.isPending}
+        opciones={ENTORNOS}
+        alElegir={(v) => {
+          if (v === i.entorno) return
+          if (v === 'production') setPorConfirmar(true)
+          else m.mutate('beta')
+          return false
+        }}
+      />
       <ConfirmDialog
-        abierto={porConfirmar !== null}
-        onAbiertoChange={(v) => !v && setPorConfirmar(null)}
+        abierto={porConfirmar}
+        onAbiertoChange={setPorConfirmar}
         titulo="¿Pasar a producción?"
         descripcion="Los comprobantes que emita desde ahora tendrán validez tributaria ante SUNAT."
         textoConfirmar="Pasar a producción"
         onConfirmar={async () => {
-          if (porConfirmar) await m.mutateAsync(porConfirmar).catch(() => undefined)
+          await m.mutateAsync('production').catch(() => undefined)
         }}
       />
     </Seccion>
@@ -456,13 +536,71 @@ function Certificado({ i }: { i: Integracion }) {
   })
 
   return (
-    <Seccion titulo="Certificado digital" descripcion={i.cert_vence_at ? `Vence el ${i.cert_vence_at}.` : 'Se envía a la API; no se guarda en este sistema.'}>
-      <form onSubmit={form.handleSubmit((v) => m.mutate(v))} noValidate className="grid gap-4">
-        <CampoArchivo key={version} control={form.control} name="certificado" label="Archivo .pfx" accept=".pfx,.p12" />
-        <CampoTexto control={form.control} name="contrasena_certificado" label="Contraseña" type="password" autoComplete="new-password" />
+    <Seccion titulo="Certificado digital" descripcion="Firma sus comprobantes. Se envía a la API y no se guarda en este sistema.">
+      <div className="panel flex flex-wrap items-center justify-between gap-2 rounded-xl px-4 py-3">
+        <span className="text-sm">{i.cert_vence_at ? `Vence el ${i.cert_vence_at}` : 'Sin certificado cargado desde aquí'}</span>
+        <Estado activo={i.certificado_configurado} si="Cargado" no="Pendiente" />
+      </div>
+      <form onSubmit={form.handleSubmit((v) => m.mutate(v))} noValidate className="grid gap-4 md:grid-cols-2">
+        <CampoArchivo key={version} control={form.control} name="certificado" label={i.certificado_configurado ? 'Reemplazar por (.pfx o .p12)' : 'Archivo (.pfx o .p12)'} accept=".pfx,.p12" />
+        <CampoSecreto control={form.control} name="contrasena_certificado" label="Contraseña del certificado" />
         <Enviar pendiente={m.isPending}>Subir certificado</Enviar>
       </form>
     </Seccion>
+  )
+}
+
+const guiasSchema = z.object(gre).refine(parGre, errorGre).refine((v) => !!v.client_id, { path: ['client_id'], message: 'Ingrese el ID de cliente.' })
+
+function Guias({ i }: { i: Integracion }) {
+  const aplicar = useAplicar()
+  const form = useForm<z.infer<typeof guiasSchema>>({ resolver: zodResolver(guiasSchema), defaultValues: { client_id: '', client_secret: '' } })
+  const m = useMutation({
+    mutationFn: (v: z.infer<typeof guiasSchema>) => empresaApi.sunat({ entorno: i.entorno, ...v }),
+    onSuccess: (r) => {
+      aplicar(r)
+      form.reset({ client_id: '', client_secret: '' })
+      toast.success('Credenciales de guías actualizadas.')
+    },
+    onError: useErrorFormulario(form),
+  })
+
+  return (
+    <Seccion titulo="Guías de remisión" descripcion="Credenciales de la API de guías (GRE) de SUNAT. Solo si emite guías.">
+      <div className="panel flex flex-wrap items-center justify-between gap-2 rounded-xl px-4 py-3">
+        <span className="text-sm">Credenciales GRE</span>
+        <Estado activo={i.gre_configurado} si="Configuradas" no="Sin configurar" />
+      </div>
+      <form onSubmit={form.handleSubmit((v) => m.mutate(v))} noValidate className="grid gap-4 md:grid-cols-2">
+        <CampoTexto
+          control={form.control}
+          name="client_id"
+          label="ID de cliente (client_id)"
+          autoComplete="off"
+          spellCheck={false}
+          placeholder={i.gre_configurado ? 'Configurado · escriba uno nuevo para cambiarlo' : undefined}
+        />
+        <CampoSecreto control={form.control} name="client_secret" label="Secreto (client_secret)" />
+        <Enviar pendiente={m.isPending}>{i.gre_configurado ? 'Reemplazar' : 'Guardar'}</Enviar>
+      </form>
+    </Seccion>
+  )
+}
+
+/* ---------------- Régimen tributario ---------------- */
+
+export function RegimenPage() {
+  return (
+    <>
+      <PageHeader titulo="Régimen tributario" descripcion="Determina la tasa de IGV y los comprobantes que puede emitir." />
+      <Carga q={useIntegracion()}>
+        {(i) => (
+          <RequiereConexion i={i}>
+            <Regimen key={`${i.tax_regime}-${i.nrus_categoria}-${i.igv_rate_override}`} i={i} />
+          </RequiereConexion>
+        )}
+      </Carga>
+    </>
   )
 }
 
@@ -499,42 +637,52 @@ function Regimen({ i }: { i: Integracion }) {
   })
 
   return (
-    <Seccion
-      titulo="Régimen tributario"
-      descripcion={i.tasa_igv_vigente === null ? 'Determina el IGV y los comprobantes que puede emitir.' : `Tasa de IGV vigente según la API: ${i.tasa_igv_vigente}%.`}
-    >
-      <form onSubmit={form.handleSubmit((v) => m.mutate(v))} noValidate className="grid gap-4 sm:grid-cols-2">
-        <CampoSelect control={form.control} name="tax_regime" label="Régimen" opciones={REGIMENES} />
-        {esRus ? (
-          <CampoSelect
-            control={form.control}
-            name="nrus_categoria"
-            label="Categoría"
-            opciones={[
-              { value: '1', label: 'Categoría 1' },
-              { value: '2', label: 'Categoría 2' },
-            ]}
-          />
-        ) : (
-          <CampoTexto
-            control={form.control}
-            name="igv_rate_override"
-            label="Tasa de IGV especial (%)"
-            inputMode="decimal"
-            descripcion="Solo para casos especiales, como la tasa reducida de restaurantes y hoteles. Vacío = tasa del régimen."
-          />
-        )}
+    <form onSubmit={form.handleSubmit((v) => m.mutate(v))} noValidate>
+      <Seccion titulo="Régimen" descripcion={i.tasa_igv_vigente === null ? 'El que figura en su ficha RUC.' : `Tasa de IGV vigente según la API: ${i.tasa_igv_vigente}%.`}>
+        <div className="grid gap-4 md:grid-cols-2">
+          <CampoSelect control={form.control} name="tax_regime" label="Régimen" opciones={REGIMENES} />
+          {esRus && (
+            <CampoSelect
+              control={form.control}
+              name="nrus_categoria"
+              label="Categoría"
+              opciones={[
+                { value: '1', label: 'Categoría 1' },
+                { value: '2', label: 'Categoría 2' },
+              ]}
+            />
+          )}
+        </div>
         {esRus && (
-          <Alert className="sm:col-span-2">
+          <Alert>
             <AlertTitle>El Nuevo RUS solo emite boletas</AlertTitle>
             <AlertDescription>No podrá emitir facturas ni notas.</AlertDescription>
           </Alert>
         )}
-        <Enviar pendiente={m.isPending}>Guardar régimen</Enviar>
-      </form>
-    </Seccion>
+      </Seccion>
+      {!esRus && (
+        <Seccion titulo="Tasa especial de IGV" descripcion="Avanzado. Déjela vacía para usar la tasa de su régimen.">
+          <CampoTexto
+            control={form.control}
+            name="igv_rate_override"
+            label="Tasa de IGV (%)"
+            inputMode="decimal"
+            placeholder="Tasa del régimen"
+            descripcion="Solo para casos especiales, como la tasa reducida de restaurantes y hoteles."
+          />
+        </Seccion>
+      )}
+      <div className="flex justify-end pt-2">
+        <Button type="submit" disabled={m.isPending || !form.formState.isDirty}>
+          {m.isPending && <Loader2Icon className="animate-spin" />}
+          Guardar régimen
+        </Button>
+      </div>
+    </form>
   )
 }
+
+/* ---------------- Plan de la API ---------------- */
 
 const CONTADORES: Record<string, string> = {
   documents_month: 'Comprobantes del mes',
@@ -545,71 +693,81 @@ const CONTADORES: Record<string, string> = {
 
 const ESTADOS_SUSCRIPCION: Record<string, string> = { active: 'Activa', trialing: 'En prueba', canceled: 'Cancelada', past_due: 'Pago pendiente' }
 
-/** Lo que la API cobra a esta empresa. Cambiar de plan o pagar se hace con el proveedor de la API. */
+export function PlanApiPage() {
+  return (
+    <>
+      <PageHeader titulo="Plan de la API" descripcion="Lo que la API de facturación cobra a esta empresa. Cambiar de plan o pagar se hace con su proveedor." />
+      <Carga q={useIntegracion()}>
+        {(i) => (
+          <RequiereConexion i={i}>
+            <PlanApi />
+          </RequiereConexion>
+        )}
+      </Carga>
+    </>
+  )
+}
+
 function PlanApi() {
   const q = useQuery({ queryKey: empresaKeys.suscripcion, queryFn: empresaApi.suscripcion, staleTime: 60_000 })
-  if (q.isPending) return <Skeleton className="h-48" />
-  if (q.error)
-    return (
-      <Alert variant="destructive">
-        <AlertDescription>{mensajeError(q.error)}</AlertDescription>
-      </Alert>
-    )
-  const { suscripcion: s, uso, pagos } = q.data
-  const contadores = Object.entries(uso?.usage ?? {}).filter(([k]) => k in CONTADORES)
 
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-2">
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            Plan {s?.plan?.nombre ?? '—'}
-            {s?.estado && <Badge variant={s.estado === 'active' ? 'secondary' : 'outline'}>{ESTADOS_SUSCRIPCION[s.estado] ?? s.estado}</Badge>}
-          </CardTitle>
-          <CardDescription>
-            {s?.ciclo_facturacion === 'yearly' ? 'Anual' : 'Mensual'}
-            {s?.fin_periodo_actual && ` · periodo hasta el ${formatFecha(s.fin_periodo_actual)}`}
-            {s?.fin_prueba && ` · prueba hasta el ${formatFecha(s.fin_prueba)}`}
-            {s?.cancelado_en && ` · cancelado el ${formatFecha(s.cancelado_en)}`}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-3 text-sm">
-          <dl className="grid grid-cols-[1fr_auto] gap-y-2">
-            {contadores.map(([k, c]) => {
-              const excedido = !c.unlimited && c.limit !== undefined && c.current !== undefined && c.current >= c.limit
-              return (
-                <div key={k} className="contents">
-                  <dt>{CONTADORES[k]}</dt>
-                  <dd className={excedido ? 'text-destructive font-medium tabular-nums' : 'tabular-nums'}>
-                    {c.current !== undefined ? `${c.current} de ` : c.unlimited ? '' : 'hasta '}
-                    {c.unlimited ? 'ilimitado' : (c.limit ?? '—')}
-                  </dd>
-                </div>
-              )
-            })}
-          </dl>
-          {contadores.some(([, c]) => !c.unlimited && c.current !== undefined && c.limit !== undefined && c.current >= c.limit) && (
-            <Alert>
-              <AlertDescription>Llegó al límite de su plan en la API. Para ampliarlo, contacte a su proveedor de la API de facturación.</AlertDescription>
-            </Alert>
-          )}
-          {uso?.next_upgrade && (
-            <p className="text-muted-foreground">
-              Siguiente plan: {uso.next_upgrade.slug} (precio {uso.next_upgrade.price} al mes, en la moneda del proveedor). El cambio de plan y los pagos se gestionan con el proveedor de la API.
-            </p>
-          )}
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Pagos a la API</CardTitle>
-          <CardDescription>Historial que informa la API.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Pagos pagos={pagos} />
-        </CardContent>
-      </Card>
-    </div>
+    <Carga q={q}>
+      {({ suscripcion: s, uso, pagos }) => {
+        const contadores = Object.entries(uso?.usage ?? {}).filter(([k]) => k in CONTADORES)
+        const lleno = contadores.some(([, c]) => !c.unlimited && c.current !== undefined && c.limit !== undefined && c.current >= c.limit)
+        return (
+          <>
+            <Seccion
+              titulo={`Plan ${s?.plan?.nombre ?? '—'}`}
+              descripcion={[
+                s?.ciclo_facturacion === 'yearly' ? 'Anual' : 'Mensual',
+                s?.fin_periodo_actual && `periodo hasta el ${formatFecha(s.fin_periodo_actual)}`,
+                s?.fin_prueba && `prueba hasta el ${formatFecha(s.fin_prueba)}`,
+                s?.cancelado_en && `cancelado el ${formatFecha(s.cancelado_en)}`,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+              acciones={s?.estado && <Badge variant={s.estado === 'active' ? 'secondary' : 'outline'}>{ESTADOS_SUSCRIPCION[s.estado] ?? s.estado}</Badge>}
+            >
+              <div className="grid gap-3 sm:grid-cols-2">
+                {contadores.map(([k, c]) => {
+                  const excedido = !c.unlimited && c.limit !== undefined && c.current !== undefined && c.current >= c.limit
+                  const pct = !c.unlimited && c.limit && c.current !== undefined ? Math.min((c.current / c.limit) * 100, 100) : null
+                  return (
+                    <div key={k} className="panel grid gap-2 rounded-xl p-4">
+                      <span className="text-muted-foreground text-xs">{CONTADORES[k]}</span>
+                      <span className={excedido ? 'text-destructive text-lg font-semibold tabular-nums' : 'text-lg font-semibold tabular-nums'}>
+                        {c.current !== undefined ? `${c.current} de ` : c.unlimited ? '' : 'hasta '}
+                        {c.unlimited ? 'ilimitado' : (c.limit ?? '—')}
+                      </span>
+                      {pct !== null && (
+                        <div className="bg-muted h-1.5 overflow-hidden rounded-full">
+                          <div className={excedido ? 'bg-destructive h-full rounded-full' : 'bg-primary h-full rounded-full'} style={{ width: `${pct}%` }} />
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+              {lleno && (
+                <Alert>
+                  <AlertDescription>Llegó al límite de su plan en la API. Para ampliarlo, contacte a su proveedor de la API de facturación.</AlertDescription>
+                </Alert>
+              )}
+              {uso?.next_upgrade && (
+                <p className="text-muted-foreground text-sm">
+                  Siguiente plan: {uso.next_upgrade.slug} (precio {uso.next_upgrade.price} al mes, en la moneda del proveedor).
+                </p>
+              )}
+            </Seccion>
+            <Seccion titulo="Pagos a la API" descripcion="Historial que informa la API.">
+              <Pagos pagos={pagos} />
+            </Seccion>
+          </>
+        )
+      }}
+    </Carga>
   )
 }
 
@@ -641,31 +799,5 @@ function Pagos({ pagos }: { pagos: SuscripcionApi['pagos'] }) {
         })}
       </TableBody>
     </Table>
-  )
-}
-
-function CredencialesDialog({ credenciales, onCerrar }: { credenciales: Credenciales | null; onCerrar: () => void }) {
-  return (
-    <Dialog open={credenciales !== null} onOpenChange={(v) => !v && onCerrar()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Guarde sus credenciales</DialogTitle>
-          <DialogDescription>Ya quedaron configuradas en el sistema. El secret no se volverá a mostrar: guarde una copia en un lugar seguro.</DialogDescription>
-        </DialogHeader>
-        <dl className="bg-muted grid gap-3 rounded-lg p-3 text-sm">
-          <div>
-            <dt className="text-muted-foreground">API key</dt>
-            <dd className="font-mono break-all">{credenciales?.api_key}</dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">API secret</dt>
-            <dd className="font-mono break-all">{credenciales?.api_secret}</dd>
-          </div>
-        </dl>
-        <DialogFooter>
-          <Button onClick={onCerrar}>Ya las guardé</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   )
 }

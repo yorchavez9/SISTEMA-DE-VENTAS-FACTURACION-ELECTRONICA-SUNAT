@@ -23,14 +23,14 @@ export function AppLayout() {
       <AppSidebar />
       <SidebarInset>
         <header className="bg-background/85 supports-backdrop-filter:backdrop-blur-md sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 px-4 md:px-6">
-          <SidebarTrigger className="-ml-1" />
+          <SidebarTrigger className="-ml-1 shrink-0" />
           {!sesion?.user.es_superadmin && <EmpresaSwitcher />}
           {empresa && (
             <Badge variant={empresa.entorno === 'production' ? 'default' : 'secondary'} className="hidden sm:inline-flex">
               {empresa.entorno === 'production' ? 'Producción' : 'Beta SUNAT'}
             </Badge>
           )}
-          <div className="ml-auto flex items-center gap-1">
+          <div className="ml-auto flex shrink-0 items-center gap-1">
             {empresa && <Alertas />}
             <SelectorTema />
             <PantallaCompleta />

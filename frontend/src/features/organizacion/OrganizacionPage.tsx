@@ -501,7 +501,7 @@ function Series() {
                   variant="outline"
                   onClick={() => sincronizar.mutate()}
                   disabled={!conectada || sincronizar.isPending}
-                  title={conectada ? undefined : 'Primero conecte la API en Facturación electrónica'}
+                  title={conectada ? undefined : 'Primero conecte la API en Configuración › Conexión'}
                 >
                   {sincronizar.isPending ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />}
                   Sincronizar con la API
