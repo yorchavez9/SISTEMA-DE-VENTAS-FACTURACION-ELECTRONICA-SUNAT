@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { DownloadIcon, FileTextIcon, Loader2Icon, PencilIcon, PrinterIcon, SendIcon, TruckIcon } from 'lucide-react'
+import { DownloadIcon, FileTextIcon, Loader2Icon, MailIcon, PencilIcon, PrinterIcon, SendIcon, TruckIcon } from 'lucide-react'
+import { Input } from '@/components/ui/input'
+import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { toast } from 'sonner'
 import { BajaDialog } from './BajaDialog'
 import { ConvertirDialog } from './ConvertirDialog'
@@ -190,6 +192,9 @@ function Detalle({ c }: { c: Comprobante }) {
           </Button>
         )}
         {abierto === 'convertir' && <ConvertirDialog c={c} onCerrar={() => setAbierto(null)} />}
+        {c.api_id !== null && c.estado === 'emitido' && !['rechazado', 'anulado'].includes(c.sunat_estado) && (
+          <CorreoDialog c={c} />
+        )}
         {c.api_id !== null && (
           <>
             <Button size="sm" variant="outline" disabled={!!descargando} onClick={() => verPdf('a4')}>
@@ -419,5 +424,59 @@ function Detalle({ c }: { c: Comprobante }) {
         <ResumenTotales t={c} moneda={c.moneda} />
       </div>
     </div>
+  )
+}
+
+/** Envía el PDF (y el XML y CDR si existen) al cliente, por el servidor de correo del sistema. */
+function CorreoDialog({ c }: { c: Comprobante }) {
+  const [abierto, setAbierto] = useState(false)
+  const [email, setEmail] = useState('')
+  const m = useMutation({
+    mutationFn: () => ventasApi.enviarCorreo(c.id, email.trim()),
+    onSuccess: (mensaje) => {
+      toast.success(mensaje)
+      setAbierto(false)
+    },
+    onError: (e) => toast.error(mensajeError(e)),
+  })
+  return (
+    <>
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() => {
+          setEmail(c.cliente_email ?? '')
+          setAbierto(true)
+        }}
+      >
+        <MailIcon />
+        Enviar por correo
+      </Button>
+      <Dialog open={abierto} onOpenChange={setAbierto}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Enviar {c.numero}</DialogTitle>
+            <DialogDescription>Con el PDF y, si la API los tiene, el XML y el CDR.</DialogDescription>
+          </DialogHeader>
+          <form
+            className="grid gap-4"
+            onSubmit={(e) => {
+              e.preventDefault()
+              m.mutate()
+            }}
+          >
+            <Field>
+              <FieldLabel htmlFor="correo-comprobante">Correo</FieldLabel>
+              <Input id="correo-comprobante" type="email" autoComplete="off" required value={email} onChange={(e) => setEmail(e.target.value)} />
+              {!c.cliente_email && c.tercero_id !== null && <FieldDescription>El cliente no tiene correo en su ficha.</FieldDescription>}
+            </Field>
+            <Button type="submit" disabled={m.isPending || email.trim() === ''}>
+              {m.isPending ? <Loader2Icon className="animate-spin" /> : <SendIcon />}
+              Enviar
+            </Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }

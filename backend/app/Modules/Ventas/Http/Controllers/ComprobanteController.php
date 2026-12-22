@@ -15,11 +15,13 @@ use App\Models\ListaPrecio;
 use App\Models\Producto;
 use App\Models\Serie;
 use App\Models\Stock;
+use App\Models\Tercero;
 use App\Models\TipoCambio;
 use App\Modules\Caja\Services\Tesoreria;
 use App\Modules\Catalogo\Services\ImagenProducto;
 use App\Modules\Organizacion\Support\AlmacenesPermitidos;
 use App\Modules\Ventas\Jobs\EmitirComprobante;
+use App\Modules\Ventas\Mail\ComprobanteMail;
 use App\Modules\Ventas\Services\Anticipos;
 use App\Modules\Ventas\Services\EmisorSunat;
 use App\Modules\Ventas\Services\NotasCredito;
@@ -33,6 +35,7 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\Rule;
 
 final class ComprobanteController extends Controller
@@ -230,10 +233,40 @@ final class ComprobanteController extends Controller
         ]);
     }
 
+    /**
+     * Envía el comprobante al correo indicado con el servidor de correo de la plataforma: la API de facturación no envía
+     * correos. Adjunta el PDF A4 y, si la API los tiene, el XML y el CDR.
+     */
+    public function enviarCorreo(Request $request, int $id, EmisorSunat $emisor, EmpresaContext $context): JsonResponse
+    {
+        $d = $request->validate(['email' => ['required', 'string', 'email:rfc', 'max:150']], [], ['email' => 'correo']);
+        abort_if(in_array(config('mail.default'), ['log', null], true), 422, 'El servidor de correo no está configurado: los correos no saldrían.');
+        $c = Comprobante::findOrFail($id);
+        abort_if($c->api_id === null, 422, 'El comprobante todavía no se envió a la API.');
+        abort_if($c->estado === 'anulado' || in_array($c->sunat_estado, [Comprobante::RECHAZADO, Comprobante::ANULADO], true), 422, 'No se envía un comprobante anulado o rechazado.');
+
+        $archivos = [];
+        foreach (['pdf' => 'application/pdf', 'xml' => 'application/xml', 'cdr' => 'application/zip'] as $archivo => $mime) {
+            $r = $emisor->api()->archivo($c, $archivo, $archivo === 'pdf' ? 'a4' : null);
+            if ($r->ok() && ! str_contains((string) $r->contentType, 'json') && $r->cuerpo !== '') {
+                $archivos["{$c->numero}.".($archivo === 'cdr' ? 'zip' : $archivo)] = [$r->cuerpo, $mime];
+            } elseif ($archivo === 'pdf') {
+                abort(422, 'La API todavía no tiene el PDF del comprobante.');
+            }
+        }
+
+        Mail::to($d['email'])->send(new ComprobanteMail($c, $context->require(), $archivos));
+        activity('ventas')->performedOn($c)->withProperties(['email' => $d['email'], 'archivos' => array_keys($archivos)])->log("Comprobante {$c->numero} enviado por correo");
+
+        return response()->json(['message' => "Enviado a {$d['email']}."]);
+    }
+
     private function cargar(int $id): Comprobante
     {
         $c = Comprobante::query()->with(['items', 'cuotas', 'baja', 'cotizacion:id,numero', 'afectado:id,numero,tipo_comprobante', 'notas:id,afectado_id,tipo_comprobante,numero,total,estado,sunat_estado', 'cobros:id,comprobante_id,tipo,metodo,monto,referencia', 'usuario:id,name', 'sucursal:id,nombre', 'almacen:id,nombre', 'resumen:id,fecha_resumen,estado', 'anticiposAplicados.anticipo:id,numero', 'guias:id,comprobante_id,en_factura,serie,correlativo,sunat_estado',
             'aplicaciones' => fn ($q) => $q->whereHas('comprobante', fn ($w) => $w->where('estado', 'emitido'))->with('comprobante:id,numero')])->findOrFail($id);
+        // Para sugerirlo al enviar por correo: el de la ficha del cliente, hoy.
+        $c->setAttribute('cliente_email', $c->tercero_id ? Tercero::query()->whereKey($c->tercero_id)->value('email') : null);
         if ($c->tipo_comprobante === Comprobante::NOTA_CREDITO) {
             $c->setAttribute('por_devolver', (string) $this->notas->porDevolver($c));
         }

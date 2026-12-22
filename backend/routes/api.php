@@ -322,6 +322,7 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
         Route::prefix('comprobantes/{id}')->whereNumber('id')->group(function () {
             Route::get('/', 'show')->middleware('can:ventas.ver');
             Route::get('{archivo}', 'archivo')->middleware(['can:ventas.ver', 'throttle:consulta'])->whereIn('archivo', ['pdf', 'xml', 'cdr']);
+            Route::post('correo', 'enviarCorreo')->middleware(['can:ventas.ver', 'throttle:correo']);
             Route::put('/', 'corregir')->middleware('can:ventas.corregir');
             Route::post('enviar', 'enviar')->middleware(['can:facturacion.enviar', 'throttle:integracion']);
             Route::post('anular', 'anular')->middleware('can:ventas.anular');

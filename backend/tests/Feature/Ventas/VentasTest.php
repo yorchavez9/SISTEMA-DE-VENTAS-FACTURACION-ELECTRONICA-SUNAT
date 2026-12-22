@@ -24,11 +24,13 @@ use App\Modules\Cuentas\Services\Cobranzas;
 use App\Modules\Cuentas\Services\EmisorPercepcion;
 use App\Modules\Ventas\Jobs\EmitirComprobante;
 use App\Modules\Ventas\Jobs\ProcesarBaja;
+use App\Modules\Ventas\Mail\ComprobanteMail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -276,6 +278,12 @@ class VentasTest extends TestCase
             if (preg_match('#/(\d+)/pdf$#', $ruta)) {
                 return Http::response('%PDF-1.4', 200, ['Content-Type' => 'application/pdf']);
             }
+            if (preg_match('#/(\d+)/xml$#', $ruta)) {
+                return Http::response('<Invoice/>', 200, ['Content-Type' => 'application/xml']);
+            }
+            if (preg_match('#/(\d+)/cdr$#', $ruta)) {
+                return Http::response(['estado' => 'error', 'mensaje' => 'Sin CDR.'], 404);
+            }
             if (preg_match('#/(\d+)$#', $ruta, $m)) {
                 $c = &$this->enApi[(int) $m[1]];
                 if ($c === null) {
@@ -336,6 +344,15 @@ class VentasTest extends TestCase
         $this->assertSame('%PDF-1.4', $this->llamar('GET', "ventas/comprobantes/{$r['id']}/pdf?formato=ticket-80")->assertOk()->getContent());
         $this->llamar('POST', "ventas/comprobantes/{$r['id']}/enviar")->assertUnprocessable();
         $this->llamar('POST', "ventas/comprobantes/{$r['id']}/anular")->assertUnprocessable();
+
+        // Por correo: PDF y XML de la API; el CDR que no hay se omite.
+        Mail::fake();
+        $this->llamar('POST', "ventas/comprobantes/{$r['id']}/correo", ['email' => 'no-es-correo'])->assertJsonValidationErrors('email');
+        $this->llamar('POST', "ventas/comprobantes/{$r['id']}/correo", ['email' => 'cliente@correo.pe'])->assertOk();
+        Mail::assertSent(ComprobanteMail::class, fn (ComprobanteMail $m) => $m->hasTo('cliente@correo.pe')
+            && array_map(fn ($a) => $a->as, $m->attachments()) === ['F001-6.pdf', 'F001-6.xml'] && $m->envelope()->subject === 'F001-6 - '.$this->empresa->razon_social && str_contains($m->render(), 'le envía su comprobante electrónico'));
+        config(['mail.default' => 'log']);
+        $this->llamar('POST', "ventas/comprobantes/{$r['id']}/correo", ['email' => 'cliente@correo.pe'])->assertUnprocessable();
     }
 
     public function test_ver_un_enviado_consulta_su_estado_como_mucho_cada_5_segundos(): void

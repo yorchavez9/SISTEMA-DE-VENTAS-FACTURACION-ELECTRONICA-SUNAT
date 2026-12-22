@@ -114,6 +114,8 @@ export interface Comprobante extends Totales {
   anticipos_aplicados?: { id: number; monto: string; anticipo: { id: number; numero: string } }[]
   /** Guías de remisión: las que declara la factura (en_factura) y las que despachan la venta. */
   guias?: { id: number; numero: string; en_factura: boolean; sunat_estado: string }[]
+  /** Correo de la ficha del cliente, para sugerirlo al enviar el comprobante. */
+  cliente_email?: string | null
   /** En un anticipo: las ventas vigentes donde se descontó. */
   aplicaciones?: { id: number; monto: string; comprobante: { id: number; numero: string } }[]
   serie_id: number | null
@@ -264,6 +266,7 @@ export const ventasApi = {
   opcionesNotaDebito: async (id: number) => (await http.get<{ data: OpcionesNotaDebito }>(`/ventas/comprobantes/${id}/nota-debito`)).data.data,
   emitirNotaDebito: async (id: number, input: unknown, clave: string) =>
     (await http.post<{ data: Comprobante }>(`/ventas/comprobantes/${id}/nota-debito`, input, { headers: { 'Idempotency-Key': clave } })).data.data,
+  enviarCorreo: async (id: number, email: string) => (await http.post<{ message: string }>(`/ventas/comprobantes/${id}/correo`, { email })).data.message,
   archivo: (id: number, archivo: 'pdf' | 'xml' | 'cdr', formato?: string) => pedirArchivo(`/ventas/comprobantes/${id}/${archivo}`, formato),
 }
 
