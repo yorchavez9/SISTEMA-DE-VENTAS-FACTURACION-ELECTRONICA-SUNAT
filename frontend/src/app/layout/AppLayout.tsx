@@ -28,7 +28,8 @@ export function AppLayout() {
       <FaviconEmpresa />
       <VisorGlobal />
       <AppSidebar />
-      <SidebarInset>
+      {/* min-w-0: una tabla ancha no estira la página; la tabla oculta columnas para entrar. */}
+      <SidebarInset className="min-w-0">
         <header className="bg-background/85 supports-backdrop-filter:backdrop-blur-md sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 px-4 md:px-6">
           <SidebarTrigger className="-ml-1 shrink-0" />
           {!sesion?.user.es_superadmin && <EmpresaSwitcher />}
@@ -44,7 +45,7 @@ export function AppLayout() {
             <UserMenu />
           </div>
         </header>
-        <main className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-5 p-4 md:p-6 lg:px-8">
+        <main className="mx-auto flex w-full min-w-0 max-w-[1600px] flex-1 flex-col gap-5 p-4 md:p-6 lg:px-8">
           {sesion?.impersonador && <BarraSoporte nombre={sesion.impersonador} cliente={sesion.user.name} />}
           <AvisosCuenta />
           {empresa && empresa.integracion_estado !== 'verificada' && (

@@ -146,7 +146,7 @@ function Cuentas() {
         id: 'acciones',
         header: '',
         cell: ({ row: { original: c } }) => (
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
             <Button variant="outline" size="sm" onClick={() => setFicha(c.id)}>
               Ficha
             </Button>
@@ -388,7 +388,28 @@ function PlanDialog({ plan, onCerrar }: { plan: PlanAdmin | null; onCerrar: () =
       <FieldSet className="sm:col-span-2">
         <FieldLegend variant="label">Módulos</FieldLegend>
         <FieldDescription>Ventas, caja, inventario y configuración van en todos los planes. Lo que el plan no incluye se oculta y se bloquea, también al administrador.</FieldDescription>
-        <CampoCheck control={form.control} name="todos_los_modulos" label="Todos los módulos" />
+        <Controller
+          control={form.control}
+          name="todos_los_modulos"
+          render={({ field }) => (
+            <Field orientation="horizontal">
+              <Checkbox
+                id="todos_los_modulos"
+                checked={field.value}
+                onCheckedChange={(v) => {
+                  field.onChange(v === true)
+                  // Al limitar el plan se parte de todos marcados: se desmarca lo que no incluye.
+                  if (v !== true && form.getValues('modulos').length === 0) form.setValue('modulos', (opcionales.data ?? []).map((m) => m.modulo))
+                }}
+              />
+              <FieldContent>
+                <FieldLabel htmlFor="todos_los_modulos" className="font-normal">
+                  Todos los módulos
+                </FieldLabel>
+              </FieldContent>
+            </Field>
+          )}
+        />
         {!todos && (
           <Controller
             control={form.control}
