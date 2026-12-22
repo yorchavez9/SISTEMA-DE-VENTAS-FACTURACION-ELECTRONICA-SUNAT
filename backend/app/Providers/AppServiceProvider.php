@@ -43,6 +43,7 @@ class AppServiceProvider extends ServiceProvider
         $this->configurarCorreos();
 
         RateLimiter::for('login', fn (Request $request) => Limit::perMinute(10)->by($request->ip()));
+        RateLimiter::for('dos-pasos', fn (Request $request) => Limit::perMinute(10)->by('dos-pasos:'.$request->user()?->id));
         RateLimiter::for('integracion', fn (Request $request) => Limit::perMinute(15)->by('integracion:'.$request->user()?->id));
         RateLimiter::for('consulta', fn (Request $request) => Limit::perMinute(30)->by('consulta:'.$request->user()?->id));
         RateLimiter::for('catalogo', fn (Request $request) => Limit::perMinute(60)->by('catalogo:'.$request->user()?->id));

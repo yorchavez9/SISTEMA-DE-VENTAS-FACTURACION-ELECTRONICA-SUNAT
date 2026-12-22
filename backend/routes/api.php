@@ -3,6 +3,7 @@
 use App\Modules\Auditoria\Http\Controllers\AuditoriaController;
 use App\Modules\Auth\Http\Controllers\AuthController;
 use App\Modules\Auth\Http\Controllers\CuentaUsuarioController;
+use App\Modules\Auth\Http\Controllers\DosPasosController;
 use App\Modules\Caja\Http\Controllers\CuentaBancariaController;
 use App\Modules\Caja\Http\Controllers\TurnoController;
 use App\Modules\Catalogo\Http\Controllers\ClasificacionController;
@@ -56,6 +57,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('auth')->group(function () {
     Route::post('login', [AuthController::class, 'login'])->middleware('throttle:login');
+    Route::post('dos-pasos', [DosPasosController::class, 'verificar'])->middleware('throttle:login');
 
     Route::get('verificar-correo/{id}/{hash}', [CuentaUsuarioController::class, 'verificarCorreo'])
         ->middleware(['signed:relative', 'throttle:login'])->whereNumber('id')->name('correo.verificar');
@@ -67,6 +69,13 @@ Route::prefix('auth')->group(function () {
         Route::post('logout', [AuthController::class, 'logout']);
         Route::get('me', [AuthController::class, 'me']);
         Route::post('empresa-activa', [AuthController::class, 'cambiarEmpresa']);
+        Route::controller(DosPasosController::class)->prefix('dos-pasos')->middleware('throttle:dos-pasos')->group(function () {
+            Route::get('/', 'estado');
+            Route::post('activar', 'activar');
+            Route::post('confirmar', 'confirmar');
+            Route::post('codigos', 'codigos');
+            Route::post('desactivar', 'desactivar');
+        });
     });
 });
 

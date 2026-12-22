@@ -38,7 +38,12 @@ export function SesionProvider({ children }: { children: ReactNode }) {
       sesion,
       cargando: isPending,
       empresa: sesion?.empresa_activa ?? null,
-      iniciarSesion: async (input) => aplicarSesion(await api.login(input)),
+      iniciarSesion: async (input) => {
+        const r = await api.login(input)
+        if ('requiere_dos_pasos' in r) return 'dos_pasos'
+        aplicarSesion(r)
+      },
+      verificarDosPasos: async (input) => aplicarSesion(await api.verificarDosPasos(input)),
       registrar: async (input) => aplicarSesion(await api.registrar(input)),
       cerrarSesion: async () => {
         try {

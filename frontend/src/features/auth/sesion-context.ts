@@ -1,12 +1,14 @@
 import { createContext, useContext } from 'react'
-import type { LoginInput, RegistroInput } from './api'
+import type { CodigoDosPasos, LoginInput, RegistroInput } from './api'
 import type { EmpresaActiva, Sesion } from '@/types/api'
 
 export interface SesionContextValue {
   sesion: Sesion | null
   cargando: boolean
   empresa: EmpresaActiva | null
-  iniciarSesion: (input: LoginInput) => Promise<void>
+  /** Devuelve 'dos_pasos' si falta el código de la aplicación de autenticación. */
+  iniciarSesion: (input: LoginInput) => Promise<'dos_pasos' | void>
+  verificarDosPasos: (input: CodigoDosPasos) => Promise<void>
   registrar: (input: RegistroInput) => Promise<void>
   cerrarSesion: () => Promise<void>
   seleccionarEmpresa: (id: number) => Promise<void>

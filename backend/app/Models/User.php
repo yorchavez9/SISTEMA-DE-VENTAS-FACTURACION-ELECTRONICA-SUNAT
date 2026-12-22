@@ -18,7 +18,7 @@ use Spatie\Activitylog\Traits\LogsActivity;
 use Spatie\Permission\Traits\HasRoles;
 
 #[Fillable(['name', 'email', 'password', 'estado'])]
-#[Hidden(['password', 'remember_token'])]
+#[Hidden(['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes'])]
 class User extends Authenticatable implements MustVerifyEmail
 {
     /** @use HasFactory<UserFactory> */
@@ -37,6 +37,9 @@ class User extends Authenticatable implements MustVerifyEmail
             'ultimo_acceso_at' => 'datetime',
             'password' => 'hashed',
             'es_superadmin' => 'boolean',
+            'two_factor_secret' => 'encrypted',
+            'two_factor_recovery_codes' => 'encrypted:array',
+            'two_factor_confirmed_at' => 'datetime',
         ];
     }
 
@@ -84,6 +87,12 @@ class User extends Authenticatable implements MustVerifyEmail
     public function scopeDeCuenta(Builder $query, int $cuentaId): Builder
     {
         return $query->where('cuenta_id', $cuentaId);
+    }
+
+    /** Tiene la verificación en dos pasos activa (confirmada con un código). */
+    public function tieneDosPasos(): bool
+    {
+        return $this->two_factor_confirmed_at !== null && $this->two_factor_secret !== null;
     }
 
     public function getActivitylogOptions(): LogOptions

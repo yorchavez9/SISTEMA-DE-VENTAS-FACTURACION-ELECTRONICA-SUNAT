@@ -9,6 +9,7 @@ import { ConfiguracionInicio, ConfiguracionLayout } from '@/features/configuraci
 import { NotFoundPage } from '@/components/shared/NotFoundPage'
 
 // Cada página se descarga al abrirla: la primera carga es más liviana.
+const SeguridadPage = lazy(() => import('@/features/auth/SeguridadPage').then((m) => ({ default: m.SeguridadPage })))
 const MiCuentaPage = lazy(() => import('@/features/saas/MiCuentaPage').then((m) => ({ default: m.MiCuentaPage })))
 const PlataformaPage = lazy(() => import('@/features/saas/PlataformaPage').then((m) => ({ default: m.PlataformaPage })))
 const ProductosPage = lazy(() => import('@/features/catalogo/ProductosPage').then((m) => ({ default: m.ProductosPage })))
@@ -106,6 +107,7 @@ export const router = createBrowserRouter([
         children: [
           { index: true, element: <DashboardPage /> },
           { path: 'cuenta', element: <MiCuentaPage /> },
+          { path: 'seguridad', element: <SeguridadPage /> },
           { path: 'plataforma', element: <PlataformaPage /> },
           {
             path: 'inventario/productos',

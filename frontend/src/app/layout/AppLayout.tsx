@@ -55,9 +55,9 @@ export function AppLayout() {
               </AlertDescription>
             </Alert>
           )}
-          {sesion?.user.es_superadmin && pathname !== '/plataforma' ? (
+          {sesion?.user.es_superadmin && pathname !== '/plataforma' && pathname !== '/seguridad' ? (
             <Navigate to="/plataforma" replace />
-          ) : empresa || sesion?.user.es_superadmin || pathname === '/cuenta' ? (
+          ) : empresa || sesion?.user.es_superadmin || pathname === '/cuenta' || pathname === '/seguridad' ? (
             <Suspense fallback={<CargandoPagina />}>
               <Outlet />
             </Suspense>

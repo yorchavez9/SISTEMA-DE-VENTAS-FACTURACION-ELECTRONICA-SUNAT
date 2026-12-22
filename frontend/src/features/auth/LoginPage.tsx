@@ -4,6 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { Loader2Icon } from 'lucide-react'
+import { SegundoPaso } from './SegundoPaso'
 import { PublicShell } from './PublicShell'
 import { useSesion } from './sesion-context'
 import { Button } from '@/components/ui/button'
@@ -26,19 +27,25 @@ export function LoginPage() {
   const location = useLocation()
   const correoVerificado = new URLSearchParams(location.search).get('correo') === 'verificado'
   const [error, setError] = useState<string | null>(null)
+  const [dosPasos, setDosPasos] = useState(false)
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: { email: '', password: '', remember: false },
   })
 
+  const irAlInicio = () => {
+    const desde = (location.state as { desde?: string } | null)?.desde
+    navigate(desde && desde !== '/login' ? desde : '/', { replace: true })
+  }
+
   if (sesion) return <Navigate to="/" replace />
+  if (dosPasos) return <SegundoPaso onListo={irAlInicio} onVolver={() => setDosPasos(false)} />
 
   const onSubmit = form.handleSubmit(async (values) => {
     setError(null)
     try {
-      await iniciarSesion(values)
-      const desde = (location.state as { desde?: string } | null)?.desde
-      navigate(desde && desde !== '/login' ? desde : '/', { replace: true })
+      if ((await iniciarSesion(values)) === 'dos_pasos') return setDosPasos(true)
+      irAlInicio()
     } catch (e) {
       if (!aplicarErroresValidacion(e, form.setError)) setError(mensajeError(e))
     }

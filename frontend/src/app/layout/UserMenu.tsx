@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router'
-import { ChevronsUpDownIcon, CreditCardIcon, LogOutIcon } from 'lucide-react'
+import { ChevronsUpDownIcon, CreditCardIcon, LogOutIcon, ShieldCheckIcon } from 'lucide-react'
 import { useSesion } from '@/features/auth/sesion-context'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import {
@@ -51,6 +51,10 @@ export function UserMenu() {
             Mi cuenta y plan
           </DropdownMenuItem>
         )}
+        <DropdownMenuItem onSelect={() => navigate('/seguridad')}>
+          <ShieldCheckIcon />
+          Verificación en dos pasos
+        </DropdownMenuItem>
         <DropdownMenuItem onSelect={salir} variant="destructive">
           <LogOutIcon />
           Cerrar sesión

@@ -7,10 +7,28 @@ export interface LoginInput {
   remember?: boolean
 }
 
-export async function login(input: LoginInput): Promise<Sesion> {
+/** Con la verificación en dos pasos activa, la contraseña sola no abre la sesión: falta el código. */
+export async function login(input: LoginInput): Promise<Sesion | { requiere_dos_pasos: true }> {
   await csrf()
-  const { data } = await http.post<{ data: Sesion }>('/auth/login', input)
+  const { data } = await http.post<{ data: Sesion | { requiere_dos_pasos: true } }>('/auth/login', input)
   return data.data
+}
+
+export type CodigoDosPasos = { codigo: string } | { recuperacion: string }
+
+export async function verificarDosPasos(input: CodigoDosPasos): Promise<Sesion> {
+  const { data } = await http.post<{ data: Sesion }>('/auth/dos-pasos', input)
+  return data.data
+}
+
+export const dosPasosApi = {
+  estado: async () => (await http.get<{ data: { activo: boolean; codigos_restantes: number } }>('/auth/dos-pasos')).data.data,
+  activar: async (password: string) => (await http.post<{ data: { qr: string; secreto: string } }>('/auth/dos-pasos/activar', { password })).data.data,
+  confirmar: async (codigo: string) => (await http.post<{ data: { codigos: string[] } }>('/auth/dos-pasos/confirmar', { codigo })).data.data.codigos,
+  codigos: async (password: string) => (await http.post<{ data: { codigos: string[] } }>('/auth/dos-pasos/codigos', { password })).data.data.codigos,
+  desactivar: async (password: string) => {
+    await http.post('/auth/dos-pasos/desactivar', { password })
+  },
 }
 
 export async function logout(): Promise<void> {

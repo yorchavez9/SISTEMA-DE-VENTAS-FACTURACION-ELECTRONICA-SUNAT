@@ -20,24 +20,40 @@ final class AuthController extends Controller
     {
         $request->asegurarSinBloqueo();
 
-        $credenciales = $request->only('email', 'password');
-
-        if (! Auth::guard('web')->attempt($credenciales, $request->boolean('remember'))) {
+        $guard = Auth::guard('web');
+        if (! $guard->validate($request->only('email', 'password'))) {
             $request->registrarFallo();
 
             throw ValidationException::withMessages(['email' => 'Las credenciales no son válidas.']);
         }
 
         /** @var User $user */
-        $user = Auth::guard('web')->user();
-
+        $user = $guard->getLastAttempted();
         if (! $user->puedeIngresar()) {
-            Auth::guard('web')->logout();
-
             throw ValidationException::withMessages(['email' => 'El usuario o su cuenta están inactivos.']);
         }
-
         $request->limpiarIntentos();
+
+        // Con dos pasos, la contraseña sola no abre la sesión: falta el código (POST /auth/dos-pasos).
+        if ($user->tieneDosPasos()) {
+            $request->session()->put(DosPasosController::PENDIENTE, [
+                'id' => $user->id, 'remember' => $request->boolean('remember'), 'expira' => now()->addMinutes(5)->timestamp,
+            ]);
+
+            return response()->json(['data' => ['requiere_dos_pasos' => true]]);
+        }
+
+        return response()->json(['data' => $this->iniciar($request, $user, $request->boolean('remember'))]);
+    }
+
+    /**
+     * Abre la sesión de un usuario ya verificado.
+     *
+     * @return array<string, mixed>
+     */
+    public function iniciar(Request $request, User $user, bool $recordar): array
+    {
+        Auth::guard('web')->login($user, $recordar);
         $request->session()->regenerate();
         $user->forceFill(['ultimo_acceso_at' => now()])->saveQuietly();
 
@@ -47,7 +63,7 @@ final class AuthController extends Controller
             ->tap(fn (Actividad $a) => $a->empresa_id = $sesion['empresa_activa']['id'] ?? null)
             ->log('Inicio de sesión');
 
-        return response()->json(['data' => $sesion]);
+        return $sesion;
     }
 
     public function logout(Request $request): JsonResponse
