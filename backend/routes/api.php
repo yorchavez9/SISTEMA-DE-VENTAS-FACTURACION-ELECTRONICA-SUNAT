@@ -16,6 +16,7 @@ use App\Modules\Empresas\Http\Controllers\ConsultaTokenController;
 use App\Modules\Empresas\Http\Controllers\EmpresaController;
 use App\Modules\Empresas\Http\Controllers\IntegracionController;
 use App\Modules\Empresas\Http\Controllers\TipoCambioController;
+use App\Modules\Guias\Http\Controllers\GuiaController;
 use App\Modules\Importacion\Http\Controllers\ImportacionController;
 use App\Modules\Inventario\Http\Controllers\InventarioController;
 use App\Modules\Inventario\Http\Controllers\OperacionController;
@@ -254,6 +255,22 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
     });
 
     // Cotizaciones
+    // Guías de remisión remitente (tipo 09)
+    Route::controller(GuiaController::class)->prefix('guias')->group(function () {
+        Route::middleware('can:guias.ver')->group(function () {
+            Route::get('/', 'index');
+            Route::get('{id}', 'show')->whereNumber('id'); // consulta el ticket como mucho cada 5 s
+            Route::get('{id}/{archivo}', 'archivo')->whereNumber('id')->whereIn('archivo', ['pdf', 'xml', 'cdr'])->middleware('throttle:integracion');
+        });
+        Route::middleware('can:guias.crear')->group(function () {
+            Route::get('opciones', 'opciones');
+            Route::get('venta/{id}', 'venta')->whereNumber('id');
+            Route::post('/', 'store')->middleware('idempotente');
+            Route::post('{id}/reintentar', 'reintentar')->whereNumber('id')->middleware('throttle:integracion');
+        });
+        Route::post('{id}/descartar', 'descartar')->whereNumber('id')->middleware('can:guias.anular');
+    });
+
     Route::controller(CotizacionController::class)->prefix('cotizaciones')->group(function () {
         Route::get('/', 'index')->middleware('can:cotizaciones.ver');
         Route::middleware('can:cotizaciones.ver')->group(function () {

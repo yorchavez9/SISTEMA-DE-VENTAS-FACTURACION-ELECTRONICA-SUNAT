@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { DownloadIcon, FileTextIcon, Loader2Icon, PencilIcon, PrinterIcon, SendIcon } from 'lucide-react'
+import { DownloadIcon, FileTextIcon, Loader2Icon, PencilIcon, PrinterIcon, SendIcon, TruckIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { BajaDialog } from './BajaDialog'
 import { ConvertirDialog } from './ConvertirDialog'
 import { DevolucionDialog, NotaCreditoDialog } from './NotaCreditoDialog'
 import { NotaDebitoDialog } from './NotaDebitoDialog'
-import { abrirPdf, BOLETA, cobradoPorMetodo, corregible, enCurso, enPlazoDeBaja, ESTADOS_SUNAT, guardarArchivo, NOTA_CREDITO, NOTA_DEBITO, NOTA_VENTA, noAceptado, resumenEnCurso, TIPOS_COMPROBANTE, ventasApi, ventasKeys, type Comprobante } from './api'
+import { abrirPdf, BOLETA, FACTURA, cobradoPorMetodo, corregible, enCurso, enPlazoDeBaja, ESTADOS_SUNAT, guardarArchivo, NOTA_CREDITO, NOTA_DEBITO, NOTA_VENTA, noAceptado, resumenEnCurso, TIPOS_COMPROBANTE, ventasApi, ventasKeys, type Comprobante } from './api'
 import { ResumenTotales } from './ResumenTotales'
 import { cajaKeys, METODOS } from '@/features/caja/api'
 import { useSesion } from '@/features/auth/sesion-context'
@@ -173,6 +173,14 @@ function Detalle({ c }: { c: Comprobante }) {
             <Link to={`/ventas/notas-venta/${c.id}/imprimir`} target="_blank">
               <PrinterIcon />
               Imprimir
+            </Link>
+          </Button>
+        )}
+        {(c.tipo_comprobante === FACTURA || c.tipo_comprobante === BOLETA) && c.tercero_id !== null && c.estado === 'emitido' && !['rechazado', 'anulado'].includes(c.sunat_estado) && puede('guias.crear') && (
+          <Button size="sm" variant="outline" asChild>
+            <Link to={`/ventas/guias/nueva?venta=${c.id}`}>
+              <TruckIcon />
+              Guía de remisión
             </Link>
           </Button>
         )}

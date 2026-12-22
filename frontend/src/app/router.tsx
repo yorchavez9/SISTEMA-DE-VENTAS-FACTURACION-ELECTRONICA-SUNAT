@@ -56,6 +56,8 @@ const SunatPage = lazy(() => import('@/features/empresa/FacturacionPage').then((
 const TipoCambioPage = lazy(() => import('@/features/empresa/TipoCambioPage').then((m) => ({ default: m.TipoCambioPage })))
 const ConsultaDniRucPage = lazy(() => import('@/features/empresa/ConsultaDniRucPage').then((m) => ({ default: m.ConsultaDniRucPage })))
 const OrganizacionPage = lazy(() => import('@/features/organizacion/OrganizacionPage').then((m) => ({ default: m.OrganizacionPage })))
+const GuiasPage = lazy(() => import('@/features/guias/GuiasPage').then((m) => ({ default: m.GuiasPage })))
+const NuevaGuiaPage = lazy(() => import('@/features/guias/NuevaGuiaPage').then((m) => ({ default: m.NuevaGuiaPage })))
 
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
@@ -223,6 +225,22 @@ export const router = createBrowserRouter([
             element: (
               <RequirePermiso permiso="cuentas.ver">
                 <PorCobrarPage />
+              </RequirePermiso>
+            ),
+          },
+          {
+            path: 'ventas/guias',
+            element: (
+              <RequirePermiso permiso="guias.ver">
+                <GuiasPage />
+              </RequirePermiso>
+            ),
+          },
+          {
+            path: 'ventas/guias/nueva',
+            element: (
+              <RequirePermiso permiso="guias.crear">
+                <NuevaGuiaPage />
               </RequirePermiso>
             ),
           },

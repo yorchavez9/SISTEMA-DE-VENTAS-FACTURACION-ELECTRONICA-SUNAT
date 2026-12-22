@@ -54,7 +54,7 @@ export const navegacion: NavSeccion[] = [
           { titulo: 'Notas de crédito y débito', ruta: '/ventas/notas', permiso: 'ventas.ver' },
           { titulo: 'Notas de venta', ruta: '/ventas/notas-venta', permiso: 'ventas.ver' },
           { titulo: 'Cotizaciones', ruta: '/ventas/cotizaciones', permiso: 'cotizaciones.ver' },
-          { titulo: 'Guías de remisión', ruta: '/ventas/guias', permiso: 'guias.ver', fase: 'F11' },
+          { titulo: 'Guías de remisión', ruta: '/ventas/guias', permiso: 'guias.ver' },
         ],
       },
       {
