@@ -3,11 +3,10 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
-import { ArrowRightIcon, Loader2Icon, LockIcon, MailIcon } from 'lucide-react'
+import { LockIcon, MailIcon } from 'lucide-react'
 import { SegundoPaso } from './SegundoPaso'
-import { PublicShell } from './PublicShell'
+import { BotonEnviar, PublicShell } from './PublicShell'
 import { useSesion } from './sesion-context'
-import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { CampoTexto } from '@/components/shared/Campos'
@@ -53,7 +52,8 @@ export function LoginPage() {
 
   return (
     <PublicShell
-      titulo="Bienvenido de nuevo"
+      pestana="login"
+      titulo="Bienvenido de nuevo 👋"
       descripcion="Ingrese con su correo y contraseña para continuar."
       pie={
         <>
@@ -106,11 +106,7 @@ export function LoginPage() {
               ¿Olvidó su contraseña?
             </Link>
           </div>
-          <Button type="submit" size="lg" className="w-full" disabled={form.formState.isSubmitting}>
-            {form.formState.isSubmitting ? <Loader2Icon className="animate-spin" /> : null}
-            Ingresar
-            {!form.formState.isSubmitting && <ArrowRightIcon />}
-          </Button>
+          <BotonEnviar cargando={form.formState.isSubmitting}>Ingresar</BotonEnviar>
         </FieldGroup>
       </form>
     </PublicShell>

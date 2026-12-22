@@ -15,7 +15,7 @@ interface Base<T extends FieldValues> {
   control: Control<T>
   name: FieldPath<T>
   label: string
-  descripcion?: string
+  descripcion?: ReactNode
   className?: string
 }
 
