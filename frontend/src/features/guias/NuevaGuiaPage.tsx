@@ -24,6 +24,7 @@ import {
 import { BuscadorProducto } from '@/features/inventario/BuscadorProducto'
 import { BuscadorCliente, type ClienteVenta } from '@/features/ventas/Selectores'
 import { useSesion } from '@/features/auth/sesion-context'
+import { CampoUbigeo } from '@/components/shared/CampoUbigeo'
 import { CampoSelect, CampoSwitch, CampoTexto } from '@/components/shared/Campos'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -435,7 +436,7 @@ function Formulario({
                   <FieldError errors={[form.formState.errors.tercero_id]} />
                 </Field>
                 <CampoTexto control={control} name="llegada_direccion" label="Dirección de llegada" maxLength={200} />
-                <CampoTexto control={control} name="llegada_ubigeo" label="Ubigeo de llegada" inputMode="numeric" maxLength={6} placeholder="150101" />
+                <CampoUbigeo control={control} name="llegada_ubigeo" label="Ubigeo de llegada" className="sm:col-span-2" />
               </>
             )}
           </CardContent>

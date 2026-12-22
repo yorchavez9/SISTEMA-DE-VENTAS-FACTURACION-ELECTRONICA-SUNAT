@@ -8,6 +8,7 @@ import { toast } from 'sonner'
 import { CheckCircle2Icon, ChevronDownIcon, CircleIcon, KeyRoundIcon, Loader2Icon, PlugZapIcon, RefreshCwIcon } from 'lucide-react'
 import { empresaApi, empresaKeys, type Credenciales, type Empresa, type Integracion, type IntegracionRespuesta, type SuscripcionApi } from './api'
 import { Carga, Estado, Requisito, Seccion } from '@/features/configuracion/ajustes'
+import { CampoUbigeo } from '@/components/shared/CampoUbigeo'
 import { CampoArchivo, CampoOpciones, CampoSecreto, CampoSelect, CampoTexto } from '@/components/shared/Campos'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -339,7 +340,16 @@ function Registrar({ i, empresa, onCredenciales }: { i: Integracion; empresa: Em
       </p>
       <Grupo titulo="Dirección fiscal">
         <CampoTexto control={control} name="direccion" label="Dirección" className="md:col-span-2" />
-        <CampoTexto control={control} name="ubigeo" label="Ubigeo" inputMode="numeric" maxLength={6} />
+        <CampoUbigeo
+          control={control}
+          name="ubigeo"
+          className="md:col-span-2"
+          alElegir={(n) => {
+            form.setValue('departamento', n.departamento, { shouldDirty: true })
+            form.setValue('provincia', n.provincia, { shouldDirty: true })
+            form.setValue('distrito', n.distrito, { shouldDirty: true })
+          }}
+        />
         <CampoTexto control={control} name="distrito" label="Distrito" />
         <CampoTexto control={control} name="provincia" label="Provincia" />
         <CampoTexto control={control} name="departamento" label="Departamento" />

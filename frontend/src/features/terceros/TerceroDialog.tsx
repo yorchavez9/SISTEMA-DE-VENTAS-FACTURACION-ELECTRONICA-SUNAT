@@ -5,6 +5,7 @@ import { useMutation } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Loader2Icon, SearchIcon } from 'lucide-react'
 import { tercerosApi, tercerosKeys, TIPOS_DOC, type Tercero } from './api'
+import { CampoUbigeo } from '@/components/shared/CampoUbigeo'
 import { CampoCheck, CampoSelect, CampoTexto } from '@/components/shared/Campos'
 import { FormDialog } from '@/components/shared/FormDialog'
 import { Badge } from '@/components/ui/badge'
@@ -156,10 +157,19 @@ export function TerceroDialog({ tercero: t, rol, onGuardado, onCerrar }: Props) 
       <CampoTexto control={control} name="razon_social" label="Razón social o nombre" className="sm:col-span-2" />
       <CampoTexto control={control} name="nombre_comercial" label="Nombre comercial" className="sm:col-span-2" />
       <CampoTexto control={control} name="direccion" label="Dirección" className="sm:col-span-2" />
+      <CampoUbigeo
+        control={control}
+        name="ubigeo"
+        className="sm:col-span-2"
+        alElegir={(n) => {
+          form.setValue('departamento', n.departamento, { shouldDirty: true })
+          form.setValue('provincia', n.provincia, { shouldDirty: true })
+          form.setValue('distrito', n.distrito, { shouldDirty: true })
+        }}
+      />
       <CampoTexto control={control} name="departamento" label="Departamento" />
       <CampoTexto control={control} name="provincia" label="Provincia" />
       <CampoTexto control={control} name="distrito" label="Distrito" />
-      <CampoTexto control={control} name="ubigeo" label="Ubigeo" inputMode="numeric" maxLength={6} />
       <CampoTexto control={control} name="email" label="Correo" type="email" />
       <CampoTexto control={control} name="telefono" label="Teléfono" type="tel" />
       <CampoTexto control={control} name="limite_credito" label="Límite de crédito (S/)" inputMode="decimal" placeholder="Sin límite definido" />

@@ -18,6 +18,7 @@ import {
   type Sucursal,
 } from './api'
 import { useSesion } from '@/features/auth/sesion-context'
+import { CampoUbigeo } from '@/components/shared/CampoUbigeo'
 import { CampoCheck, CampoSelect, CampoTexto } from '@/components/shared/Campos'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
@@ -232,7 +233,7 @@ function SucursalDialog({ sucursal, onCerrar }: { sucursal: Sucursal | null; onC
       <CampoTexto control={form.control} name="nombre" label="Nombre" />
       <CampoTexto control={form.control} name="cod_local" label="Código SUNAT" inputMode="numeric" maxLength={4} readOnly={codigoFijo} placeholder="0001" />
       <CampoTexto control={form.control} name="direccion" label="Dirección" className="sm:col-span-2" />
-      <CampoTexto control={form.control} name="ubigeo" label="Ubigeo" inputMode="numeric" maxLength={6} />
+      <CampoUbigeo control={form.control} name="ubigeo" className="sm:col-span-2" />
       <CampoTexto control={form.control} name="telefono" label="Teléfono" />
       <CampoTexto control={form.control} name="email" label="Correo" type="email" className="sm:col-span-2" />
       {!sucursal?.es_principal && <CampoCheck control={form.control} name="activo" label="Activa" />}

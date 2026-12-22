@@ -21,4 +21,22 @@ final class CatalogoApi
     {
         return $this->client->get("/catalogos/producto-sunat/{$codigo}");
     }
+
+    /** Los 25 departamentos: datos[{id, nombre}]. */
+    public function regiones(): SunatApiResponse
+    {
+        return $this->client->get('/catalogos/ubigeo/regiones');
+    }
+
+    /** datos[{id (4 dígitos), nombre, region_id}]. */
+    public function provincias(string $regionId): SunatApiResponse
+    {
+        return $this->client->get('/catalogos/ubigeo/provincias', ['region_id' => $regionId]);
+    }
+
+    /** datos[{id (ubigeo de 6 dígitos), nombre, provincia_id}]. */
+    public function distritos(string $provinciaId): SunatApiResponse
+    {
+        return $this->client->get('/catalogos/ubigeo/distritos', ['provincia_id' => $provinciaId]);
+    }
 }

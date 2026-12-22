@@ -10,6 +10,7 @@ import { CampoOpciones, CampoSwitch, CampoTexto } from '@/components/shared/Camp
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/button'
 import { mensajeError } from '@/lib/errors'
+import { CampoUbigeo } from '@/components/shared/CampoUbigeo'
 
 function useEmpresa() {
   return useQuery({ queryKey: empresaKeys.empresa, queryFn: empresaApi.obtener })
@@ -31,7 +32,7 @@ export function EmpresaPage() {
 function Perfil({ empresa }: { empresa: Empresa }) {
   const editable = useSesion().puede('empresa.editar')
   const { form, guardar, enviar, pendientes, descartar } = useFormEmpresa(empresa, CAMPOS_PERFIL, 'Perfil actualizado.')
-  const { control } = form
+  const { control, setValue } = form
 
   return (
     <form onSubmit={enviar} noValidate>
@@ -63,7 +64,16 @@ function Perfil({ empresa }: { empresa: Empresa }) {
         <Seccion titulo="Dirección fiscal" descripcion="La registrada en SUNAT.">
           <Campos>
             <CampoTexto control={control} name="direccion" label="Dirección" className="md:col-span-2" />
-            <CampoTexto control={control} name="ubigeo" label="Ubigeo" inputMode="numeric" maxLength={6} placeholder="150101" />
+            <CampoUbigeo
+              control={control}
+              name="ubigeo"
+              className="md:col-span-2"
+              alElegir={(n) => {
+                setValue('departamento', n.departamento, { shouldDirty: true })
+                setValue('provincia', n.provincia, { shouldDirty: true })
+                setValue('distrito', n.distrito, { shouldDirty: true })
+              }}
+            />
             <CampoTexto control={control} name="distrito" label="Distrito" />
             <CampoTexto control={control} name="provincia" label="Provincia" />
             <CampoTexto control={control} name="departamento" label="Departamento" />

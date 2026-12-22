@@ -7,6 +7,7 @@ use App\Modules\Caja\Http\Controllers\TurnoController;
 use App\Modules\Catalogo\Http\Controllers\ClasificacionController;
 use App\Modules\Catalogo\Http\Controllers\ProductoController;
 use App\Modules\Catalogo\Http\Controllers\ProductoSunatController;
+use App\Modules\Catalogo\Http\Controllers\UbigeoController;
 use App\Modules\Compras\Http\Controllers\CompraController;
 use App\Modules\Compras\Http\Controllers\OrdenCompraController;
 use App\Modules\Cuentas\Http\Controllers\CobrarController;
@@ -178,6 +179,11 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
             Route::get('/', 'index');
             Route::get('{codigo}', 'show')->where('codigo', '[0-9]{8}');
         });
+    Route::controller(UbigeoController::class)->prefix('catalogos/ubigeo')->middleware('throttle:catalogo')->group(function () {
+        Route::get('regiones', 'regiones');
+        Route::get('regiones/{region}/provincias', 'provincias')->where('region', '[0-9]{2}');
+        Route::get('provincias/{provincia}/distritos', 'distritos')->where('provincia', '[0-9]{4}');
+    });
     Route::controller(ClasificacionController::class)->prefix('{recurso}')
         ->whereIn('recurso', array_keys(ClasificacionController::MODELOS))->group(function () {
             Route::get('/', 'index')->middleware('can:productos.ver');
