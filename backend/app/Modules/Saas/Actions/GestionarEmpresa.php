@@ -49,7 +49,7 @@ final class GestionarEmpresa
 
     public function eliminar(Cuenta $cuenta, Empresa $empresa, User $user): void
     {
-        $logo = DB::transaction(function () use ($cuenta, $empresa, $user): ?string {
+        $archivos = DB::transaction(function () use ($cuenta, $empresa, $user): array {
             Cuenta::query()->whereKey($cuenta->id)->lockForUpdate()->first();
             Empresa::query()->whereKey($empresa->id)->lockForUpdate()->first();
             $this->exigirOtraActiva($cuenta, $empresa);
@@ -68,13 +68,13 @@ final class GestionarEmpresa
             User::query()->where('ultima_empresa_id', $empresa->id)->update(['ultima_empresa_id' => null]);
             DB::table('activity_log')->where('empresa_id', $empresa->id)->update(['empresa_id' => null]);
             activity('cuenta')->causedBy($user)->withProperties($empresa->only(['ruc', 'razon_social']))->log("Eliminación de la empresa {$empresa->ruc}");
-            $logo = $empresa->logo_path;
+            $archivos = array_filter([$empresa->logo_path, $empresa->icono_path]);
             $empresa->delete();
 
-            return $logo;
+            return $archivos;
         });
-        if ($logo) {
-            Storage::delete($logo);
+        if ($archivos) {
+            Storage::delete($archivos); // logo e icono
         }
     }
 

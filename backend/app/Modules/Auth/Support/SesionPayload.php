@@ -63,6 +63,8 @@ final class SesionPayload
                 'razon_social' => $empresa->razon_social,
                 'nombre_comercial' => $empresa->nombre_comercial,
                 'entorno' => $empresa->entorno,
+                // Cambia con cada icono subido (el nombre del archivo es único): sirve para recargarlo.
+                'icono_version' => $empresa->icono_path ? pathinfo($empresa->icono_path, PATHINFO_FILENAME) : null,
                 'integracion_estado' => $empresa->integracion()->value('estado'),
                 'roles' => $roles,
                 'permisos' => $esAdmin ? $this->catalogo->nombres() : $user->getAllPermissions()->pluck('name')->values(),

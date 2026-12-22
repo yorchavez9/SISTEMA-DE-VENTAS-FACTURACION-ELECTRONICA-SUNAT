@@ -191,4 +191,31 @@ class ConfiguracionFacturacionTest extends TestCase
             ->assertOk()->assertJsonPath('data.tiene_logo', true);
         $this->llamar('GET', '/logo')->assertOk();
     }
+
+    public function test_icono_del_sistema_se_sube_se_reemplaza_y_se_quita_sin_ir_a_la_api(): void
+    {
+        Storage::fake();
+        $this->verificar(); // aunque haya API conectada, el icono no se le envía (preventStrayRequests)
+
+        $this->llamar('POST', '/icono', ['icono' => UploadedFile::fake()->image('chico.png', 16, 16)])->assertJsonValidationErrors('icono');
+        $this->llamar('POST', '/icono', ['icono' => UploadedFile::fake()->image('icono.png', 64, 64)])
+            ->assertOk()->assertJsonPath('data.tiene_icono', true)->assertJsonPath('data.tiene_logo', false);
+        $primero = $this->empresa->refresh()->icono_path;
+        Storage::assertExists($primero);
+        $this->llamar('GET', '/icono')->assertOk();
+        $version = $this->actingAs($this->owner)->getJson('/api/auth/me', $this->headersEmpresa($this->empresa))->json('data.empresa_activa.icono_version');
+        $this->assertSame(pathinfo($primero, PATHINFO_FILENAME), $version);
+
+        // Reemplazar borra el archivo anterior.
+        $this->llamar('POST', '/icono', ['icono' => UploadedFile::fake()->image('otro.webp', 128, 128)])->assertOk();
+        Storage::assertMissing($primero);
+
+        $this->llamar('DELETE', '/icono')->assertOk()->assertJsonPath('data.tiene_icono', false);
+        $this->assertNull($this->empresa->refresh()->icono_path);
+        $this->llamar('GET', '/icono')->assertNotFound();
+
+        $vendedor = $this->crearUsuarioConRol($this->empresa, 'Vendedor', 'vendedor@icono.test');
+        $this->actingAs($vendedor)->json('POST', '/api/empresa/icono', ['icono' => UploadedFile::fake()->image('x.png', 64, 64)], $this->headersEmpresa($this->empresa))
+            ->assertForbidden();
+    }
 }

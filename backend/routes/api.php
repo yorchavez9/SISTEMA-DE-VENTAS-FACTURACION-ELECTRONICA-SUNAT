@@ -140,6 +140,9 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
     Route::post('empresa/tipos-cambio', [TipoCambioController::class, 'store'])->middleware('can:empresa.editar');
     Route::get('empresa/logo', [EmpresaController::class, 'logo']);
     Route::post('empresa/logo', [EmpresaController::class, 'subirLogo'])->middleware('can:empresa.editar');
+    Route::get('empresa/icono', [EmpresaController::class, 'icono']);
+    Route::post('empresa/icono', [EmpresaController::class, 'subirIcono'])->middleware('can:empresa.editar');
+    Route::delete('empresa/icono', [EmpresaController::class, 'eliminarIcono'])->middleware('can:empresa.editar');
 
     Route::prefix('empresa/integracion')->middleware('can:empresa.integracion')->controller(IntegracionController::class)->group(function () {
         Route::get('/', 'show');

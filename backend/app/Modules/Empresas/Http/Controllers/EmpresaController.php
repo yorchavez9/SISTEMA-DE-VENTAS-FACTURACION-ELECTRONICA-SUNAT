@@ -85,6 +85,45 @@ final class EmpresaController extends Controller
         ])));
     }
 
+    /** Icono del sidebar y de la pestaña. Solo vive aquí: no se envía a la API de facturación. */
+    public function subirIcono(Request $request): JsonResponse
+    {
+        $request->validate(
+            ['icono' => ['required', 'image', 'mimes:png,jpg,jpeg,webp', 'max:1024', 'dimensions:min_width=32,min_height=32']],
+            ['icono.dimensions' => 'El icono debe medir al menos 32 × 32 píxeles.'],
+        );
+        $empresa = $this->context->require();
+        $anterior = $empresa->icono_path;
+
+        $ruta = $request->file('icono')->store("empresas/{$empresa->uuid}/icono");
+        abort_if($ruta === false, 500, 'No se pudo guardar el icono.');
+        $empresa->update(['icono_path' => $ruta]);
+        if ($anterior) {
+            Storage::delete($anterior);
+        }
+
+        return $this->respuesta();
+    }
+
+    public function icono(): StreamedResponse
+    {
+        $ruta = $this->context->require()->icono_path;
+        abort_unless($ruta && Storage::exists($ruta), 404);
+
+        return Storage::response($ruta, headers: ['Cache-Control' => 'private, max-age=86400']);
+    }
+
+    public function eliminarIcono(): JsonResponse
+    {
+        $empresa = $this->context->require();
+        if ($empresa->icono_path) {
+            Storage::delete($empresa->icono_path);
+            $empresa->update(['icono_path' => null]);
+        }
+
+        return $this->respuesta();
+    }
+
     public function logo(): StreamedResponse
     {
         $ruta = $this->context->require()->logo_path;
@@ -119,6 +158,7 @@ final class EmpresaController extends Controller
                     'cuenta_detracciones', 'boleta_envio_default', 'envio_diferido', 'moneda_base',
                 ]),
                 'tiene_logo' => filled($empresa->logo_path),
+                'tiene_icono' => filled($empresa->icono_path),
             ],
             'sincronizacion' => $sincronizacion,
         ]);

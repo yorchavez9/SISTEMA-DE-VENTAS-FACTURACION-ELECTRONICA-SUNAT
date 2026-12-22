@@ -3,6 +3,7 @@ import { NavLink, useLocation } from 'react-router'
 import { ChevronRightIcon, ReceiptTextIcon } from 'lucide-react'
 import { navegacion, navegacionPlataforma, type NavEntrada, type NavItem, type NavSeccion } from '@/app/navigation'
 import { useSesion } from '@/features/auth/sesion-context'
+import { useIconoEmpresa } from '@/features/empresa/icono'
 import { Badge } from '@/components/ui/badge'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import {
@@ -51,6 +52,7 @@ export function AppSidebar() {
   const { puede, empresa, sesion } = useSesion()
   const { pathname } = useLocation()
   const { isMobile, setOpenMobile } = useSidebar()
+  const icono = useIconoEmpresa()
 
   const secciones = (sesion?.user.es_superadmin ? navegacionPlataforma : navegacion)
     .map((s) => ({
@@ -93,9 +95,13 @@ export function AppSidebar() {
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild tooltip="Sistema de Ventas">
               <NavLink to="/" onClick={alNavegar}>
-                <div className="bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 items-center justify-center rounded-lg">
-                  <ReceiptTextIcon className="size-4" />
-                </div>
+                {icono ? (
+                  <img src={icono} alt="" className="aspect-square size-8 shrink-0 rounded-lg object-cover" />
+                ) : (
+                  <div className="bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 items-center justify-center rounded-lg">
+                    <ReceiptTextIcon className="size-4" />
+                  </div>
+                )}
                 <div className="grid flex-1 text-left text-sm leading-tight">
                   <span className="truncate font-semibold">Sistema de Ventas</span>
                   <span className="text-muted-foreground truncate text-xs">{empresa?.nombre_comercial ?? empresa?.razon_social ?? 'Plataforma'}</span>

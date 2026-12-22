@@ -19,6 +19,7 @@ export interface Empresa {
   boleta_envio_default: 'individual' | 'resumen'
   envio_diferido: boolean
   tiene_logo: boolean
+  tiene_icono: boolean
 }
 
 /** null = la API de facturación todavía no está conectada. */
@@ -120,6 +121,9 @@ export const empresaApi = {
   actualizar: async (input: unknown) => (await http.put<EmpresaRespuesta>('/empresa', input)).data,
   subirLogo: async (logo: File) => (await http.post<EmpresaRespuesta>('/empresa/logo', formData({ logo }))).data,
   logo: async () => (await http.get<Blob>('/empresa/logo', { responseType: 'blob' })).data,
+  subirIcono: async (icono: File) => (await http.post<EmpresaRespuesta>('/empresa/icono', formData({ icono }))).data,
+  icono: async () => (await http.get<Blob>('/empresa/icono', { responseType: 'blob' })).data,
+  eliminarIcono: async () => (await http.delete<EmpresaRespuesta>('/empresa/icono')).data,
 
   consultaToken: async () => (await http.get<{ data: ConsultaToken }>('/empresa/consulta-token')).data.data,
   guardarConsultaToken: async (token: string) => (await http.put<{ data: ConsultaToken }>('/empresa/consulta-token', { token })).data.data,

@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ImageIcon, Loader2Icon, UploadIcon } from 'lucide-react'
+import { ImageIcon, Loader2Icon, ReceiptTextIcon, Trash2Icon, UploadIcon } from 'lucide-react'
 import { empresaApi, empresaKeys, type Empresa } from './api'
 import { avisarSincronizacion, useFormEmpresa } from './formEmpresa'
+import { useIconoEmpresa } from './icono'
 import { useSesion } from '@/features/auth/sesion-context'
 import { BarraCambios, Campos, Carga, ProtegerCambios, Seccion } from '@/features/configuracion/ajustes'
 import { CampoOpciones, CampoSwitch, CampoTexto } from '@/components/shared/Campos'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/button'
 import { mensajeError } from '@/lib/errors'
+import { cn } from '@/lib/utils'
 import { CampoUbigeo } from '@/components/shared/CampoUbigeo'
 
 function useEmpresa() {
@@ -38,19 +40,17 @@ function Perfil({ empresa }: { empresa: Empresa }) {
     <form onSubmit={enviar} noValidate>
       <fieldset disabled={!editable} className="grid">
         <Seccion titulo="Identidad">
-          <Logo tieneLogo={empresa.tiene_logo} editable={editable} />
+          <div className="grid gap-8 md:grid-cols-2">
+            <Logo tieneLogo={empresa.tiene_logo} editable={editable} />
+            <IconoSistema empresa={empresa} editable={editable} />
+          </div>
           <Campos>
             <div className="grid gap-1.5 md:col-span-2">
               <span className="text-sm font-medium">RUC</span>
               <span className="text-muted-foreground text-sm tabular-nums">{empresa.ruc}</span>
             </div>
             <CampoTexto control={control} name="razon_social" label="Razón social" className="md:col-span-2" />
-            <CampoTexto
-              control={control}
-              name="nombre_comercial"
-              label="Nombre comercial"
-              className="md:col-span-2"
-            />
+            <CampoTexto control={control} name="nombre_comercial" label="Nombre comercial" className="md:col-span-2" />
           </Campos>
         </Seccion>
 
@@ -111,21 +111,110 @@ function Logo({ tieneLogo, editable }: { tieneLogo: boolean; editable: boolean }
   })
 
   return (
-    <div className="flex items-center gap-4">
-      <div className="panel grid size-20 shrink-0 place-items-center overflow-hidden rounded-xl">
-        {tieneLogo && url ? <img src={url} alt="Logo de la empresa" className="size-full object-contain p-1.5" /> : <ImageIcon className="text-muted-foreground size-6" />}
+    <div className="grid gap-3">
+      <div>
+        <p className="text-sm font-medium">Logo de los comprobantes</p>
+        <p className="text-muted-foreground text-xs">Aparece en los PDF de facturas, boletas y demás comprobantes.</p>
       </div>
-      <div className="grid gap-1.5">
-        {editable && (
-          <Button type="button" variant="outline" size="sm" asChild disabled={subir.isPending} className="w-fit">
+      <div className="flex items-center gap-4">
+        <div className="panel grid size-20 shrink-0 place-items-center overflow-hidden rounded-xl">
+          {tieneLogo && url ? (
+            <img src={url} alt="Logo de la empresa" className="size-full object-contain p-1.5" />
+          ) : (
+            <ImageIcon className="text-muted-foreground size-6" />
+          )}
+        </div>
+        <div className="grid gap-1.5">
+          {editable && (
+            <Button type="button" variant="outline" size="sm" asChild disabled={subir.isPending} className="w-fit">
+              <label className="cursor-pointer">
+                {subir.isPending ? <Loader2Icon className="animate-spin" /> : <UploadIcon />}
+                {tieneLogo ? 'Cambiar logo' : 'Subir logo'}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg"
+                  className="sr-only"
+                  disabled={subir.isPending}
+                  onChange={(e) => {
+                    const archivo = e.target.files?.[0]
+                    if (archivo) subir.mutate(archivo)
+                    e.target.value = ''
+                  }}
+                />
+              </label>
+            </Button>
+          )}
+          <p className="text-muted-foreground text-xs">PNG o JPG, máx. 2 MB</p>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Icono cuadrado del sistema: menú lateral y pestaña del navegador. Se sube o se quita al momento. */
+function IconoSistema({ empresa, editable }: { empresa: Empresa; editable: boolean }) {
+  const queryClient = useQueryClient()
+  const url = useIconoEmpresa()
+  const nombre = empresa.nombre_comercial || empresa.razon_social
+  const listo = async (r: Awaited<ReturnType<typeof empresaApi.subirIcono>>, mensaje: string) => {
+    queryClient.setQueryData(empresaKeys.empresa, r.data)
+    await queryClient.invalidateQueries({ queryKey: ['sesion'] }) // trae la nueva icono_version
+    toast.success(mensaje)
+  }
+  const subir = useMutation({
+    mutationFn: empresaApi.subirIcono,
+    onSuccess: (r) => listo(r, 'Icono actualizado.'),
+    onError: (e) => toast.error(mensajeError(e)),
+  })
+  const quitar = useMutation({
+    mutationFn: empresaApi.eliminarIcono,
+    onSuccess: (r) => listo(r, 'Se quitó el icono.'),
+    onError: (e) => toast.error(mensajeError(e)),
+  })
+  const ocupado = subir.isPending || quitar.isPending
+  const marca = (clase: string) =>
+    url ? (
+      <img src={url} alt="" className={cn('shrink-0 object-cover', clase)} />
+    ) : (
+      <span className={cn('bg-primary-solid text-primary-foreground grid shrink-0 place-items-center', clase)}>
+        <ReceiptTextIcon className="size-1/2" />
+      </span>
+    )
+
+  return (
+    <div className="grid gap-3">
+      <div>
+        <p className="text-sm font-medium">Icono del sistema</p>
+        <p className="text-muted-foreground text-xs">Se ve en el menú lateral y en la pestaña del navegador.</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-4">
+        {marca('size-20 rounded-xl')}
+        {/* Vista previa: pestaña del navegador y cabecera del menú lateral */}
+        <div aria-hidden className="grid gap-2">
+          <div className="bg-muted flex w-52 items-center gap-2 rounded-t-lg px-3 py-1.5 text-xs">
+            {marca('size-4 rounded-[3px]')}
+            <span className="truncate">Sistema de Ventas</span>
+          </div>
+          <div className="bg-sidebar flex w-52 items-center gap-2 rounded-lg border p-2">
+            {marca('size-8 rounded-lg')}
+            <span className="grid min-w-0 text-xs leading-tight">
+              <span className="truncate font-semibold">Sistema de Ventas</span>
+              <span className="text-muted-foreground truncate">{nombre}</span>
+            </span>
+          </div>
+        </div>
+      </div>
+      {editable && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" variant="outline" size="sm" asChild disabled={ocupado} className="w-fit">
             <label className="cursor-pointer">
               {subir.isPending ? <Loader2Icon className="animate-spin" /> : <UploadIcon />}
-              {tieneLogo ? 'Cambiar logo' : 'Subir logo'}
+              {empresa.tiene_icono ? 'Cambiar icono' : 'Subir icono'}
               <input
                 type="file"
-                accept="image/png,image/jpeg"
+                accept="image/png,image/jpeg,image/webp"
                 className="sr-only"
-                disabled={subir.isPending}
+                disabled={ocupado}
                 onChange={(e) => {
                   const archivo = e.target.files?.[0]
                   if (archivo) subir.mutate(archivo)
@@ -134,9 +223,15 @@ function Logo({ tieneLogo, editable }: { tieneLogo: boolean; editable: boolean }
               />
             </label>
           </Button>
-        )}
-        <p className="text-muted-foreground text-xs">PNG o JPG, máx. 2 MB</p>
-      </div>
+          {empresa.tiene_icono && (
+            <Button type="button" variant="ghost" size="sm" disabled={ocupado} onClick={() => quitar.mutate()}>
+              {quitar.isPending ? <Loader2Icon className="animate-spin" /> : <Trash2Icon />}
+              Quitar
+            </Button>
+          )}
+        </div>
+      )}
+      <p className="text-muted-foreground text-xs">Imagen cuadrada PNG, JPG o WEBP, de al menos 32 × 32 píxeles (se recomienda 256 × 256). Máx. 1 MB.</p>
     </div>
   )
 }
@@ -190,13 +285,7 @@ function Comprobantes({ empresa }: { empresa: Empresa }) {
         </Seccion>
 
         <Seccion titulo="Impresión">
-          <CampoTexto
-            control={control}
-            name="mensaje_agradecimiento"
-            label="Mensaje al pie"
-            maxLength={250}
-            placeholder="¡Gracias por su compra!"
-          />
+          <CampoTexto control={control} name="mensaje_agradecimiento" label="Mensaje al pie" maxLength={250} placeholder="¡Gracias por su compra!" />
         </Seccion>
 
         {editable && <BarraCambios visible={pendientes} guardando={guardar.isPending} onDescartar={descartar} />}
@@ -247,13 +336,7 @@ function Tributos({ empresa }: { empresa: Empresa }) {
         </Seccion>
 
         <Seccion titulo="Detracciones">
-          <CampoTexto
-            control={control}
-            name="cuenta_detracciones"
-            label="Cuenta en el Banco de la Nación"
-            inputMode="numeric"
-            placeholder="00-000-000000"
-          />
+          <CampoTexto control={control} name="cuenta_detracciones" label="Cuenta en el Banco de la Nación" inputMode="numeric" placeholder="00-000-000000" />
         </Seccion>
 
         {editable && <BarraCambios visible={pendientes} guardando={guardar.isPending} onDescartar={descartar} />}

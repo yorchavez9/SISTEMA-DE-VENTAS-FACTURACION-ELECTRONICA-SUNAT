@@ -9,6 +9,7 @@ import { EmpresaSwitcher } from './EmpresaSwitcher'
 import { UserMenu } from './UserMenu'
 import { Alertas, PantallaCompleta, SelectorTema } from './HeaderAcciones'
 import { useSesion } from '@/features/auth/sesion-context'
+import { FaviconEmpresa } from '@/features/empresa/FaviconEmpresa'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
@@ -23,6 +24,7 @@ export function AppLayout() {
 
   return (
     <SidebarProvider defaultOpen={sidebarAbierto()}>
+      <FaviconEmpresa />
       <AppSidebar />
       <SidebarInset>
         <header className="bg-background/85 supports-backdrop-filter:backdrop-blur-md sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 px-4 md:px-6">

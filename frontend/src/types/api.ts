@@ -27,6 +27,8 @@ export interface EmpresaResumen {
 
 export interface EmpresaActiva extends EmpresaResumen {
   entorno: 'beta' | 'production'
+  /** Cambia con cada icono subido; null = sin icono propio. */
+  icono_version: string | null
   integracion_estado: 'sin_configurar' | 'verificada' | 'error' | null
   roles: string[]
   permisos: string[]
