@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router'
 import { PlusIcon } from 'lucide-react'
 import { ESTADOS_LIQUIDACION, liquidacionesApi, liquidacionesKeys, type EstadoLiquidacion, type Liquidacion } from './liquidacionesApi'
 import { LiquidacionDialog } from './LiquidacionDialog'
+import { RetencionesDialog } from './LiquidacionAcciones'
 import { useSesion } from '@/features/auth/sesion-context'
 import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -16,6 +17,7 @@ export function LiquidacionesPage() {
   const [params, setParams] = useSearchParams()
   const ver = Number(params.get('ver')) || null
   const [estado, setEstado] = useState('todos')
+  const [retenciones, setRetenciones] = useState(false)
 
   const columnas: DataTableColumn<Liquidacion>[] = [
     { header: 'Liquidación', cell: ({ row }) => <span className="font-medium">{row.original.numero}</span> },
@@ -59,14 +61,21 @@ export function LiquidacionesPage() {
         titulo="Liquidaciones de compra"
         descripcion="Compras a personas sin RUC: usted emite el comprobante, retiene el IGV y la renta y paga el neto al vendedor."
         acciones={
-          puede('compras.crear') && (
-            <Button asChild>
-              <Link to="/compras/liquidaciones/nueva">
-                <PlusIcon />
-                Nueva liquidación
-              </Link>
-            </Button>
-          )
+          <>
+            {puede('reportes.tributarios') && (
+              <Button variant="outline" onClick={() => setRetenciones(true)}>
+                Retenciones (617)
+              </Button>
+            )}
+            {puede('compras.crear') && (
+              <Button asChild>
+                <Link to="/compras/liquidaciones/nueva">
+                  <PlusIcon />
+                  Nueva liquidación
+                </Link>
+              </Button>
+            )}
+          </>
         }
       />
       <DataTable
@@ -93,6 +102,7 @@ export function LiquidacionesPage() {
           </Select>
         }
       />
+      {retenciones && <RetencionesDialog onCerrar={() => setRetenciones(false)} />}
       {ver && <LiquidacionDialog key={ver} id={ver} onCerrar={() => setParams({}, { replace: true })} />}
     </>
   )

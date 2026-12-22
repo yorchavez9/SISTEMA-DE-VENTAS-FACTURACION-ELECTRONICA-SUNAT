@@ -6,7 +6,10 @@ use App\Core\Http\ListQuery;
 use App\Core\Tenancy\EmpresaContext;
 use App\Http\Controllers\Controller;
 use App\Integrations\SunatApi\Exceptions\ApiFacturacionException;
+use App\Integrations\SunatApi\Resources\LiquidacionApi;
+use App\Integrations\SunatApi\SunatApiFactory;
 use App\Models\Almacen;
+use App\Models\CajaMovimiento;
 use App\Models\EmpresaIntegracion;
 use App\Models\LiquidacionCompra;
 use App\Models\Serie;
@@ -82,11 +85,11 @@ final class LiquidacionController extends Controller
     {
         $l = LiquidacionCompra::query()->with('items')->findOrFail($id);
         // Con la cola síncrona nadie vuelve a consultar: se consulta al mirarla, como mucho cada 5 segundos.
-        if ($l->sunat_estado === LiquidacionCompra::ENVIADO && Cache::add("liquidacion-estado:{$l->id}", true, 5)) {
+        if (in_array($l->sunat_estado, [LiquidacionCompra::ENVIADO, LiquidacionCompra::ANULANDO], true) && Cache::add("liquidacion-estado:{$l->id}", true, 5)) {
             rescue(fn () => $emisor->procesar($l), report: false);
         }
 
-        return response()->json(['data' => $l->refresh()->load(['items', 'almacen:id,nombre', 'usuario:id,name'])]);
+        return response()->json(['data' => $l->refresh()->load(['items', 'almacen:id,nombre', 'usuario:id,name', 'pagos:id,liquidacion_compra_id,metodo,monto,referencia,created_at'])]);
     }
 
     /** Vuelve a enviar una que la API no recibió o rechazó por sus datos, después de revisar el motivo. */
@@ -98,6 +101,37 @@ final class LiquidacionController extends Controller
         ProcesarLiquidacion::dispatch($l->empresa_id, $l->id);
 
         return response()->json(['data' => $l->refresh()]);
+    }
+
+    public function pagar(Request $request, int $id, RegistrarLiquidacion $liquidaciones): JsonResponse
+    {
+        $d = $request->validate(['metodo' => ['required', Rule::in(CajaMovimiento::METODOS)], 'referencia' => ['nullable', 'string', 'max:60']]);
+
+        return response()->json(['data' => $liquidaciones->pagar($id, $d['metodo'], $d['referencia'] ?? null, $request->user())]);
+    }
+
+    public function revertir(Request $request, int $id, RegistrarLiquidacion $liquidaciones, EmisorLiquidacion $emisor): JsonResponse
+    {
+        $d = $request->validate([
+            'causal' => ['required', Rule::in(array_keys(LiquidacionCompra::CAUSALES))],
+            'motivo' => ['required', 'string', 'min:5', 'max:250'],
+        ]);
+
+        return response()->json(['data' => $liquidaciones->revertir($id, $d['causal'], $d['motivo'], $request->user(), $emisor->api())]);
+    }
+
+    /** IGV y renta retenidos en el periodo según la API, para el Formulario 617, y las liquidaciones del sistema en ese periodo. */
+    public function retenciones(Request $request, SunatApiFactory $factory): JsonResponse
+    {
+        $periodo = $request->validate(['periodo' => ['required', 'date_format:Y-m']])['periodo'];
+        $r = ApiFacturacionException::exigir(LiquidacionApi::reporteRetenciones($factory->actual(), $periodo));
+        $locales = LiquidacionCompra::query()->where('fecha_emision', 'like', "{$periodo}-%")
+            ->whereIn('sunat_estado', [LiquidacionCompra::ACEPTADO, LiquidacionCompra::ANULANDO])->orderBy('id')
+            ->get(['id', 'serie', 'correlativo', 'fecha_emision', 'vendedor_num_doc', 'vendedor_nombre', 'gravadas', 'igv', 'renta', 'neto', 'sunat_estado']);
+
+        return response()->json(['data' => [
+            'totales' => $r->dato('totales'), 'nota' => $r->dato('nota'), 'liquidaciones' => $locales,
+        ]]);
     }
 
     public function descartar(Request $request, int $id, RegistrarLiquidacion $liquidaciones): JsonResponse

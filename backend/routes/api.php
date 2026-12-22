@@ -260,6 +260,9 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
         Route::get('{id}', 'show')->whereNumber('id')->middleware('can:compras.ver');
         Route::get('{id}/{archivo}', 'archivo')->whereNumber('id')->whereIn('archivo', ['pdf', 'xml', 'cdr'])->middleware(['can:compras.ver', 'throttle:consulta']);
         Route::post('{id}/descartar', 'descartar')->whereNumber('id')->middleware('can:compras.anular');
+        Route::post('{id}/pagar', 'pagar')->whereNumber('id')->middleware(['can:cuentas.pagar', 'idempotente']);
+        Route::post('{id}/revertir', 'revertir')->whereNumber('id')->middleware(['can:compras.anular', 'throttle:integracion']);
+        Route::get('retenciones', 'retenciones')->middleware(['can:reportes.tributarios', 'throttle:consulta']);
     });
     Route::controller(CompraController::class)->prefix('compras')->group(function () {
         Route::get('/', 'index')->middleware('can:compras.ver');

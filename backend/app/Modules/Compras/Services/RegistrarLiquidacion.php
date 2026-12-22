@@ -3,6 +3,8 @@
 namespace App\Modules\Compras\Services;
 
 use App\Core\Tenancy\EmpresaContext;
+use App\Integrations\SunatApi\Resources\LiquidacionApi;
+use App\Integrations\SunatApi\ResultadoApi;
 use App\Models\EmpresaIntegracion;
 use App\Models\LiquidacionCompra;
 use App\Models\LiquidacionCompraItem;
@@ -10,6 +12,7 @@ use App\Models\Producto;
 use App\Models\Serie;
 use App\Models\Tercero;
 use App\Models\User;
+use App\Modules\Caja\Services\Tesoreria;
 use App\Modules\Compras\Jobs\ProcesarLiquidacion;
 use App\Modules\Inventario\Services\Kardex;
 use App\Modules\Organizacion\Support\AlmacenesPermitidos;
@@ -86,20 +89,87 @@ final class RegistrarLiquidacion
         return $l->refresh();
     }
 
+    /** Paga al vendedor el neto que calculó la API (valor menos renta retenida), con un egreso de caja. */
+    public function pagar(int $id, string $metodo, ?string $referencia, User $user): LiquidacionCompra
+    {
+        return DB::transaction(function () use ($id, $metodo, $referencia, $user): LiquidacionCompra {
+            $l = LiquidacionCompra::query()->lockForUpdate()->findOrFail($id);
+            abort_unless($l->sunat_estado === LiquidacionCompra::ACEPTADO && $l->neto !== null, 422, 'Se paga una liquidación aceptada por SUNAT.');
+            abort_if($l->pagos()->exists(), 422, "La liquidación {$l->numero} ya está pagada.");
+            app(Tesoreria::class)->pagarLiquidacion($l, $metodo, $referencia, $user);
+            activity('compras')->performedOn($l)->withProperties(['metodo' => $metodo, 'monto' => $l->neto])->log("Pago de liquidación {$l->numero} al vendedor");
+
+            return $l;
+        }, 3);
+    }
+
+    /**
+     * Pide a SUNAT la reversión (RR) de una liquidación aceptada y sin pagos. La mercadería sale antes de pedirla, para
+     * no quedar con stock negativo; si la API no la registra, vuelve.
+     */
+    public function revertir(int $id, string $causal, string $motivo, User $user, LiquidacionApi $api): LiquidacionCompra
+    {
+        $l = DB::transaction(function () use ($id, $causal, $motivo, $user): LiquidacionCompra {
+            $l = LiquidacionCompra::query()->with('items.producto')->lockForUpdate()->findOrFail($id);
+            abort_unless($l->sunat_estado === LiquidacionCompra::ACEPTADO, 422, 'Solo se revierte una liquidación aceptada por SUNAT.');
+            abort_if($l->pagos()->exists(), 422, 'No se puede revertir: ya se pagó al vendedor.');
+            $this->mover($l, false, $user->id, 'No se puede revertir');
+            $l->update(['sunat_estado' => LiquidacionCompra::ANULANDO, 'reversion_causal' => $causal, 'reversion_motivo' => $motivo, 'envio_error' => null]);
+
+            return $l;
+        }, 3);
+
+        $r = $api->revertir($l, $causal, $motivo);
+        if ($r->ok()) {
+            $l->update(['reversion_ticket' => is_string($r->dato('identifier')) ? mb_substr($r->dato('identifier'), 0, 40) : null]);
+            activity('compras')->performedOn($l)->withProperties(['causal' => $causal, 'motivo' => $motivo])->log("Reversión de liquidación {$l->numero} pedida");
+            ProcesarLiquidacion::dispatch($l->empresa_id, $l->id);
+        } elseif (in_array($r->resultado, [ResultadoApi::Validacion, ResultadoApi::Duplicado], true)) {
+            // La API no la registró (por ejemplo, fuera de plazo): sigue vigente.
+            $this->reponer($l, mb_substr(trim($r->mensajeError().' '.collect($r->errores ?? [])->flatten()->filter(fn ($m) => is_string($m))->implode(' ')), 0, 500));
+            abort(422, $l->envio_error);
+        }
+        // Sin respuesta clara (caída, tiempo agotado): queda «anulando» y la consulta del detalle dirá si llegó.
+
+        return $l->refresh();
+    }
+
+    /** La reversión no se registró: la liquidación vuelve a estar vigente y la mercadería, en el almacén. */
+    public function reponer(LiquidacionCompra $l, string $motivo): void
+    {
+        DB::transaction(function () use ($l, $motivo): void {
+            $l = LiquidacionCompra::query()->with('items.producto')->lockForUpdate()->findOrFail($l->id);
+            if ($l->sunat_estado !== LiquidacionCompra::ANULANDO) {
+                return;
+            }
+            $this->mover($l, true, null, '');
+            $l->update(['sunat_estado' => LiquidacionCompra::ACEPTADO, 'envio_error' => $motivo, 'reversion_ticket' => null]);
+            activity('compras')->performedOn($l)->log("Reversión de liquidación {$l->numero} no registrada: {$motivo}");
+        }, 3);
+        $l->refresh();
+    }
+
+    /** Ingresa (true) o retira (false) del almacén los bienes de la liquidación, al costo con que entraron. */
+    private function mover(LiquidacionCompra $l, bool $entra, ?int $userId, string $error): void
+    {
+        $bienes = $l->items->filter(fn (LiquidacionCompraItem $i) => $i->producto->tipo === 'bien');
+        $stocks = $this->kardex->bloquear($bienes->map(fn (LiquidacionCompraItem $i) => [$l->almacen_id, $i->producto_id])->values()->all());
+        foreach ($bienes as $i) {
+            $stock = $stocks["{$l->almacen_id}-{$i->producto_id}"];
+            abort_if(! $entra && BigDecimal::of($stock->cantidad)->isLessThan($i->cantidad), 422,
+                "{$error}: de {$i->descripcion} solo quedan ".Kardex::legible($stock->cantidad).' en el almacén.');
+            $cantidad = BigDecimal::of($i->cantidad);
+            $this->kardex->mover($stock, $entra ? $cantidad : $cantidad->negated(), $entra ? 'compra' : 'anulacion_compra', $l, $userId, BigDecimal::of($i->valor_unitario));
+        }
+    }
+
     /** Deja sin efecto una liquidación que SUNAT nunca aceptó y retira del almacén lo que ingresó. */
     public function descartar(int $id, User $user): LiquidacionCompra
     {
         return DB::transaction(function () use ($id, $user): LiquidacionCompra {
             $l = LiquidacionCompra::query()->with('items.producto')->lockForUpdate()->findOrFail($id);
             abort_unless($l->descartable(), 422, 'Solo se descarta una liquidación que no llegó a la API o que SUNAT rechazó.');
-            $bienes = $l->items->filter(fn (LiquidacionCompraItem $i) => $i->producto->tipo === 'bien');
-            $stocks = $this->kardex->bloquear($bienes->map(fn (LiquidacionCompraItem $i) => [$l->almacen_id, $i->producto_id])->values()->all());
-            foreach ($bienes as $i) {
-                $stock = $stocks["{$l->almacen_id}-{$i->producto_id}"];
-                abort_if(BigDecimal::of($stock->cantidad)->isLessThan($i->cantidad), 422,
-                    "No se puede descartar: de {$i->descripcion} solo quedan ".Kardex::legible($stock->cantidad).' en el almacén.');
-                $this->kardex->mover($stock, BigDecimal::of($i->cantidad)->negated(), 'anulacion_compra', $l, $user->id, BigDecimal::of($i->valor_unitario));
-            }
+            $this->mover($l, false, $user->id, 'No se puede descartar');
             $l->update(['sunat_estado' => LiquidacionCompra::DESCARTADO]);
             activity('compras')->performedOn($l)->log("Liquidación de compra {$l->numero} descartada");
 

@@ -28,17 +28,26 @@ class LiquidacionCompra extends Model
     /** La API no la recibió por sus datos: se corrige el motivo y se reintenta, o se descarta. */
     public const ERROR = 'error';
 
+    /** Reversión (RR) pedida: el stock ya salió; espera la respuesta de SUNAT. */
+    public const ANULANDO = 'anulando';
+
+    /** Revertida ante SUNAT. */
+    public const ANULADO = 'anulado';
+
     /** Dejada sin efecto aquí (nunca aceptada por SUNAT): el stock que ingresó se retiró. */
     public const DESCARTADO = 'descartado';
 
-    public const EN_CURSO = [self::POR_ENVIAR, self::ENVIADO];
+    public const EN_CURSO = [self::POR_ENVIAR, self::ENVIADO, self::ANULANDO];
 
-    public const ESTADOS = [self::POR_ENVIAR, self::ENVIADO, self::ACEPTADO, self::RECHAZADO, self::ERROR, self::DESCARTADO];
+    /** Causales de la reversión, como las documenta la API. */
+    public const CAUSALES = ['vendedor_nombre' => 'Error en el nombre del vendedor', 'vendedor_documento' => 'Error en el documento del vendedor', 'producto' => 'Error en la descripción del bien'];
+
+    public const ESTADOS = [self::POR_ENVIAR, self::ENVIADO, self::ACEPTADO, self::RECHAZADO, self::ERROR, self::DESCARTADO, self::ANULANDO, self::ANULADO];
 
     protected $fillable = [
         'serie_id', 'serie', 'correlativo', 'fecha_emision', 'almacen_id', 'tercero_id', 'vendedor_tipo_doc', 'vendedor_num_doc', 'vendedor_nombre',
         'vendedor_direccion', 'vendedor_ubigeo', 'lugar_direccion', 'lugar_ubigeo', 'gravadas', 'igv', 'total', 'porcentaje_renta', 'renta', 'neto',
-        'observacion', 'sunat_estado', 'sunat_codigo', 'sunat_mensaje', 'api_id', 'enviado_at', 'envio_error', 'user_id',
+        'observacion', 'sunat_estado', 'sunat_codigo', 'sunat_mensaje', 'api_id', 'enviado_at', 'envio_error', 'reversion_causal', 'reversion_motivo', 'reversion_ticket', 'user_id',
     ];
 
     protected $appends = ['numero'];
@@ -76,6 +85,11 @@ class LiquidacionCompra extends Model
     public function usuario(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');
+    }
+
+    public function pagos(): HasMany
+    {
+        return $this->hasMany(CajaMovimiento::class)->orderBy('id');
     }
 
     public function movimientos(): MorphMany

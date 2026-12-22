@@ -7,6 +7,7 @@ use App\Models\CajaMovimiento;
 use App\Models\CajaTurno;
 use App\Models\Compra;
 use App\Models\Comprobante;
+use App\Models\LiquidacionCompra;
 use App\Models\Percepcion;
 use App\Models\User;
 use Brick\Math\BigDecimal;
@@ -172,6 +173,21 @@ final class Tesoreria
         return $turno->movimientos()->create([
             'tipo' => 'egreso', 'origen' => 'pago', 'metodo' => $metodo, 'monto' => (string) $monto, 'concepto' => "Pago de compra {$c->numero}",
             'referencia' => $referencia, 'compra_id' => $c->id, 'user_id' => $user->id,
+        ]);
+    }
+
+    /** Pago del neto de una liquidación de compra al vendedor. Debe llamarse dentro de una transacción. */
+    public function pagarLiquidacion(LiquidacionCompra $l, string $metodo, ?string $referencia, User $user): CajaMovimiento
+    {
+        $turno = $this->exigirTurno($user, true);
+        $monto = BigDecimal::of((string) $l->neto);
+        if ($metodo === CajaMovimiento::EFECTIVO) {
+            $this->exigirEfectivo($turno, $monto, 'metodo');
+        }
+
+        return $turno->movimientos()->create([
+            'tipo' => 'egreso', 'origen' => 'pago', 'metodo' => $metodo, 'monto' => (string) $monto, 'concepto' => "Pago de liquidación de compra {$l->numero}",
+            'referencia' => $referencia, 'liquidacion_compra_id' => $l->id, 'user_id' => $user->id,
         ]);
     }
 

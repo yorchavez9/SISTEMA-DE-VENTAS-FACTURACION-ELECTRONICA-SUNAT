@@ -29,6 +29,21 @@ final class LiquidacionApi
         return $this->client->get("/liquidaciones-compra/{$l->api_id}", [], $l);
     }
 
+    /**
+     * «Revertir (RR)»: va en un resumen de reversiones. Respuesta comprobada en beta: datos.{voided_id, identifier, sunat_status};
+     * mientras SUNAT responde, la liquidación queda en anulacion_en_proceso y luego en anulado.
+     */
+    public function revertir(LiquidacionCompra $l, string $causal, string $motivo): SunatApiResponse
+    {
+        return $this->client->post("/liquidaciones-compra/{$l->api_id}/reversion", ['causal' => $causal, 'motivo' => $motivo], $l);
+    }
+
+    /** IGV y renta retenidos del periodo (AAAA-MM), para el Formulario 617. */
+    public static function reporteRetenciones(SunatApiClient $client, string $periodo): SunatApiResponse
+    {
+        return $client->get('/liquidaciones-compra/reporte-retenciones', ['periodo' => $periodo]);
+    }
+
     /** @param 'pdf'|'xml'|'cdr' $archivo */
     public function archivo(LiquidacionCompra $l, string $archivo): SunatApiResponse
     {

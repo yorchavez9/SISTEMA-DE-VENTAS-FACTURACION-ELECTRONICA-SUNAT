@@ -4,6 +4,7 @@ namespace Tests\Feature\Compras;
 
 use App\Core\Tenancy\EmpresaContext;
 use App\Models\Almacen;
+use App\Models\Caja;
 use App\Models\Empresa;
 use App\Models\EmpresaIntegracion;
 use App\Models\LiquidacionCompra;
@@ -15,6 +16,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -43,7 +45,13 @@ class LiquidacionesTest extends TestCase
     /** @var array<int, array<string, mixed>> */
     private array $enApi = [];
 
-    /** Falla del próximo POST: null, 'rechaza' o 'pierde' (la crea, pero la respuesta no llega). */
+    /** @var list<array<string, mixed>> */
+    private array $reversiones = [];
+
+    /** SUNAT no registra la reversión: el detalle vuelve a «aceptado». */
+    private bool $noRevierte = false;
+
+    /** Falla del próximo POST: null, 'rechaza', 'pierde' (la crea, pero la respuesta no llega) o 'plazo' (reversión fuera de plazo). */
     private ?string $falla = null;
 
     protected function setUp(): void
@@ -115,8 +123,25 @@ class LiquidacionesTest extends TestCase
             if (preg_match('#^/liquidaciones-compra/(\d+)/pdf$#', $ruta)) {
                 return Http::response('%PDF-1.4', 200, ['Content-Type' => 'application/pdf']);
             }
+            if ($ruta === '/liquidaciones-compra/reporte-retenciones') {
+                return Http::response(['estado' => 'exito', 'datos' => ['periodo' => $r->data()['periodo'] ?? null, 'liquidaciones' => [],
+                    'totales' => ['cantidad' => 1, 'base_imponible_igv' => 1000, 'igv_retenido' => 180, 'base_renta' => 1000, 'renta_retenida' => 15, 'neto_pagado_vendedor' => 985],
+                    'nota' => 'Se declara en el Formulario 617.']]);
+            }
+            if (preg_match('#^/liquidaciones-compra/(\d+)/reversion$#', $ruta, $m)) {
+                $this->reversiones[] = $r->data();
+                if ($this->falla === 'plazo') {
+                    $this->falla = null;
+
+                    return Http::response(['estado' => 'error', 'mensaje' => 'Error de validación', 'errores' => ['fecha' => ['Fuera del plazo de reversión.']]], 422);
+                }
+                $this->enApi[(int) $m[1]]['sunat']['estado'] = 'anulacion_en_proceso';
+
+                return Http::response(['estado' => 'exito', 'datos' => ['id_liquidacion' => (int) $m[1], 'voided_id' => 15, 'identifier' => 'RR-20261222-001', 'sunat_status' => 'enviado']]);
+            }
             if (preg_match('#^/liquidaciones-compra/(\d+)$#', $ruta, $m)) {
-                $this->enApi[(int) $m[1]]['sunat'] = ['estado' => 'aceptado', 'codigo' => '0', 'descripcion' => 'La liquidación ha sido aceptada'];
+                $actual = $this->enApi[(int) $m[1]]['sunat']['estado'];
+                $this->enApi[(int) $m[1]]['sunat'] = ['estado' => $actual === 'anulacion_en_proceso' && ! $this->noRevierte ? 'anulado' : 'aceptado', 'codigo' => '0', 'descripcion' => 'La liquidación ha sido aceptada'];
 
                 return Http::response(['estado' => 'exito', 'datos' => $this->enApi[(int) $m[1]]]);
             }
@@ -186,5 +211,67 @@ class LiquidacionesTest extends TestCase
         $this->llamar('POST', "compras/liquidaciones/{$id}/reintentar")->assertOk();
         $this->assertCount(1, $this->recibidas); // la encontró en la API, no la volvió a crear
         $this->llamar('GET', "compras/liquidaciones/{$id}")->assertJsonPath('data.numero', 'L001-1')->assertJsonPath('data.neto', '985.00');
+    }
+
+    private function abrirCaja(float $monto): void
+    {
+        $caja = app(EmpresaContext::class)->run($this->empresa, fn () => Caja::query()->firstOrFail());
+        $this->llamar('POST', 'caja/turnos', ['caja_id' => $caja->id, 'monto_apertura' => $monto])->assertCreated();
+    }
+
+    public function test_paga_el_neto_al_vendedor_y_ya_no_se_revierte(): void
+    {
+        $id = $this->liquidar()->assertCreated()->json('data.id');
+        $this->llamar('GET', "compras/liquidaciones/{$id}")->assertJsonPath('data.sunat_estado', 'aceptado');
+        $this->abrirCaja(500);
+        $this->llamar('POST', "compras/liquidaciones/{$id}/pagar", ['metodo' => 'efectivo'])->assertJsonValidationErrors('metodo'); // solo hay S/ 500
+        $this->llamar('POST', "compras/liquidaciones/{$id}/pagar", ['metodo' => 'transferencia', 'referencia' => 'OP-001'])->assertOk();
+        $this->llamar('GET', "compras/liquidaciones/{$id}")->assertJsonPath('data.pagos.0.monto', '985.00')->assertJsonPath('data.pagos.0.metodo', 'transferencia');
+        $this->llamar('POST', "compras/liquidaciones/{$id}/pagar", ['metodo' => 'transferencia'])->assertUnprocessable();
+        $this->llamar('POST', "compras/liquidaciones/{$id}/revertir", ['causal' => 'producto', 'motivo' => 'Error en la descripcion'])->assertUnprocessable();
+        $this->assertSame([], $this->reversiones);
+    }
+
+    public function test_revierte_ante_sunat_y_retira_el_stock(): void
+    {
+        $id = $this->liquidar()->assertCreated()->json('data.id');
+        $this->llamar('GET', "compras/liquidaciones/{$id}")->assertJsonPath('data.sunat_estado', 'aceptado');
+
+        // Fuera de plazo: la API no la registra y la mercadería se queda.
+        $this->falla = 'plazo';
+        $this->llamar('POST', "compras/liquidaciones/{$id}/revertir", ['causal' => 'producto', 'motivo' => 'Error en la descripcion'])
+            ->assertUnprocessable()->assertJsonPath('message', fn ($m) => str_contains($m, 'Fuera del plazo'));
+        $this->assertSame(['aceptado', '100.000000'], [LiquidacionCompra::query()->withoutGlobalScopes()->find($id)->sunat_estado, $this->stock()]);
+
+        $this->llamar('POST', "compras/liquidaciones/{$id}/revertir", ['causal' => 'otra', 'motivo' => 'x'])->assertJsonValidationErrors(['causal', 'motivo']);
+        $this->llamar('POST', "compras/liquidaciones/{$id}/revertir", ['causal' => 'producto', 'motivo' => 'Error en la descripcion'])
+            ->assertOk()->assertJsonPath('data.reversion_ticket', 'RR-20261222-001'); // con la cola síncrona ya consultó el estado
+        $this->assertSame(['causal' => 'producto', 'motivo' => 'Error en la descripcion'], $this->reversiones[1]);
+        $this->assertSame('0.000000', $this->stock());
+        Cache::flush();
+        $this->llamar('GET', "compras/liquidaciones/{$id}")->assertJsonPath('data.sunat_estado', 'anulado');
+        $this->assertSame('0.000000', $this->stock());
+    }
+
+    public function test_reporte_de_retenciones_del_periodo(): void
+    {
+        $id = $this->liquidar()->assertCreated()->json('data.id');
+        $this->llamar('GET', "compras/liquidaciones/{$id}")->assertJsonPath('data.sunat_estado', 'aceptado');
+        $periodo = today('America/Lima')->format('Y-m');
+        $this->llamar('GET', "compras/liquidaciones/retenciones?periodo={$periodo}")->assertOk()
+            ->assertJsonPath('data.totales.renta_retenida', 15)->assertJsonPath('data.nota', 'Se declara en el Formulario 617.')
+            ->assertJsonCount(1, 'data.liquidaciones');
+    }
+
+    public function test_reversion_no_registrada_devuelve_la_mercaderia(): void
+    {
+        $id = $this->liquidar()->assertCreated()->json('data.id');
+        $this->llamar('GET', "compras/liquidaciones/{$id}")->assertJsonPath('data.sunat_estado', 'aceptado');
+        $this->noRevierte = true;
+        $this->llamar('POST', "compras/liquidaciones/{$id}/revertir", ['causal' => 'producto', 'motivo' => 'Error en la descripcion'])->assertOk();
+
+        $this->llamar('GET', "compras/liquidaciones/{$id}")->assertJsonPath('data.sunat_estado', 'aceptado')
+            ->assertJsonPath('data.envio_error', fn ($e) => str_contains($e, 'sigue vigente'));
+        $this->assertSame('100.000000', $this->stock());
     }
 }

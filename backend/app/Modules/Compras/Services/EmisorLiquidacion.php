@@ -17,7 +17,7 @@ use App\Models\Serie;
  */
 final class EmisorLiquidacion
 {
-    public function __construct(private readonly SunatApiFactory $factory) {}
+    public function __construct(private readonly SunatApiFactory $factory, private readonly RegistrarLiquidacion $liquidaciones) {}
 
     public function api(): LiquidacionApi
     {
@@ -140,10 +140,21 @@ final class EmisorLiquidacion
         $mensaje = data_get($d, 'sunat.descripcion');
         $t = is_array($d['totales'] ?? null) ? $d['totales'] : [];
         $monto = fn (string $k, ?string $actual) => is_numeric($t[$k] ?? null) ? number_format((float) $t[$k], 2, '.', '') : $actual;
+        $nuevo = match ($estado) {
+            LiquidacionCompra::ACEPTADO, LiquidacionCompra::RECHAZADO, LiquidacionCompra::ANULADO => $estado,
+            'anulacion_en_proceso' => LiquidacionCompra::ANULANDO,
+            default => LiquidacionCompra::ENVIADO, // un estado desconocido no se da por definitivo: se sigue consultando
+        };
+        if ($l->sunat_estado === LiquidacionCompra::ANULANDO && $nuevo === LiquidacionCompra::ACEPTADO) {
+            // SUNAT no tomó la reversión (o nunca llegó): sigue vigente y la mercadería vuelve al almacén.
+            $this->liquidaciones->reponer($l, 'SUNAT no registró la reversión: la liquidación sigue vigente.');
+
+            return;
+        }
         $l->update([
             'api_id' => $l->api_id ?? (int) $d['id'],
             'correlativo' => is_numeric($d['correlativo'] ?? null) ? (int) $d['correlativo'] : $l->correlativo,
-            'sunat_estado' => in_array($estado, [LiquidacionCompra::ACEPTADO, LiquidacionCompra::RECHAZADO], true) ? $estado : LiquidacionCompra::ENVIADO,
+            'sunat_estado' => $nuevo,
             'sunat_codigo' => is_scalar($codigo) ? mb_substr((string) $codigo, 0, 10) : $l->sunat_codigo,
             'sunat_mensaje' => is_string($mensaje) ? mb_substr($mensaje, 0, 500) : $l->sunat_mensaje,
             // Los montos que valen son los de la API: ella calcula IGV y retenciones.

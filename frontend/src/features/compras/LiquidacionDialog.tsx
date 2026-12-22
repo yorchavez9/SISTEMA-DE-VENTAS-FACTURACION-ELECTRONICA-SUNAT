@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { FileDownIcon, Loader2Icon } from 'lucide-react'
-import { enCursoLiquidacion, ESTADOS_LIQUIDACION, liquidacionesApi, liquidacionesKeys } from './liquidacionesApi'
+import { CAUSALES_REVERSION, enCursoLiquidacion, ESTADOS_LIQUIDACION, liquidacionesApi, liquidacionesKeys } from './liquidacionesApi'
+import { PagarLiquidacionDialog, RevertirLiquidacionDialog } from './LiquidacionAcciones'
+import { METODOS, type Metodo } from '@/features/caja/api'
 import { abrirEnPestana, guardarArchivo } from '@/features/ventas/api'
 import { inventarioKeys } from '@/features/inventario/api'
 import { useSesion } from '@/features/auth/sesion-context'
@@ -22,6 +24,7 @@ export function LiquidacionDialog({ id, onCerrar }: { id: number; onCerrar: () =
   const qc = useQueryClient()
   const [bajando, setBajando] = useState<string | null>(null)
   const [descartar, setDescartar] = useState(false)
+  const [abierto, setAbierto] = useState<'pagar' | 'revertir' | null>(null)
   const q = useQuery({
     queryKey: liquidacionesKeys.detalle(id),
     queryFn: () => liquidacionesApi.ver(id),
@@ -90,6 +93,15 @@ export function LiquidacionDialog({ id, onCerrar }: { id: number; onCerrar: () =
               <Dato titulo="Ingresó al almacén">{l.almacen.nombre}</Dato>
               {l.usuario && <Dato titulo="Emitida por">{`${l.usuario.name} · ${formatFecha(l.fecha_emision)}`}</Dato>}
               {l.observacion && <Dato titulo="Observación">{l.observacion}</Dato>}
+              {l.pagos.map((p) => (
+                <Dato
+                  key={p.id}
+                  titulo="Pagado al vendedor"
+                >{`${formatMoneda(p.monto)} · ${METODOS[p.metodo as Metodo] ?? p.metodo}${p.referencia ? ` · ${p.referencia}` : ''} · ${formatFecha(p.created_at)}`}</Dato>
+              ))}
+              {l.reversion_causal && (
+                <Dato titulo="Reversión">{`${CAUSALES_REVERSION[l.reversion_causal]}: ${l.reversion_motivo ?? ''}${l.reversion_ticket ? ` (${l.reversion_ticket})` : ''}`}</Dato>
+              )}
             </dl>
 
             <Table>
@@ -123,6 +135,16 @@ export function LiquidacionDialog({ id, onCerrar }: { id: number; onCerrar: () =
             </dl>
 
             <div className="flex flex-wrap justify-end gap-2">
+              {l.sunat_estado === 'aceptado' && l.pagos.length === 0 && puede('compras.anular') && (
+                <Button variant="outline" size="sm" onClick={() => setAbierto('revertir')}>
+                  Revertir
+                </Button>
+              )}
+              {l.sunat_estado === 'aceptado' && l.pagos.length === 0 && l.neto !== null && puede('cuentas.pagar') && (
+                <Button size="sm" onClick={() => setAbierto('pagar')}>
+                  Pagar al vendedor
+                </Button>
+              )}
               {puede('compras.anular') && descartable && (
                 <Button variant="outline" size="sm" onClick={() => setDescartar(true)}>
                   Descartar
@@ -154,6 +176,8 @@ export function LiquidacionDialog({ id, onCerrar }: { id: number; onCerrar: () =
             </div>
           </div>
         )}
+        {l && abierto === 'pagar' && <PagarLiquidacionDialog l={l} onCerrar={() => setAbierto(null)} />}
+        {l && abierto === 'revertir' && <RevertirLiquidacionDialog l={l} onCerrar={() => setAbierto(null)} />}
         <ConfirmDialog
           abierto={descartar}
           onAbiertoChange={setDescartar}

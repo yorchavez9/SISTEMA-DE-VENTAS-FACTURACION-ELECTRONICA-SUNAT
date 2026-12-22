@@ -17,7 +17,7 @@ class CajaMovimiento extends Model
 
     protected $table = 'caja_movimientos';
 
-    protected $fillable = ['caja_turno_id', 'tipo', 'origen', 'metodo', 'cuenta_bancaria_id', 'monto', 'importe_documento', 'concepto', 'referencia', 'comprobante_id', 'compra_id', 'user_id'];
+    protected $fillable = ['caja_turno_id', 'tipo', 'origen', 'metodo', 'cuenta_bancaria_id', 'monto', 'importe_documento', 'concepto', 'referencia', 'comprobante_id', 'compra_id', 'liquidacion_compra_id', 'user_id'];
 
     /** Lo que no es efectivo va a la cuenta bancaria de su medio, si hay una configurada. */
     protected static function booted(): void
