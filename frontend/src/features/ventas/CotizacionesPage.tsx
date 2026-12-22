@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { PlusIcon, PrinterIcon } from 'lucide-react'
+import { FileTextIcon, PlusIcon, PrinterIcon } from 'lucide-react'
 import { toast } from 'sonner'
-import { cotizacionesApi, SITUACIONES, ventasKeys, type Cotizacion, type CotizacionDetalle, type Situacion } from './api'
+import { cotizacionesApi, SITUACIONES, ventasKeys, type Cotizacion, type CotizacionDetalle, type EstadoCotizacion, type Situacion } from './api'
+import { RegistroApi } from './RegistroApi'
 import { ResumenTotales } from './ResumenTotales'
+import { mostrarDocumento } from '@/features/documentos/visor'
 import { useSesion } from '@/features/auth/sesion-context'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
@@ -122,12 +124,15 @@ export function CotizacionesPage() {
   )
 }
 
+/** Rechazada tiene su propio botón (con confirmación y otro permiso). */
+const CAMBIOS_DE_ESTADO: EstadoCotizacion[] = ['borrador', 'enviada', 'aceptada', 'vencida']
+
 function CotizacionDialog({ id, onCerrar }: { id: number; onCerrar: () => void }) {
   const { puede } = useSesion()
   const queryClient = useQueryClient()
   const q = useQuery({ queryKey: ventasKeys.cotizacion(id), queryFn: () => cotizacionesApi.ver(id), staleTime: 0 })
   const estado = useMutation({
-    mutationFn: (e: 'pendiente' | 'aceptada' | 'descartada') => cotizacionesApi.estado(id, e),
+    mutationFn: (e: EstadoCotizacion) => cotizacionesApi.estado(id, e),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ventasKeys.cotizaciones })
       queryClient.invalidateQueries({ queryKey: ventasKeys.cotizacion(id) })
@@ -136,7 +141,7 @@ function CotizacionDialog({ id, onCerrar }: { id: number; onCerrar: () => void }
     onError: (e) => toast.error(mensajeError(e)),
   })
   const c = q.data
-  const abierta = c && c.situacion !== 'facturada' && c.situacion !== 'descartada'
+  const abierta = c && c.situacion !== 'facturada' && c.situacion !== 'rechazada'
   const vigente = abierta && c.situacion !== 'vencida'
 
   return (
@@ -162,39 +167,50 @@ function CotizacionDialog({ id, onCerrar }: { id: number; onCerrar: () => void }
                 </Link>
               )}
               <span className="flex-1" />
-              <Button size="sm" variant="outline" asChild>
-                <Link to={`/ventas/cotizaciones/${c.id}/imprimir`} target="_blank">
-                  <PrinterIcon />
-                  Imprimir o PDF
-                </Link>
-              </Button>
+              {c.api_id !== null ? (
+                <Button size="sm" variant="outline" onClick={() => mostrarDocumento({ tipo: 'cotizacion', id: c.id })}>
+                  <FileTextIcon />
+                  Ver PDF
+                </Button>
+              ) : (
+                <Button size="sm" variant="outline" asChild>
+                  <Link to={`/ventas/cotizaciones/${c.id}/imprimir`} target="_blank">
+                    <PrinterIcon />
+                    Imprimir
+                  </Link>
+                </Button>
+              )}
               {abierta && puede('cotizaciones.editar') && (
                 <Button size="sm" variant="outline" asChild>
                   <Link to={`/ventas/cotizaciones/${c.id}/editar`}>{vigente ? 'Editar' : 'Renovar'}</Link>
                 </Button>
               )}
-              {vigente && puede('cotizaciones.editar') && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={estado.isPending}
-                  onClick={() => estado.mutate(c.situacion === 'aceptada' ? 'pendiente' : 'aceptada')}
-                >
-                  {c.situacion === 'aceptada' ? 'Volver a pendiente' : 'El cliente aceptó'}
-                </Button>
+              {abierta && puede('cotizaciones.editar') && (
+                <Select value={c.estado} onValueChange={(e) => estado.mutate(e as EstadoCotizacion)} disabled={estado.isPending}>
+                  <SelectTrigger size="sm" className="w-36" aria-label="Estado de la cotización">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {CAMBIOS_DE_ESTADO.map((e) => (
+                      <SelectItem key={e} value={e}>
+                        {SITUACIONES[e].titulo}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               )}
               {abierta && puede('cotizaciones.anular') && (
                 <ConfirmDialog
                   trigger={
                     <Button size="sm" variant="outline">
-                      Descartar
+                      Rechazada
                     </Button>
                   }
-                  titulo={`¿Descartar la cotización ${c.numero}?`}
+                  titulo={`¿El cliente rechazó la cotización ${c.numero}?`}
                   descripcion="Ya no se podrá editar ni facturar. Esta acción no se puede deshacer."
-                  textoConfirmar="Descartar"
+                  textoConfirmar="Marcar rechazada"
                   destructivo
-                  onConfirmar={() => estado.mutateAsync('descartada').catch(() => {})}
+                  onConfirmar={() => estado.mutateAsync('rechazada').catch(() => {})}
                 />
               )}
               {vigente && puede('ventas.crear') && (
@@ -203,6 +219,13 @@ function CotizacionDialog({ id, onCerrar }: { id: number; onCerrar: () => void }
                 </Button>
               )}
             </div>
+            <RegistroApi
+              registrado={c.api_id !== null}
+              error={c.api_error}
+              puedeReintentar={puede('cotizaciones.editar')}
+              reintentar={() => cotizacionesApi.registrar(c.id)}
+              invalidar={[ventasKeys.cotizaciones, ventasKeys.cotizacion(id)]}
+            />
             <div className="min-w-0">
               <DataTable datos={c.items} columns={columnasItems} porPagina={false} />
             </div>

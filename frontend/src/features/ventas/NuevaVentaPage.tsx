@@ -324,11 +324,11 @@ function Formulario({ opciones: o, correccion: c, cotizacion, conNota = false, n
       queryClient.invalidateQueries({ queryKey: inventarioKeys.todo })
       queryClient.invalidateQueries({ queryKey: cajaKeys.todo })
       toast.success(`${TIPOS_COMPROBANTE[guardado.tipo_comprobante]} ${guardado.numero} ${c ? 'corregida' : 'registrada'}.`)
-      if (interna) navigate(`/ventas/notas-venta?ver=${guardado.id}`)
+      if (interna && guardado.nota_venta_api_id == null) navigate(`/ventas/notas-venta?ver=${guardado.id}`) // sin registrar: el detalle dice por qué
       else {
         // Apenas se emite, su representación impresa.
-        mostrarDocumento({ tipo: 'venta', id: guardado.id })
-        navigate('/ventas/comprobantes')
+        mostrarDocumento(interna ? { tipo: 'nota_venta', id: guardado.id } : { tipo: 'venta', id: guardado.id })
+        navigate(interna ? '/ventas/notas-venta' : '/ventas/comprobantes')
       }
     } catch (e) {
       // Rechazada: al corregir es otra venta. Sin respuesta (o error 5xx) se conserva la clave, para no vender dos veces.

@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 
 /** Documento que muestra el visor global. Retenciones y percepciones no tienen consulta propia: llegan con su número. */
 export type DocumentoVisor =
-  | { tipo: 'venta' | 'guia' | 'liquidacion'; id: number }
+  | { tipo: 'venta' | 'guia' | 'liquidacion' | 'cotizacion' | 'nota_venta'; id: number }
   | { tipo: 'retencion' | 'percepcion'; id: number; numero: string; estado?: { titulo: string; variante: 'default' | 'secondary' | 'outline' | 'destructive' } }
 
 let actual: DocumentoVisor | null = null

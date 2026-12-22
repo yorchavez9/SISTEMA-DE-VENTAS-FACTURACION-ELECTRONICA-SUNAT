@@ -7,12 +7,15 @@ use App\Core\Tenancy\EmpresaContext;
 use App\Http\Controllers\Controller;
 use App\Models\Cotizacion;
 use App\Models\ListaPrecio;
+use App\Modules\Ventas\Http\Support\PdfInterno;
 use App\Modules\Ventas\Services\Cotizaciones;
 use App\Modules\Ventas\Services\PreparadorVenta;
+use App\Modules\Ventas\Services\RegistroInterno;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Http\Response;
 use Illuminate\Validation\Rule;
 
 final class CotizacionController extends Controller
@@ -60,10 +63,25 @@ final class CotizacionController extends Controller
 
     public function estado(Request $request, int $id): JsonResponse
     {
-        $estado = $request->validate(['estado' => ['required', Rule::in(['pendiente', 'aceptada', 'descartada'])]])['estado'];
-        abort_unless($request->user()->can($estado === 'descartada' ? 'cotizaciones.anular' : 'cotizaciones.editar'), 403);
+        $estado = $request->validate(['estado' => ['required', Rule::in(Cotizacion::ESTADOS)]])['estado'];
+        abort_unless($request->user()->can($estado === 'rechazada' ? 'cotizaciones.anular' : 'cotizaciones.editar'), 403);
 
         return $this->responder($this->cotizaciones->cambiarEstado($id, $estado)->id);
+    }
+
+    /** Reintenta registrarla en la API (o actualizarla) después de un fallo. */
+    public function registrar(int $id): JsonResponse
+    {
+        return $this->responder($this->cotizaciones->registrar(Cotizacion::query()->findOrFail($id))->id);
+    }
+
+    /** PDF que genera la API. También lo abre quien va a facturarla. */
+    public function pdf(Request $request, int $id, RegistroInterno $registro): Response
+    {
+        abort_unless($request->user()->canAny(['cotizaciones.ver', 'ventas.crear']), 403);
+        $c = Cotizacion::query()->findOrFail($id);
+
+        return PdfInterno::responder($request, $registro, $c, "COT-{$c->numero}");
     }
 
     private function responder(int $id, int $codigo = 200): JsonResponse

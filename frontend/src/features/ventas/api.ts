@@ -122,6 +122,9 @@ export interface Comprobante extends Totales {
   almacen_id: number
   /** Número que tenía como nota de venta. */
   nota_venta: number | null
+  /** La nota de venta en la API; null si aún no se registró (nota_venta_api_error dice por qué). */
+  nota_venta_api_id?: number | null
+  nota_venta_api_error?: string | null
   /** Solo en notas de venta. */
   empresa?: { ruc: string; razon_social: string; nombre_comercial: string | null; direccion: string | null; telefono: string | null }
   tercero_id: number | null
@@ -246,6 +249,8 @@ export const ventasApi = {
     (await http.post<{ data: Comprobante }>('/ventas/comprobantes', input, { headers: { 'Idempotency-Key': clave } })).data.data,
   notaVenta: async (input: unknown, clave: string) =>
     (await http.post<{ data: Comprobante }>('/ventas/notas-venta', input, { headers: { 'Idempotency-Key': clave } })).data.data,
+  registrarNotaVenta: async (id: number) => (await http.post<{ data: Comprobante }>(`/ventas/notas-venta/${id}/registrar`)).data.data,
+  pdfNotaVenta: (id: number, formato?: string) => pedirArchivo(`/ventas/notas-venta/${id}/pdf`, formato),
   convertir: async (id: number, input: unknown) => (await http.post<{ data: Comprobante }>(`/ventas/notas-venta/${id}/convertir`, input)).data.data,
   listar: async (params: ListParams) => (await http.get<Paginated<Comprobante>>('/ventas/comprobantes', { params })).data,
   ver: async (id: number) => (await http.get<{ data: Comprobante }>(`/ventas/comprobantes/${id}`)).data.data,
@@ -301,14 +306,17 @@ export function cobradoPorMetodo(c: Pick<Comprobante, 'cobros'>) {
   return [...neto].filter(([, x]) => x.centimos !== 0).map(([metodo, x]) => ({ metodo, monto: (x.centimos / 100).toFixed(2), referencia: x.referencia }))
 }
 
-export type Situacion = 'pendiente' | 'aceptada' | 'vencida' | 'facturada' | 'descartada'
+/** Los 5 estados de la API; facturada la agrega el sistema. */
+export type EstadoCotizacion = 'borrador' | 'enviada' | 'aceptada' | 'rechazada' | 'vencida'
+export type Situacion = EstadoCotizacion | 'facturada'
 
 export const SITUACIONES: Record<Situacion, { titulo: string; variante: 'default' | 'secondary' | 'outline' | 'destructive' }> = {
-  pendiente: { titulo: 'Pendiente', variante: 'outline' },
+  borrador: { titulo: 'Borrador', variante: 'outline' },
+  enviada: { titulo: 'Enviada', variante: 'outline' },
   aceptada: { titulo: 'Aceptada', variante: 'default' },
+  rechazada: { titulo: 'Rechazada', variante: 'secondary' },
   vencida: { titulo: 'Vencida', variante: 'destructive' },
   facturada: { titulo: 'Facturada', variante: 'secondary' },
-  descartada: { titulo: 'Descartada', variante: 'secondary' },
 }
 
 export interface Cotizacion extends Omit<Totales, 'detraccion'> {
@@ -317,6 +325,10 @@ export interface Cotizacion extends Omit<Totales, 'detraccion'> {
   fecha: string
   valida_hasta: string
   situacion: Situacion
+  estado: EstadoCotizacion
+  /** Id en la API; null si aún no se registró (api_error dice por qué). */
+  api_id: number | null
+  api_error: string | null
   tercero_id: number | null
   cliente_tipo_doc: string
   cliente_num_doc: string
@@ -343,8 +355,9 @@ export const cotizacionesApi = {
         ? http.put<{ data: CotizacionDetalle }>(`/cotizaciones/${id}`, input)
         : http.post<{ data: CotizacionDetalle }>('/cotizaciones', input, { headers: { 'Idempotency-Key': clave } }))
     ).data.data,
-  estado: async (id: number, estado: 'pendiente' | 'aceptada' | 'descartada') =>
-    (await http.patch<{ data: CotizacionDetalle }>(`/cotizaciones/${id}/estado`, { estado })).data.data,
+  estado: async (id: number, estado: EstadoCotizacion) => (await http.patch<{ data: CotizacionDetalle }>(`/cotizaciones/${id}/estado`, { estado })).data.data,
+  registrar: async (id: number) => (await http.post<{ data: CotizacionDetalle }>(`/cotizaciones/${id}/registrar`)).data.data,
+  pdf: (id: number, formato?: string) => pedirArchivo(`/cotizaciones/${id}/pdf`, formato),
 }
 
 export const resumenesApi = {

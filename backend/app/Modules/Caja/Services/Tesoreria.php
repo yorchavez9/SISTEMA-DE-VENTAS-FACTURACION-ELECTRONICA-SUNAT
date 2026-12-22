@@ -288,7 +288,7 @@ final class Tesoreria
     }
 
     /** @return array<string, BigDecimal> neto cobrado por medio de pago, sin los que quedaron en cero */
-    private function cobrado(Comprobante $c): array
+    public function cobrado(Comprobante $c): array
     {
         return $this->neto($c->cobros()->get());
     }

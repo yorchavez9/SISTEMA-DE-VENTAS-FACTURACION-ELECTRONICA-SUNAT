@@ -20,6 +20,7 @@ use App\Models\TipoCambio;
 use App\Modules\Caja\Services\Tesoreria;
 use App\Modules\Catalogo\Services\ImagenProducto;
 use App\Modules\Organizacion\Support\AlmacenesPermitidos;
+use App\Modules\Ventas\Http\Support\PdfInterno;
 use App\Modules\Ventas\Jobs\EmitirComprobante;
 use App\Modules\Ventas\Mail\ComprobanteMail;
 use App\Modules\Ventas\Services\Anticipos;
@@ -27,6 +28,7 @@ use App\Modules\Ventas\Services\EmisorSunat;
 use App\Modules\Ventas\Services\NotasCredito;
 use App\Modules\Ventas\Services\PreparadorVenta;
 use App\Modules\Ventas\Services\RegistrarVenta;
+use App\Modules\Ventas\Services\RegistroInterno;
 use App\Modules\Ventas\Services\ResumenBoletas;
 use Brick\Math\BigDecimal;
 use Illuminate\Http\JsonResponse;
@@ -163,6 +165,26 @@ final class ComprobanteController extends Controller
     public function notaVenta(Request $request, RegistrarVenta $registrar): JsonResponse
     {
         return response()->json(['data' => $registrar->emitir($request->all(), $request->user(), interna: true)], 201);
+    }
+
+    /** Reintenta registrar la nota de venta (y sus pagos) en la API después de un fallo. */
+    public function registrarNotaVenta(int $id, RegistroInterno $registro): JsonResponse
+    {
+        $c = Comprobante::query()->findOrFail($id);
+        abort_unless($c->nota_venta !== null && $c->estado === 'emitido' && ($c->tipo_comprobante === Comprobante::NOTA_VENTA || $c->nota_venta_api_id !== null), 422,
+            'Solo se registra una nota de venta vigente.');
+        $registro->notaVenta($c);
+
+        return response()->json(['data' => $this->cargar($id)]);
+    }
+
+    /** PDF de la nota de venta que genera la API (también después de convertirla: es el documento que se entregó). */
+    public function pdfNotaVenta(Request $request, int $id, RegistroInterno $registro): Response
+    {
+        $c = Comprobante::query()->findOrFail($id);
+        abort_if($c->nota_venta === null, 404);
+
+        return PdfInterno::responder($request, $registro, $c, "NV-{$c->nota_venta}");
     }
 
     public function convertir(Request $request, int $id, RegistrarVenta $registrar): JsonResponse

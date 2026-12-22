@@ -79,7 +79,7 @@ export function CotizacionFormPage() {
   const opciones = useQuery({ queryKey: [...ventasKeys.cotizaciones, 'opciones'], queryFn: cotizacionesApi.opciones })
   const q = useQuery({ queryKey: ventasKeys.cotizacion(id ?? 0), queryFn: () => cotizacionesApi.ver(id ?? 0), enabled: id !== null, staleTime: 0 })
   const error = opciones.error ?? q.error
-  const cerrada = q.data && (q.data.situacion === 'facturada' || q.data.situacion === 'descartada')
+  const cerrada = q.data && (q.data.situacion === 'facturada' || q.data.situacion === 'rechazada')
 
   return (
     <>

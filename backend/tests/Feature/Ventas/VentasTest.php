@@ -59,6 +59,18 @@ class VentasTest extends TestCase
     /** @var array<int, array<string, mixed>> comprobantes que "tiene" la API simulada */
     private array $enApi = [];
 
+    /** @var array{cotizaciones: array<int, array<string, mixed>>, notas-venta: array<int, array<string, mixed>>} documentos internos en la API simulada */
+    private array $internos = ['cotizaciones' => [], 'notas-venta' => []];
+
+    /** @var array<int, array<int, array<string, mixed>>> pagos por nota de venta en la API simulada */
+    private array $pagosNv = [];
+
+    /** @var list<string> formatos pedidos al PDF interno */
+    private array $pdfInternos = [];
+
+    /** La API beta respondió 500 al crear documentos internos. */
+    private bool $internosCaidos = false;
+
     /** @var list<array<string, mixed>> comprobantes de percepción recibidos */
     private array $percepciones = [];
 
@@ -169,6 +181,9 @@ class VentasTest extends TestCase
         Http::preventStrayRequests();
         Http::fake(function (Request $r) {
             $ruta = Str::after(parse_url($r->url(), PHP_URL_PATH), '/api/v1');
+            if (preg_match('#^/(cotizaciones|notas-venta)(?:/(\d+))?(/estado|/pdf|/pagos)?(?:/(\d+))?$#', $ruta, $m)) {
+                return $this->internoSimulado($r, $m[1], isset($m[2]) && $m[2] !== '' ? (int) $m[2] : null, $m[3] ?? '', isset($m[4]) ? (int) $m[4] : null);
+            }
             if ($r->method() === 'POST' && in_array($ruta, ['/facturas', '/boletas', '/notas-credito', '/notas-debito'], true)) {
                 $d = $r->data();
                 $this->recibidos[] = $d;
@@ -1339,6 +1354,89 @@ class VentasTest extends TestCase
         $this->llamar('GET', "caja/turnos/{$turno}")->assertJsonPath('data.resumen.efectivo', '10.00');
     }
 
+    private function internoSimulado(Request $r, string $recurso, ?int $id, string $sub, ?int $pagoId): mixed
+    {
+        $d = $r->data();
+        if ($r->method() === 'POST' && $id === null) {
+            if ($this->internosCaidos) {
+                return Http::response(['estado' => 'error', 'mensaje' => 'Error al crear '.($recurso === 'cotizaciones' ? 'cotización.' : 'nota de venta.')], 500);
+            }
+            $nuevo = 500 + count($this->internos[$recurso]);
+            $this->internos[$recurso][$nuevo] = [...$d, 'id' => $nuevo, 'estado' => 'borrador'];
+
+            return Http::response(['estado' => 'exito', 'datos' => $this->internos[$recurso][$nuevo]], 201);
+        }
+        abort_unless(isset($this->internos[$recurso][$id]), 404);
+        if ($sub === '/estado') {
+            $this->internos[$recurso][$id]['estado'] = $d['estado'];
+        } elseif ($sub === '/pdf') {
+            $this->pdfInternos[] = $r->data()['format'] ?? '';
+
+            return Http::response('%PDF-interno', 200, ['Content-Type' => 'application/pdf']);
+        } elseif ($sub === '/pagos' && $r->method() === 'POST') {
+            $pago = 900 + array_sum(array_map('count', $this->pagosNv)) + count($this->pagosNv);
+            $this->pagosNv[$id][$pago] = [...$d, 'id' => $pago];
+
+            return Http::response(['estado' => 'exito', 'datos' => $this->pagosNv[$id][$pago]], 201);
+        } elseif ($sub === '/pagos' && $r->method() === 'DELETE') {
+            unset($this->pagosNv[$id][$pagoId]);
+        } elseif ($r->method() === 'PUT') {
+            $this->internos[$recurso][$id] = [...$this->internos[$recurso][$id], ...$d];
+        }
+
+        return Http::response(['estado' => 'exito', 'datos' => $this->internos[$recurso][$id]]);
+    }
+
+    public function test_cotizacion_y_nota_de_venta_se_registran_en_la_api_con_estado_pagos_y_pdf(): void
+    {
+        // Cotización: se registra al crearla, con el cuerpo de la colección (carpeta 21).
+        $id = $this->cotizar()->assertCreated()->assertJsonPath('data.api_id', 500)->assertJsonPath('data.api_error', null)->json('data.id');
+        $this->assertSame([
+            'fecha_emision' => today()->toDateString(), 'fecha_validez' => today()->addDays(7)->toDateString(), 'tipo_moneda' => 'PEN',
+            'cliente' => ['tipo_doc' => '6', 'num_doc' => $this->cliente->num_doc, 'razon_social' => 'CLIENTE SAC'],
+            'items' => [['codigo' => $this->producto->sku, 'descripcion' => $this->producto->nombre, 'unidad' => 'NIU', 'cantidad' => 2.0, 'precio_unitario' => 11.8, 'tip_afe_igv' => '10']],
+            'observacion' => 'Entrega inmediata', 'id' => 500, 'estado' => 'borrador',
+        ], $this->internos['cotizaciones'][500]);
+
+        // Estado y edición viajan a la API; editarla la devuelve a borrador.
+        $this->llamar('PATCH', "cotizaciones/{$id}/estado", ['estado' => 'enviada'])->assertOk()->assertJsonPath('data.situacion', 'enviada');
+        $this->assertSame('enviada', $this->internos['cotizaciones'][500]['estado']);
+        $this->llamar('PATCH', "cotizaciones/{$id}/estado", ['estado' => 'pendiente'])->assertJsonValidationErrors('estado');
+        $this->llamar('PUT', "cotizaciones/{$id}", ['valida_hasta' => today()->addDays(9)->toDateString(), 'items' => [['producto_id' => $this->producto->id, 'cantidad' => 1, 'precio_unitario' => 11.80]]])
+            ->assertOk()->assertJsonPath('data.situacion', 'borrador');
+        $this->assertSame([today()->addDays(9)->toDateString(), 1.0, 'borrador'], [$this->internos['cotizaciones'][500]['fecha_validez'], $this->internos['cotizaciones'][500]['items'][0]['cantidad'], $this->internos['cotizaciones'][500]['estado']]);
+        $this->get("/api/cotizaciones/{$id}/pdf?formato=ticket-80", $this->headersEmpresa($this->empresa))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->llamar('GET', "cotizaciones/{$id}/pdf?formato=carta")->assertJsonValidationErrors('formato');
+
+        // Facturarla la marca aceptada también en la API.
+        $this->vender(['cotizacion_id' => $id])->assertCreated();
+        $this->assertSame('aceptada', $this->internos['cotizaciones'][500]['estado']);
+
+        // Si la API falla, la cotización igual queda guardada y se reintenta.
+        $this->internosCaidos = true;
+        $otra = $this->cotizar()->assertCreated()->assertJsonPath('data.api_id', null)->assertJsonPath('data.api_error', 'Error al crear cotización.')->json('data.id');
+        $this->llamar('GET', "cotizaciones/{$otra}/pdf")->assertUnprocessable();
+        $this->internosCaidos = false;
+        $this->llamar('POST', "cotizaciones/{$otra}/registrar")->assertOk()->assertJsonPath('data.api_id', 501)->assertJsonPath('data.api_error', null);
+
+        // Nota de venta (carpeta 22): se registra con sus pagos, que siguen a la caja.
+        $this->abrirCaja();
+        $nv = $this->notaVenta(self::pagos(['yape' => 20, 'efectivo' => 3.60]))->assertCreated()->assertJsonPath('data.nota_venta_api_id', 500)->json('data.id');
+        $this->assertSame(['Contado', 'PEN', 2.0], [$this->internos['notas-venta'][500]['forma_pago'], $this->internos['notas-venta'][500]['tipo_moneda'], (float) $this->internos['notas-venta'][500]['items'][0]['cantidad']]);
+        $pagos = fn () => collect($this->pagosNv[500] ?? [])->mapWithKeys(fn ($p) => [$p['metodo'] => $p['monto']])->sortKeys()->all();
+        $this->assertEquals(['efectivo' => 3.6, 'yape' => 20], $pagos());
+        $this->get("/api/ventas/notas-venta/{$nv}/pdf?formato=a5", $this->headersEmpresa($this->empresa))->assertOk();
+        $this->assertSame(['ticket-80', 'a5'], $this->pdfInternos);
+
+        $this->llamar('POST', "ventas/comprobantes/{$nv}/anular")->assertOk();
+        $this->assertSame([], $pagos(), 'anulada y devuelto el dinero, no quedan pagos');
+
+        // Convertida en factura: la API anota en qué se convirtió.
+        $otraNv = $this->notaVenta(self::pagos(['yape' => 23.60]))->assertCreated()->json('data.id');
+        $this->convertir($otraNv)->assertOk();
+        $this->assertSame('NV-2 convertida en F001-7', $this->internos['notas-venta'][501]['observacion']);
+    }
+
     private function cotizar(array $extra = [], ?User $user = null)
     {
         return $this->llamar('POST', 'cotizaciones', [
@@ -1349,7 +1447,7 @@ class VentasTest extends TestCase
 
     public function test_cotizacion_se_factura_una_vez_y_se_libera_al_anular_la_venta(): void
     {
-        $id = $this->cotizar()->assertCreated()->assertJsonPath('data.numero', 1)->assertJsonPath('data.total', '23.60')->assertJsonPath('data.situacion', 'pendiente')
+        $id = $this->cotizar()->assertCreated()->assertJsonPath('data.numero', 1)->assertJsonPath('data.total', '23.60')->assertJsonPath('data.situacion', 'borrador')
             ->assertJsonPath('data.cliente_nombre', 'CLIENTE SAC')->assertJsonPath('data.empresa.ruc', '20100000001')->json('data.id');
         $this->cotizar(['tercero_id' => null])->assertCreated()->assertJsonPath('data.numero', 2)->assertJsonPath('data.cliente_nombre', 'CONSUMIDOR FINAL');
         $this->assertSame(10.0, $this->hay($this->producto), 'no reserva stock');
@@ -1362,9 +1460,9 @@ class VentasTest extends TestCase
         $this->llamar('GET', "cotizaciones/{$id}")->assertJsonPath('data.situacion', 'facturada')->assertJsonPath('data.comprobante.numero', 'F001-6');
         $this->llamar('GET', "ventas/comprobantes/{$venta}")->assertJsonPath('data.cotizacion.numero', 1);
         $this->vender(['cotizacion_id' => $id])->assertJsonValidationErrors(['cotizacion_id' => 'F001-6']);
-        $this->llamar('PATCH', "cotizaciones/{$id}/estado", ['estado' => 'descartada'])->assertUnprocessable();
+        $this->llamar('PATCH', "cotizaciones/{$id}/estado", ['estado' => 'rechazada'])->assertUnprocessable();
         $this->llamar('GET', 'cotizaciones?situacion=facturada')->assertJsonCount(1, 'data');
-        $this->llamar('GET', 'cotizaciones?situacion=pendiente')->assertJsonCount(1, 'data');
+        $this->llamar('GET', 'cotizaciones?situacion=borrador')->assertJsonCount(1, 'data');
 
         $this->llamar('POST', "ventas/comprobantes/{$venta}/anular")->assertOk();
         $this->vender(['cotizacion_id' => $id])->assertCreated();
@@ -1378,11 +1476,11 @@ class VentasTest extends TestCase
         $this->llamar('GET', 'cotizaciones?situacion=vencida')->assertJsonCount(1, 'data')->assertJsonPath('data.0.situacion', 'vencida');
         $this->vender(['cotizacion_id' => $id])->assertJsonValidationErrors(['cotizacion_id' => 'venció']);
         $datos = ['tercero_id' => null, 'valida_hasta' => today()->addDay()->toDateString(), 'items' => [['producto_id' => $this->producto->id, 'cantidad' => 3, 'precio_unitario' => 11.80]]];
-        $this->llamar('PUT', "cotizaciones/{$id}", $datos)->assertOk()->assertJsonPath('data.total', '35.40')->assertJsonCount(1, 'data.items')->assertJsonPath('data.situacion', 'pendiente');
+        $this->llamar('PUT', "cotizaciones/{$id}", $datos)->assertOk()->assertJsonPath('data.total', '35.40')->assertJsonCount(1, 'data.items')->assertJsonPath('data.situacion', 'borrador');
 
         $vendedor = $this->crearUsuarioConRol($this->empresa, 'Vendedor');
-        $this->llamar('PATCH', "cotizaciones/{$id}/estado", ['estado' => 'descartada'], $vendedor)->assertForbidden();
-        $this->llamar('PATCH', "cotizaciones/{$id}/estado", ['estado' => 'descartada'])->assertOk();
+        $this->llamar('PATCH', "cotizaciones/{$id}/estado", ['estado' => 'rechazada'], $vendedor)->assertForbidden();
+        $this->llamar('PATCH', "cotizaciones/{$id}/estado", ['estado' => 'rechazada'])->assertOk();
         $this->llamar('PUT', "cotizaciones/{$id}", $datos)->assertUnprocessable();
         $this->vender(['cotizacion_id' => $id])->assertJsonValidationErrors('cotizacion_id');
 

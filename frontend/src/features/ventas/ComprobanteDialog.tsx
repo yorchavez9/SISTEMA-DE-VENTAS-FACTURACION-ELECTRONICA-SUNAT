@@ -29,6 +29,7 @@ import {
   ventasKeys,
   type Comprobante,
 } from './api'
+import { RegistroApi } from './RegistroApi'
 import { ResumenTotales } from './ResumenTotales'
 import { cajaKeys, METODOS } from '@/features/caja/api'
 import { useSesion } from '@/features/auth/sesion-context'
@@ -172,6 +173,15 @@ function Detalle({ c }: { c: Comprobante }) {
           </AlertDescription>
         </Alert>
       )}
+      {c.tipo_comprobante === NOTA_VENTA && (
+        <RegistroApi
+          registrado={c.nota_venta_api_id != null}
+          error={c.nota_venta_api_error}
+          puedeReintentar={c.estado === 'emitido' && puede('cotizaciones.crear')}
+          reintentar={() => ventasApi.registrarNotaVenta(c.id)}
+          invalidar={[ventasKeys.todo]}
+        />
+      )}
       {aceptado && notas.length === 0 && !enPlazoDeBaja(c) && puede('facturacion.bajas') && (
         <p className="text-muted-foreground text-xs">Pasaron más de 7 días: ya no se puede dar de baja, solo con nota de crédito.</p>
       )}
@@ -186,7 +196,13 @@ function Detalle({ c }: { c: Comprobante }) {
       )}
 
       <div className="flex flex-wrap gap-2">
-        {c.tipo_comprobante === NOTA_VENTA && (
+        {c.nota_venta !== null && c.nota_venta_api_id != null && (
+          <Button size="sm" variant="outline" onClick={() => mostrarDocumento({ tipo: 'nota_venta', id: c.id })}>
+            <FileTextIcon />
+            {c.tipo_comprobante === NOTA_VENTA ? 'Ver PDF' : `PDF de NV-${c.nota_venta}`}
+          </Button>
+        )}
+        {c.tipo_comprobante === NOTA_VENTA && c.nota_venta_api_id == null && (
           <Button size="sm" variant="outline" asChild>
             <Link to={`/ventas/notas-venta/${c.id}/imprimir`} target="_blank">
               <PrinterIcon />

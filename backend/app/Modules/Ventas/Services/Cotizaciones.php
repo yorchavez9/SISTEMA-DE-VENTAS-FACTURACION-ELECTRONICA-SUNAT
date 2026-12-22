@@ -10,14 +10,14 @@ use Illuminate\Support\Facades\DB;
 
 final class Cotizaciones
 {
-    public function __construct(private readonly EmpresaContext $context, private readonly PreparadorVenta $preparador) {}
+    public function __construct(private readonly EmpresaContext $context, private readonly PreparadorVenta $preparador, private readonly RegistroInterno $registro) {}
 
     /** @param array<string, mixed> $entrada */
     public function crear(array $entrada, User $user): Cotizacion
     {
         $datos = $this->preparador->cotizar($entrada, $user);
 
-        return DB::transaction(function () use ($datos, $user): Cotizacion {
+        $c = DB::transaction(function () use ($datos, $user): Cotizacion {
             // El bloqueo de la empresa evita números repetidos.
             Empresa::query()->lockForUpdate()->findOrFail($this->context->id());
             $c = Cotizacion::create([
@@ -27,40 +27,55 @@ final class Cotizaciones
 
             return $c;
         }, 3);
+
+        return $this->registrar($c);
     }
 
-    /** Vuelve a quedar pendiente: lo que el cliente aceptó ya no es lo mismo. @param array<string, mixed> $entrada */
+    /** Vuelve a quedar en borrador: lo que el cliente aceptó ya no es lo mismo. @param array<string, mixed> $entrada */
     public function actualizar(int $id, array $entrada, User $user): Cotizacion
     {
         $datos = $this->preparador->cotizar($entrada, $user);
 
-        return DB::transaction(function () use ($id, $datos): Cotizacion {
+        $c = DB::transaction(function () use ($id, $datos): Cotizacion {
             $c = $this->abierta($id);
             $antes = $c->only(['total', 'valida_hasta']);
-            $c->update([...$datos['cabecera'], 'estado' => 'pendiente']);
+            $c->update([...$datos['cabecera'], 'estado' => 'borrador']);
             $c->items()->delete();
             $this->guardarItems($c, $datos['items']);
             activity('ventas')->performedOn($c)->withProperties(['antes' => $antes, 'ahora' => $c->only(array_keys($antes))])->log("Edición de cotización {$c->numero}");
 
             return $c;
         }, 3);
+
+        return $this->registrar($c->unsetRelation('items'));
     }
 
     public function cambiarEstado(int $id, string $estado): Cotizacion
     {
-        return DB::transaction(function () use ($id, $estado): Cotizacion {
+        $c = DB::transaction(function () use ($id, $estado): Cotizacion {
             $c = $this->abierta($id);
             $c->update(['estado' => $estado]);
             activity('ventas')->performedOn($c)->log("Cotización {$c->numero}: {$estado}");
 
             return $c;
         }, 3);
+        rescue(fn () => $this->registro->estadoCotizacion($c));
+
+        return $c;
+    }
+
+    /** Registra (o actualiza) en la API. La cotización ya está guardada: un fallo queda anotado para reintentarlo. */
+    public function registrar(Cotizacion $c): Cotizacion
+    {
+        rescue(fn () => $this->registro->cotizacion($c));
+
+        return $c;
     }
 
     private function abierta(int $id): Cotizacion
     {
         $c = Cotizacion::query()->lockForUpdate()->findOrFail($id);
-        abort_if(in_array($c->situacion(), ['facturada', 'descartada'], true), 422, (string) $c->impedimento());
+        abort_if(in_array($c->situacion(), ['facturada', 'rechazada'], true), 422, (string) $c->impedimento());
 
         return $c;
     }

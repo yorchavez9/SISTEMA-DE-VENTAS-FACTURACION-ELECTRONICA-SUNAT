@@ -12,6 +12,7 @@ use App\Modules\Caja\Services\Tesoreria;
 use App\Modules\Cuentas\Jobs\ProcesarPercepcion;
 use App\Modules\Cuentas\Support\SerieTributaria;
 use App\Modules\Organizacion\Enums\TipoSerie;
+use App\Modules\Ventas\Services\RegistroInterno;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Illuminate\Database\Eloquent\Builder;
@@ -36,7 +37,7 @@ final class Cobranzas
 
     private const EXIGIBLE = '(select coalesce(sum(q.monto), 0) from comprobante_cuotas q where q.comprobante_id = comprobantes.id and q.fecha_pago < ?)';
 
-    public function __construct(private readonly Tesoreria $tesoreria) {}
+    public function __construct(private readonly Tesoreria $tesoreria, private readonly RegistroInterno $registro) {}
 
     /**
      * Ventas al crédito con saldo. Agrega por_cobrar, abonado y lo ya vencido a hoy, hace 30 y hace 60 días.
@@ -129,6 +130,11 @@ final class Cobranzas
         }, 3);
         if ($percepcion !== null) {
             ProcesarPercepcion::dispatch($percepcion->empresa_id, $percepcion->id);
+        }
+        // Lo cobrado por una nota de venta también se lleva en la API.
+        $c = Comprobante::query()->findOrFail($id);
+        if ($c->tipo_comprobante === Comprobante::NOTA_VENTA) {
+            rescue(fn () => $this->registro->notaVenta($c));
         }
 
         return $movimiento;

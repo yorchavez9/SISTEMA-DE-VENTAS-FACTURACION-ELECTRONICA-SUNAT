@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { CheckIcon, FileDownIcon, Loader2Icon, PrinterIcon } from 'lucide-react'
 import { useSesion } from '@/features/auth/sesion-context'
-import { VisorVenta } from '@/features/documentos/VisorGlobal'
+import { VisorNotaVenta, VisorVenta } from '@/features/documentos/VisorGlobal'
 import { abrirPdf, enCurso, ESTADOS_SUNAT, NOTA_VENTA, TIPOS_COMPROBANTE, ventasApi, ventasKeys, type Comprobante } from '@/features/ventas/api'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -21,11 +21,13 @@ type Props = { venta: Comprobante; vuelto: number; onCerrar: () => void }
 
 /**
  * Resultado del cobro. Un comprobante electrónico se muestra al instante en el visor (hoja, estado, tamaño y descargas)
- * con el vuelto al lado; la nota de venta, o quien no puede ver ventas, ve el resumen. Enter empieza la siguiente venta.
+ * con el vuelto al lado (también la nota de venta registrada en la API); si no, o quien no puede ver ventas, ve el resumen.
+ * Enter empieza la siguiente venta.
  */
 export function VentaHecha(p: Props) {
   const { puede } = useSesion()
-  return p.venta.tipo_comprobante !== NOTA_VENTA && puede('ventas.ver') ? <VentaEnVisor {...p} /> : <Resumen {...p} />
+  const conVisor = p.venta.tipo_comprobante !== NOTA_VENTA || p.venta.nota_venta_api_id != null
+  return conVisor && puede('ventas.ver') ? <VentaEnVisor {...p} /> : <Resumen {...p} />
 }
 
 function VentaEnVisor({ venta, vuelto, onCerrar }: Props) {
@@ -36,8 +38,9 @@ function VentaEnVisor({ venta, vuelto, onCerrar }: Props) {
     setPref(nueva)
     guardarPreferencia(nueva)
   }
+  const Visor = venta.tipo_comprobante === NOTA_VENTA ? VisorNotaVenta : VisorVenta
   return (
-    <VisorVenta
+    <Visor
       id={venta.id}
       onCerrar={onCerrar}
       imprimirAlListo={pref.alTerminar}

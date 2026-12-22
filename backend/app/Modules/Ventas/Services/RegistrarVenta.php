@@ -34,6 +34,7 @@ final class RegistrarVenta
         private readonly Tesoreria $tesoreria,
         private readonly Cobranzas $cobranzas,
         private readonly Anticipos $anticipos,
+        private readonly RegistroInterno $registro,
     ) {}
 
     /**
@@ -65,8 +66,9 @@ final class RegistrarVenta
             $this->exigirCredito($venta, null, $user);
             if ($cotizacionId = $venta['cabecera']['cotizacion_id'] ?? null) {
                 // Dos cajeros no pueden facturar la misma cotización.
-                $impedimento = Cotizacion::query()->lockForUpdate()->findOrFail($cotizacionId)->impedimento();
-                abort_if($impedimento !== null, 422, (string) $impedimento);
+                $cotizacion = Cotizacion::query()->lockForUpdate()->findOrFail($cotizacionId);
+                abort_if(($impedimento = $cotizacion->impedimento()) !== null, 422, (string) $impedimento);
+                $cotizacion->update(['estado' => 'aceptada']); // el cliente la aceptó: se vende
             }
 
             $c = Comprobante::create([
@@ -86,6 +88,11 @@ final class RegistrarVenta
         // La venta ya está guardada: si la cola falla no se devuelve error (se repetiría la venta); lo retoma ventas:pendientes.
         if (! $interna) {
             rescue(fn () => Bus::dispatch(new EmitirComprobante($empresa->id, $comprobante->id)));
+        } else {
+            rescue(fn () => $this->registro->notaVenta($comprobante));
+        }
+        if ($comprobante->cotizacion_id !== null) {
+            rescue(fn () => $this->registro->estadoCotizacion(Cotizacion::query()->findOrFail($comprobante->cotizacion_id)));
         }
 
         return $comprobante->refresh();
@@ -99,7 +106,7 @@ final class RegistrarVenta
     public function convertir(int $id, array $entrada): Comprobante
     {
         $empresa = $this->context->require();
-        $c = DB::transaction(function () use ($id, $entrada, $empresa): Comprobante {
+        $c = DB::transaction(function () use ($id, $entrada, $empresa): array {
             $c = Comprobante::query()->lockForUpdate()->findOrFail($id);
             abort_unless($c->tipo_comprobante === Comprobante::NOTA_VENTA && $c->estado === 'emitido', 422, 'Solo se convierte una nota de venta vigente.');
             $datos = $this->preparador->convertir($c, $entrada);
@@ -112,9 +119,11 @@ final class RegistrarVenta
             ]);
             activity('ventas')->performedOn($c)->log("Nota de venta {$antes} convertida en {$c->numero}");
 
-            return $c;
+            return [$c, $antes];
         }, 3);
+        [$c, $antes] = $c;
         rescue(fn () => Bus::dispatch(new EmitirComprobante($empresa->id, $c->id)));
+        rescue(fn () => $this->registro->notaVentaConvertida($c->refresh(), $antes));
 
         return $c->refresh();
     }
@@ -221,7 +230,7 @@ final class RegistrarVenta
             $this->emisor->retirar($previo);
         }
 
-        return DB::transaction(function () use ($id, $user): Comprobante {
+        $c = DB::transaction(function () use ($id, $user): Comprobante {
             $c = Comprobante::query()->lockForUpdate()->findOrFail($id);
             $this->exigirAnulable($c);
             $this->ajustarStock($c, ['items' => [], 'controla_stock' => []], 'anulacion_venta', $user->id);
@@ -232,6 +241,17 @@ final class RegistrarVenta
 
             return $c;
         }, 3);
+        $this->reflejarPagos($c);
+
+        return $c;
+    }
+
+    /** Lo cobrado por una nota de venta también se lleva en la API. */
+    private function reflejarPagos(Comprobante $c): void
+    {
+        if ($c->tipo_comprobante === Comprobante::NOTA_VENTA) {
+            rescue(fn () => $this->registro->notaVenta($c));
+        }
     }
 
     /** SUNAT aceptó la baja: devuelve el stock. El dinero lo devuelve después un cajero, porque sale de su turno. */
@@ -257,6 +277,7 @@ final class RegistrarVenta
             abort_unless($c->estado === 'anulado' && $this->tesoreria->tieneCobros($c), 422, 'Esta venta no tiene dinero por devolver.');
             $this->tesoreria->ajustarCobro($c, [], 'anulacion', $user);
         }, 3);
+        $this->reflejarPagos(Comprobante::query()->findOrFail($id));
     }
 
     /** @param array<string, mixed> $venta */

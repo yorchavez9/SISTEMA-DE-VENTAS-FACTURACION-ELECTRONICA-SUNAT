@@ -14,13 +14,17 @@ class Cotizacion extends Model
 {
     use BelongsToEmpresa;
 
-    public const SITUACIONES = ['pendiente', 'aceptada', 'vencida', 'facturada', 'descartada'];
+    /** Estados de la API (PUT /cotizaciones/{id}/estado). */
+    public const ESTADOS = ['borrador', 'enviada', 'aceptada', 'rechazada', 'vencida'];
+
+    /** Los estados más «facturada», que es propio del sistema: ya tiene su comprobante. */
+    public const SITUACIONES = [...self::ESTADOS, 'facturada'];
 
     protected $table = 'cotizaciones';
 
     protected $fillable = [
         'numero', 'fecha', 'valida_hasta', 'tercero_id', 'cliente_tipo_doc', 'cliente_num_doc', 'cliente_nombre', 'cliente_direccion',
-        'gravadas', 'exoneradas', 'inafectas', 'descuentos', 'isc', 'igv', 'icbper', 'total', 'tasa_igv', 'condiciones', 'estado', 'user_id',
+        'gravadas', 'exoneradas', 'inafectas', 'descuentos', 'isc', 'igv', 'icbper', 'total', 'tasa_igv', 'condiciones', 'estado', 'api_id', 'api_error', 'user_id',
     ];
 
     protected function casts(): array
@@ -51,7 +55,7 @@ class Cotizacion extends Model
     {
         return match (true) {
             $this->comprobante !== null => 'facturada',
-            $this->estado === 'descartada' => 'descartada',
+            $this->estado === 'rechazada' => 'rechazada',
             $this->valida_hasta->lt(today()) => 'vencida',
             default => $this->estado,
         };
@@ -62,8 +66,8 @@ class Cotizacion extends Model
         $situacion === 'facturada' ? $q->whereHas('comprobante') : $q->whereDoesntHave('comprobante');
         match ($situacion) {
             'facturada' => null,
-            'descartada' => $q->where('estado', 'descartada'),
-            'vencida' => $q->where('estado', '!=', 'descartada')->whereDate('valida_hasta', '<', today()),
+            'rechazada' => $q->where('estado', 'rechazada'),
+            'vencida' => $q->where('estado', '!=', 'rechazada')->where(fn ($q) => $q->where('estado', 'vencida')->orWhereDate('valida_hasta', '<', today())),
             default => $q->where('estado', $situacion)->whereDate('valida_hasta', '>=', today()),
         };
     }
@@ -73,8 +77,8 @@ class Cotizacion extends Model
     {
         return match ($this->situacion()) {
             'facturada' => "La cotización {$this->numero} ya se facturó con {$this->comprobante->numero}.",
-            'descartada' => "La cotización {$this->numero} está descartada.",
-            'vencida' => "La cotización {$this->numero} venció: actualice su vigencia para facturarla.",
+            'rechazada' => "La cotización {$this->numero} está rechazada.",
+            'vencida' => "La cotización {$this->numero} venció: actualice su vigencia (o su estado) para facturarla.",
             default => null,
         };
     }

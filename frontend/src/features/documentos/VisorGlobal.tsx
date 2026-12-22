@@ -6,7 +6,7 @@ import { comprasApi } from '@/features/compras/api'
 import { enCursoLiquidacion, ESTADOS_LIQUIDACION, liquidacionesApi, liquidacionesKeys, type LiquidacionDetalle } from '@/features/compras/liquidacionesApi'
 import { cobrarApi } from '@/features/cuentas/api'
 import { enCursoGuia, ESTADOS_GUIA, guiasApi, guiasKeys, type GuiaDetalle } from '@/features/guias/api'
-import { enCurso, ESTADOS_SUNAT, TIPOS_COMPROBANTE, ventasApi, ventasKeys, type Comprobante } from '@/features/ventas/api'
+import { cotizacionesApi, enCurso, ESTADOS_SUNAT, SITUACIONES, TIPOS_COMPROBANTE, ventasApi, ventasKeys, type Comprobante } from '@/features/ventas/api'
 import { cerrarDocumento, useDocumentoVisible } from './visor'
 
 /** Se monta una vez en el layout: muestra el documento pedido con mostrarDocumento(). */
@@ -20,6 +20,10 @@ export function VisorGlobal() {
       return <VisorGuia key={`g${d.id}`} id={d.id} onCerrar={cerrarDocumento} />
     case 'liquidacion':
       return <VisorLiquidacion key={`l${d.id}`} id={d.id} onCerrar={cerrarDocumento} />
+    case 'cotizacion':
+      return <VisorCotizacion key={`c${d.id}`} id={d.id} onCerrar={cerrarDocumento} />
+    case 'nota_venta':
+      return <VisorNotaVenta key={`n${d.id}`} id={d.id} onCerrar={cerrarDocumento} />
     case 'retencion':
     case 'percepcion': {
       const archivo = (a: 'pdf' | 'xml' | 'cdr', f?: FormatoPdf) =>
@@ -71,6 +75,55 @@ export function VisorVenta({ id, onCerrar, extra, imprimirAlListo }: { id: numbe
       }
       pdf={(f) => ventasApi.archivo(id, 'pdf', f)}
       archivo={(a) => ventasApi.archivo(id, a)}
+      extra={extra}
+      imprimirAlListo={imprimirAlListo}
+      onCerrar={onCerrar}
+    />
+  )
+}
+
+/** Documento interno: su PDF lo genera la API (no tiene XML ni CDR). Sin registrar, se ofrece la impresión del sistema. */
+function SinRegistrar({ error, imprimir }: { error: string | null | undefined; imprimir: string }) {
+  return (
+    <Aviso>
+      Aún no está registrada en la API{error ? `: ${error}` : '.'}{' '}
+      <a href={imprimir} target="_blank" rel="noreferrer" className="underline">
+        Imprimir desde el sistema
+      </a>
+    </Aviso>
+  )
+}
+
+function VisorCotizacion({ id, onCerrar }: { id: number; onCerrar: () => void }) {
+  const { data: c } = useQuery({ queryKey: ventasKeys.cotizacion(id), queryFn: () => cotizacionesApi.ver(id) })
+  return (
+    <VisorPdf
+      clave={`cotizacion-${id}`}
+      titulo={c ? `Cotización ${c.numero}` : 'Cotización'}
+      nombreArchivo={c ? `COT-${c.numero}` : String(id)}
+      formatos={TODOS_LOS_FORMATOS}
+      estado={c ? SITUACIONES[c.situacion] : null}
+      listo={c?.api_id != null}
+      aviso={c && c.api_id === null ? <SinRegistrar error={c.api_error} imprimir={`/ventas/cotizaciones/${id}/imprimir`} /> : null}
+      pdf={(f) => cotizacionesApi.pdf(id, f)}
+      onCerrar={onCerrar}
+    />
+  )
+}
+
+/** Nota de venta registrada en la API: 4 tamaños, sin XML ni CDR. */
+export function VisorNotaVenta({ id, onCerrar, extra, imprimirAlListo }: { id: number; onCerrar: () => void; extra?: ReactNode; imprimirAlListo?: boolean }) {
+  const { data: c } = useQuery({ queryKey: ventasKeys.detalle(id), queryFn: () => ventasApi.ver(id) })
+  return (
+    <VisorPdf
+      clave={`nota-venta-${id}`}
+      titulo={c ? `Nota de venta NV-${c.nota_venta}` : 'Nota de venta'}
+      nombreArchivo={c ? `NV-${c.nota_venta}` : String(id)}
+      formatos={TODOS_LOS_FORMATOS}
+      estado={c ? (c.estado === 'anulado' ? { titulo: 'Anulada', variante: 'destructive' } : { titulo: 'Interna', variante: 'outline' }) : null}
+      listo={c?.nota_venta_api_id != null}
+      aviso={c && c.nota_venta_api_id == null ? <SinRegistrar error={c.nota_venta_api_error} imprimir={`/ventas/notas-venta/${id}/imprimir`} /> : null}
+      pdf={(f) => ventasApi.pdfNotaVenta(id, f)}
       extra={extra}
       imprimirAlListo={imprimirAlListo}
       onCerrar={onCerrar}

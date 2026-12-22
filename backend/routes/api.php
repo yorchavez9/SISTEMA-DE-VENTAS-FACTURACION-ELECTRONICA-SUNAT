@@ -336,6 +336,8 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
         Route::get('{id}', 'show')->whereNumber('id'); // cotizaciones.ver o ventas.crear
         Route::put('{id}', 'update')->whereNumber('id')->middleware('can:cotizaciones.editar');
         Route::patch('{id}/estado', 'estado')->whereNumber('id'); // permiso según el estado
+        Route::post('{id}/registrar', 'registrar')->whereNumber('id')->middleware(['can:cotizaciones.editar', 'throttle:integracion']);
+        Route::get('{id}/pdf', 'pdf')->whereNumber('id')->middleware('throttle:consulta'); // cotizaciones.ver o ventas.crear
     });
 
     // Ventas
@@ -351,6 +353,8 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
             Route::post('notas-venta/{id}/convertir', 'convertir')->whereNumber('id');
         });
         Route::get('comprobantes', 'index')->middleware('can:ventas.ver');
+        Route::get('notas-venta/{id}/pdf', 'pdfNotaVenta')->whereNumber('id')->middleware(['can:ventas.ver', 'throttle:consulta']);
+        Route::post('notas-venta/{id}/registrar', 'registrarNotaVenta')->whereNumber('id')->middleware(['can:cotizaciones.crear', 'throttle:integracion']);
         Route::prefix('comprobantes/{id}')->whereNumber('id')->group(function () {
             Route::get('/', 'show')->middleware('can:ventas.ver');
             Route::get('{archivo}', 'archivo')->middleware(['can:ventas.ver', 'throttle:consulta'])->whereIn('archivo', ['pdf', 'xml', 'cdr']);
