@@ -1,4 +1,5 @@
 import { useRef } from 'react'
+import { mostrarDocumento } from '@/features/documentos/visor'
 import { useNavigate } from 'react-router'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -94,7 +95,8 @@ function Formulario({ c, o, mora, onCerrar }: { c: Origen; o: OpcionesNotaDebito
         const datos = JSON.stringify(entrada)
         if (clave.current.datos !== datos) clave.current = { datos, valor: nuevaIdempotencyKey() }
         const nota = await ventasApi.emitirNotaDebito(c.id, entrada, clave.current.valor)
-        navigate(`/ventas/comprobantes?ver=${nota.id}`)
+        mostrarDocumento({ tipo: 'venta', id: nota.id })
+        navigate('/ventas/comprobantes')
       }}
     >
       <CampoSelect
@@ -105,12 +107,37 @@ function Formulario({ c, o, mora, onCerrar }: { c: Origen; o: OpcionesNotaDebito
         alCambiar={(m) => form.setValue('des_motivo', o.motivos[m])}
       />
       <CampoTexto control={form.control} name="des_motivo" label="Detalle del motivo (se envía a SUNAT)" maxLength={100} />
-      <CampoTexto control={form.control} name="descripcion" label="Concepto" maxLength={250} placeholder="Interés por pago fuera de plazo" className="sm:col-span-2" />
-      <CampoTexto control={form.control} name="monto" label={c.moneda === 'USD' ? 'Importe con impuestos (US$)' : 'Importe con impuestos (S/)'} inputMode="decimal" autoComplete="off" />
+      <CampoTexto
+        control={form.control}
+        name="descripcion"
+        label="Concepto"
+        maxLength={250}
+        placeholder="Interés por pago fuera de plazo"
+        className="sm:col-span-2"
+      />
+      <CampoTexto
+        control={form.control}
+        name="monto"
+        label={c.moneda === 'USD' ? 'Importe con impuestos (US$)' : 'Importe con impuestos (S/)'}
+        inputMode="decimal"
+        autoComplete="off"
+      />
       {o.afectaciones.length > 1 && (
-        <CampoSelect control={form.control} name="tip_afe_igv" label="Afectación" opciones={o.afectaciones.map((a) => ({ value: a, label: AFECTACIONES[a] }))} />
+        <CampoSelect
+          control={form.control}
+          name="tip_afe_igv"
+          label="Afectación"
+          opciones={o.afectaciones.map((a) => ({ value: a, label: AFECTACIONES[a] }))}
+        />
       )}
-      <CampoTexto control={form.control} name="fecha_vencimiento" label="Vence" type="date" min={hoyLima()} descripcion="Para Cuentas por cobrar; no se envía a SUNAT." />
+      <CampoTexto
+        control={form.control}
+        name="fecha_vencimiento"
+        label="Vence"
+        type="date"
+        min={hoyLima()}
+        descripcion="Para Cuentas por cobrar; no se envía a SUNAT."
+      />
     </FormDialog>
   )
 }

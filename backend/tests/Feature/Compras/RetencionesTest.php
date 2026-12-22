@@ -43,6 +43,9 @@ class RetencionesTest extends TestCase
     /** @var list<array<string, mixed>> */
     private array $recibidos = [];
 
+    /** @var list<array{string, ?string}> */
+    private array $archivos = [];
+
     /** @var array<int, array<string, mixed>> */
     private array $enApi = [];
 
@@ -136,6 +139,11 @@ class RetencionesTest extends TestCase
             if ($r->method() === 'GET' && $ruta === '/retenciones') {
                 return Http::response(['estado' => 'exito', 'datos' => ['datos' => array_values($this->enApi)]]);
             }
+            if ($r->method() === 'GET' && preg_match('#^/retenciones/(\d+)/(pdf|xml|cdr)$#', $ruta, $m)) {
+                $this->archivos[] = [$m[2], $r->data()['format'] ?? null];
+
+                return Http::response("contenido-{$m[2]}", 200, ['Content-Type' => $m[2] === 'pdf' ? 'application/pdf' : 'application/octet-stream']);
+            }
             if ($r->method() === 'GET' && preg_match('#^/retenciones/(\d+)$#', $ruta, $m)) {
                 $this->enApi[$m[1]] = [...$this->enApi[$m[1]], 'sunat_status' => 'aceptado', 'sunat_code' => '0'];
 
@@ -209,6 +217,27 @@ class RetencionesTest extends TestCase
         $this->llamar('GET', 'cuentas/pagar/retenciones?search=20100070970')->assertJsonCount(2, 'data');
         $this->llamar('GET', 'cuentas/pagar/retenciones?search=otro')->assertJsonCount(0, 'data');
         $this->llamar('GET', 'cuentas/pagar/retenciones?hasta='.today()->subDay()->toDateString())->assertJsonCount(0, 'data');
+    }
+
+    public function test_pdf_en_el_tamano_pedido_xml_y_cdr_de_la_retencion(): void
+    {
+        $id = $this->comprar(1180, '11');
+        $this->abrirCaja();
+        $this->crearSerie();
+        $this->pagar($id, 500)->assertCreated();
+        $r = $this->en(fn () => Retencion::query()->firstOrFail());
+
+        $this->get("/api/cuentas/pagar/retenciones/{$r->id}/pdf?formato=ticket-80", $this->headersEmpresa($this->empresa))
+            ->assertOk()->assertHeader('Content-Type', 'application/pdf')->assertHeader('Content-Disposition', 'inline; filename="R001-1.pdf"');
+        $this->get("/api/cuentas/pagar/retenciones/{$r->id}/pdf", $this->headersEmpresa($this->empresa))->assertOk();
+        $this->get("/api/cuentas/pagar/retenciones/{$r->id}/xml", $this->headersEmpresa($this->empresa))
+            ->assertOk()->assertHeader('Content-Disposition', 'attachment; filename="R001-1.xml"');
+        $this->get("/api/cuentas/pagar/retenciones/{$r->id}/cdr", $this->headersEmpresa($this->empresa))
+            ->assertOk()->assertHeader('Content-Disposition', 'attachment; filename="R001-1.zip"');
+        $this->assertSame([['pdf', 'ticket-80'], ['pdf', 'a4'], ['xml', null], ['cdr', null]], $this->archivos);
+
+        // Solo los tamaños que documenta la colección.
+        $this->llamar('GET', "cuentas/pagar/retenciones/{$r->id}/pdf?formato=carta")->assertJsonValidationErrors('formato');
     }
 
     public function test_reversion_de_retencion(): void

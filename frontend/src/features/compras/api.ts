@@ -3,7 +3,7 @@ import type { Metodo, Movimiento } from '@/features/caja/api'
 import type { Nombrado } from '@/features/catalogo/api'
 import type { ResumenCuentas } from '@/features/cuentas/api'
 import type { ListParams, Paginated } from '@/types/api'
-import { abrirEnPestana, pedirArchivo } from '@/features/ventas/api'
+import { pedirArchivo } from '@/features/ventas/api'
 
 export const FACTURA_COMPRA = '01'
 export const TIPOS_COMPRA: Record<string, string> = { '01': 'Factura', '03': 'Boleta', '12': 'Ticket', '00': 'Otro documento' }
@@ -146,7 +146,10 @@ export const comprasApi = {
   pagar: async (id: number, input: { metodo: Metodo; monto: string; referencia: string | null; sin_retencion: string | null }, clave: string) => {
     await http.post(`/cuentas/pagar/${id}/pagos`, input, conClave(clave))
   },
-  pagarVarias: async (input: { compras: { id: number; importe: string }[]; metodo: Metodo; referencia: string | null; sin_retencion: string | null }, clave: string) => {
+  pagarVarias: async (
+    input: { compras: { id: number; importe: string }[]; metodo: Metodo; referencia: string | null; sin_retencion: string | null },
+    clave: string,
+  ) => {
     await http.post('/cuentas/pagar/pagos', input, conClave(clave))
   },
   retenciones: async (params: ListParams) => (await http.get<Paginated<RetencionFila>>('/cuentas/pagar/retenciones', { params })).data,
@@ -156,7 +159,8 @@ export const comprasApi = {
   revertirRetencion: async (id: number, motivo: string) => {
     await http.post(`/cuentas/pagar/retenciones/${id}/revertir`, { motivo })
   },
-  pdfRetencion: (id: number) => abrirEnPestana(() => pedirArchivo(`/cuentas/pagar/retenciones/${id}/pdf`)),
+  /** PDF (en el tamaño pedido), XML o CDR del comprobante de retención. */
+  archivoRetencion: (id: number, archivo: 'pdf' | 'xml' | 'cdr', formato?: string) => pedirArchivo(`/cuentas/pagar/retenciones/${id}/${archivo}`, formato),
 }
 
 /** Pedido a un proveedor: interno, no va a SUNAT ni mueve stock. La cierra la compra que la atiende. */
@@ -180,7 +184,17 @@ export interface OrdenCompra {
 }
 
 export interface OrdenCompraDetalle extends OrdenCompra {
-  items: { id: number; producto_id: number; codigo: string; descripcion: string; unidad: string; cantidad: string; precio: string; total: string; gravado: boolean }[]
+  items: {
+    id: number
+    producto_id: number
+    codigo: string
+    descripcion: string
+    unidad: string
+    cantidad: string
+    precio: string
+    total: string
+    gravado: boolean
+  }[]
   usuario: { id: number; name: string } | null
   empresa: { ruc: string; razon_social: string; nombre_comercial: string | null; direccion: string | null; telefono: string | null; email: string | null }
   proveedor_direccion: string | null
@@ -203,7 +217,8 @@ export const ordenesKeys = {
 export const ordenesApi = {
   listar: async (params: ListParams) => (await http.get<Paginated<OrdenCompra>>('/compras/ordenes', { params })).data,
   ver: async (id: number) => (await http.get<{ data: OrdenCompraDetalle }>(`/compras/ordenes/${id}`)).data.data,
-  crear: async (input: OrdenCompraInput, clave: string) => (await http.post<{ data: OrdenCompraDetalle }>('/compras/ordenes', input, conClave(clave))).data.data,
+  crear: async (input: OrdenCompraInput, clave: string) =>
+    (await http.post<{ data: OrdenCompraDetalle }>('/compras/ordenes', input, conClave(clave))).data.data,
   actualizar: async (id: number, input: OrdenCompraInput) => (await http.put<{ data: OrdenCompraDetalle }>(`/compras/ordenes/${id}`, input)).data.data,
   anular: async (id: number, motivo: string) => {
     await http.post(`/compras/ordenes/${id}/anular`, { motivo })

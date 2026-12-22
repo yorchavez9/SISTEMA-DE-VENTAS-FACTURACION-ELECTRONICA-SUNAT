@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { mostrarDocumento } from '@/features/documentos/visor'
 import { Link, useNavigate } from 'react-router'
 import { useFieldArray, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -123,7 +124,8 @@ function Formulario({ o }: { o: OpcionesLiquidacion }) {
     onSuccess: (l) => {
       for (const queryKey of [liquidacionesKeys.todo, inventarioKeys.todo]) void qc.invalidateQueries({ queryKey })
       toast.success(`Liquidación ${l.numero} registrada.`)
-      navigate(`/compras/liquidaciones?ver=${l.id}`)
+      mostrarDocumento({ tipo: 'liquidacion', id: l.id })
+      navigate('/compras/liquidaciones')
     },
     onError: (e) => {
       // Rechazada: al corregir es otra. Sin respuesta (o error 5xx) se conserva la clave, para no registrar dos veces.

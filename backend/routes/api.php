@@ -286,7 +286,7 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
         Route::post('retenciones/{id}/reintentar', 'reintentar')->whereNumber('id')->middleware(['can:cuentas.pagar', 'throttle:integracion']);
         Route::get('retenciones', 'retenciones')->middleware('can:facturacion.retenciones');
         Route::post('retenciones/{id}/revertir', [ReversionController::class, 'retencion'])->whereNumber('id')->middleware(['can:facturacion.retenciones', 'throttle:integracion']);
-        Route::get('retenciones/{id}/pdf', 'pdf')->whereNumber('id')->middleware('throttle:integracion'); // cuentas.ver o facturacion.retenciones
+        Route::get('retenciones/{id}/{archivo}', 'archivo')->whereNumber('id')->whereIn('archivo', ['pdf', 'xml', 'cdr'])->middleware('throttle:integracion'); // cuentas.ver o facturacion.retenciones
     });
 
     // Cuentas por cobrar
@@ -302,7 +302,7 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
         Route::post('percepciones/{id}/revertir', [ReversionController::class, 'percepcion'])->whereNumber('id')->middleware(['can:facturacion.percepciones', 'throttle:integracion']);
         Route::post('percepciones/{id}/devolver', [ReversionController::class, 'devolverPercepcion'])->whereNumber('id')->middleware(['can:cuentas.cobrar', 'idempotente']);
         Route::post('percepciones/{id}/reintentar', 'reintentarPercepcion')->whereNumber('id')->middleware(['can:cuentas.cobrar', 'throttle:integracion']);
-        Route::get('percepciones/{id}/pdf', 'pdfPercepcion')->whereNumber('id')->middleware('throttle:integracion'); // cuentas.ver o facturacion.percepciones
+        Route::get('percepciones/{id}/{archivo}', 'archivoPercepcion')->whereNumber('id')->whereIn('archivo', ['pdf', 'xml', 'cdr'])->middleware('throttle:integracion'); // cuentas.ver o facturacion.percepciones
     });
 
     // Cotizaciones

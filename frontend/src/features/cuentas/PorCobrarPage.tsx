@@ -248,7 +248,7 @@ function CuentaDialog({ id, onCerrar }: { id: number; onCerrar: () => void }) {
                                   )
                             : undefined
                         }
-                        pdf={() => cobrarApi.pdfPercepcion(p.id)}
+                        tipo="percepcion"
                       />
                     </div>
                   </div>

@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { z } from 'zod'
 import { PagarVariasDialog } from './PagarVariasDialog'
+import { mostrarDocumento } from '@/features/documentos/visor'
 import { comprasApi, comprasKeys, ESTADOS_RETENCION, EXCLUSIONES_RETENCION, TIPOS_COMPRA, type CompraDetalle, type Retencion } from './api'
 import { cajaKeys, METODOS, type Metodo } from '@/features/caja/api'
 import { inventarioKeys } from '@/features/inventario/api'
@@ -270,13 +271,6 @@ function Retenciones({ lista, compraId }: { lista: Retencion[]; compraId: number
     onError: (e) => toast.error(mensajeError(e)),
     onSettled: () => queryClient.invalidateQueries({ queryKey: comprasKeys.detalle(compraId) }),
   })
-  const pdf = async (id: number) => {
-    try {
-      await comprasApi.pdfRetencion(id)
-    } catch (e) {
-      toast.error(mensajeError(e))
-    }
-  }
   return (
     <div className="grid gap-1">
       <p className="font-medium">Comprobantes de retención</p>
@@ -298,7 +292,7 @@ function Retenciones({ lista, compraId }: { lista: Retencion[]; compraId: number
               </Button>
             )}
             {r.api_id !== null && (
-              <Button size="sm" variant="outline" onClick={() => pdf(r.id)}>
+              <Button size="sm" variant="outline" onClick={() => mostrarDocumento({ tipo: 'retencion', id: r.id, numero: r.numero })}>
                 PDF
               </Button>
             )}

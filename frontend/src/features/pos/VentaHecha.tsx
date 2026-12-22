@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { CheckIcon, FileDownIcon, Loader2Icon, PrinterIcon } from 'lucide-react'
 import { useSesion } from '@/features/auth/sesion-context'
+import { VisorVenta } from '@/features/documentos/VisorGlobal'
 import { abrirPdf, enCurso, ESTADOS_SUNAT, NOTA_VENTA, TIPOS_COMPROBANTE, ventasApi, ventasKeys, type Comprobante } from '@/features/ventas/api'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -16,8 +17,56 @@ import { FORMATOS_TICKET, guardarPreferencia, imprimirPdf, leerPreferencia, type
 import { Checkbox } from '@/components/ui/checkbox'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
-/** Resultado del cobro: vuelto, estado en SUNAT e impresión. Enter empieza la siguiente venta. */
-export function VentaHecha({ venta, vuelto, onCerrar }: { venta: Comprobante; vuelto: number; onCerrar: () => void }) {
+type Props = { venta: Comprobante; vuelto: number; onCerrar: () => void }
+
+/**
+ * Resultado del cobro. Un comprobante electrónico se muestra al instante en el visor (hoja, estado, tamaño y descargas)
+ * con el vuelto al lado; la nota de venta, o quien no puede ver ventas, ve el resumen. Enter empieza la siguiente venta.
+ */
+export function VentaHecha(p: Props) {
+  const { puede } = useSesion()
+  return p.venta.tipo_comprobante !== NOTA_VENTA && puede('ventas.ver') ? <VentaEnVisor {...p} /> : <Resumen {...p} />
+}
+
+function VentaEnVisor({ venta, vuelto, onCerrar }: Props) {
+  const [pref, setPref] = useState(leerPreferencia)
+  const alTerminar = (v: boolean) => {
+    // Se relee: el visor guarda el tamaño elegido en la misma preferencia.
+    const nueva = { ...leerPreferencia(), alTerminar: v }
+    setPref(nueva)
+    guardarPreferencia(nueva)
+  }
+  return (
+    <VisorVenta
+      id={venta.id}
+      onCerrar={onCerrar}
+      imprimirAlListo={pref.alTerminar}
+      extra={
+        <div className="bg-background/95 grid gap-3 rounded-2xl p-4 shadow-xl">
+          <div className="flex items-center gap-3">
+            <span className="bg-primary-solid grid size-9 shrink-0 place-items-center rounded-full text-white">
+              <CheckIcon className="size-5" strokeWidth={2.5} />
+            </span>
+            <div className="grid leading-tight">
+              <span className="text-muted-foreground text-xs">Vuelto · venta por {formatMoneda(venta.total, venta.moneda)}</span>
+              <span className="text-2xl font-bold tabular-nums">{formatMoneda(vuelto)}</span>
+            </div>
+          </div>
+          <label className="text-muted-foreground flex items-center gap-2 text-sm">
+            <Checkbox checked={pref.alTerminar} onCheckedChange={(v) => alTerminar(v === true)} />
+            Imprimir al terminar
+          </label>
+          <Button size="lg" className="h-11" data-autofocus onClick={onCerrar}>
+            Nueva venta
+            <Kbd>Enter</Kbd>
+          </Button>
+        </div>
+      }
+    />
+  )
+}
+
+function Resumen({ venta, vuelto, onCerrar }: Props) {
   const { puede } = useSesion()
   const interna = venta.tipo_comprobante === NOTA_VENTA
   const [abriendo, setAbriendo] = useState<string | null>(null)
@@ -27,7 +76,7 @@ export function VentaHecha({ venta, vuelto, onCerrar }: { venta: Comprobante; vu
     queryFn: () => ventasApi.ver(venta.id),
     enabled: puede('ventas.ver') && !interna,
     // Hasta que SUNAT responda (el servidor consulta como mucho cada 5 s), por unos 2 minutos.
-    refetchInterval: ({ state }) => (state.data && !enCurso(state.data)) || state.dataUpdateCount > 40 ? false : state.data?.api_id ? 3000 : 1500,
+    refetchInterval: ({ state }) => ((state.data && !enCurso(state.data)) || state.dataUpdateCount > 40 ? false : state.data?.api_id ? 3000 : 1500),
   })
   const c = q.data
   const listo = c != null && c.api_id !== null

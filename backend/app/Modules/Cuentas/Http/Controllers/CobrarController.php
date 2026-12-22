@@ -5,11 +5,11 @@ namespace App\Modules\Cuentas\Http\Controllers;
 use App\Core\Http\ListQuery;
 use App\Core\Tenancy\EmpresaContext;
 use App\Http\Controllers\Controller;
-use App\Integrations\SunatApi\Exceptions\ApiFacturacionException;
 use App\Models\CajaMovimiento;
 use App\Models\Comprobante;
 use App\Models\Percepcion;
 use App\Models\Tercero;
+use App\Modules\Cuentas\Http\Support\ArchivoComprobanteTributario;
 use App\Modules\Cuentas\Jobs\ProcesarPercepcion;
 use App\Modules\Cuentas\Services\Cobranzas;
 use App\Modules\Cuentas\Services\EmisorPercepcion;
@@ -140,17 +140,11 @@ final class CobrarController extends Controller
         return response()->json(['data' => $p->refresh()]);
     }
 
-    /** Representación impresa que genera la API. */
-    public function pdfPercepcion(Request $request, int $id, EmisorPercepcion $emisor): Response
+    /** PDF (en el tamaño pedido), XML o CDR que genera la API. */
+    public function archivoPercepcion(Request $request, int $id, string $archivo, EmisorPercepcion $emisor): Response
     {
         abort_unless($request->user()->canAny(['cuentas.ver', 'facturacion.percepciones']), 403);
-        $p = Percepcion::query()->findOrFail($id);
-        abort_if($p->api_id === null, 422, 'La percepción todavía no está en la API.');
-        $res = ApiFacturacionException::exigir($emisor->api()->archivo($p, 'pdf'));
-        abort_if(str_contains((string) $res->contentType, 'json'), 422, 'La API todavía no tiene ese archivo.');
 
-        return response($res->cuerpo, 200, [
-            'Content-Type' => 'application/pdf', 'X-Content-Type-Options' => 'nosniff', 'Content-Disposition' => "inline; filename=\"{$p->numero}.pdf\"",
-        ]);
+        return ArchivoComprobanteTributario::responder($request, $emisor->api(), Percepcion::query()->findOrFail($id), $archivo, 'La percepción todavía no está en la API.');
     }
 }

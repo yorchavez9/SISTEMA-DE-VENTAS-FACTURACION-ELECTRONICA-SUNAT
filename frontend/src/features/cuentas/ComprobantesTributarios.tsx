@@ -6,6 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { toast } from 'sonner'
 import { ESTADOS_RETENCION, type Retencion, type Reversion } from '@/features/compras/api'
+import { mostrarDocumento } from '@/features/documentos/visor'
 import { CampoTexto } from '@/components/shared/Campos'
 import { FormDialog } from '@/components/shared/FormDialog'
 import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
@@ -58,7 +59,7 @@ export function EstadoTributario({ c }: { c: Retencion }) {
 }
 
 /** Reintentar (si la API rechazó los datos) y PDF (si ya está en la API). */
-export function AccionesTributario({ c, reintentar, pdf }: { c: Retencion; reintentar?: () => Promise<void>; pdf: () => Promise<unknown> }) {
+export function AccionesTributario({ c, reintentar, tipo }: { c: Retencion; reintentar?: () => Promise<void>; tipo: 'retencion' | 'percepcion' }) {
   return (
     <div className="flex justify-end gap-1">
       {reintentar && c.sunat_estado === 'error' && c.api_id === null && (
@@ -67,7 +68,20 @@ export function AccionesTributario({ c, reintentar, pdf }: { c: Retencion; reint
         </Button>
       )}
       {c.api_id !== null && (
-        <Button variant="ghost" size="icon-sm" title="PDF" aria-label={`PDF de ${c.numero}`} onClick={() => pdf().catch((e) => toast.error(mensajeError(e)))}>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          title="PDF"
+          aria-label={`PDF de ${c.numero}`}
+          onClick={() =>
+            mostrarDocumento({
+              tipo,
+              id: c.id,
+              numero: c.numero,
+              estado: { titulo: ESTADOS_RETENCION[c.sunat_estado], variante: c.sunat_estado === 'aceptado' ? 'default' : VARIANTE[c.sunat_estado] },
+            })
+          }
+        >
           <FileTextIcon />
         </Button>
       )}
@@ -92,7 +106,8 @@ interface Props<T extends Retencion> {
   revertir?: (id: number, motivo: string) => Promise<void>
   /** Acciones propias de la página, antes de las comunes. */
   acciones?: (c: T) => ReactNode
-  pdf: (id: number) => Promise<unknown>
+  /** Qué comprobante lista: define su visor y sus archivos. */
+  tipo: 'retencion' | 'percepcion'
   children?: ReactNode
 }
 
@@ -155,7 +170,7 @@ export function ComprobantesTributariosPage<T extends Retencion & { usuario: str
               <Undo2Icon />
             </Button>
           )}
-          <AccionesTributario c={c} reintentar={reintentar && (() => reintentar(c))} pdf={() => p.pdf(c.id)} />
+          <AccionesTributario c={c} reintentar={reintentar && (() => reintentar(c))} tipo={p.tipo} />
         </div>
       ),
     },
@@ -194,7 +209,12 @@ export function ComprobantesTributariosPage<T extends Retencion & { usuario: str
         }
       />
       {revirtiendo && p.revertir && (
-        <RevertirDialog numero={revirtiendo.numero} queryKey={p.queryKey} onCerrar={() => setRevirtiendo(null)} guardar={(motivo) => p.revertir!(revirtiendo.id, motivo)} />
+        <RevertirDialog
+          numero={revirtiendo.numero}
+          queryKey={p.queryKey}
+          onCerrar={() => setRevirtiendo(null)}
+          guardar={(motivo) => p.revertir!(revirtiendo.id, motivo)}
+        />
       )}
       {p.children}
     </>

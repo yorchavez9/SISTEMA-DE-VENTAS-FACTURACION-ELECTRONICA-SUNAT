@@ -1,4 +1,5 @@
 import { useRef } from 'react'
+import { mostrarDocumento } from '@/features/documentos/visor'
 import { useNavigate } from 'react-router'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -56,8 +57,10 @@ const schema = z
       ctx.addIssue({ code: 'custom', path: ['monto'], message: 'Indique un monto con hasta 2 decimales.' })
     if (v.cod_motivo !== POR_ITEM) return
     v.items.forEach((x, i) => {
-      if (x.cantidad !== '' && !/^\d{1,9}(\.\d{1,6})?$/.test(x.cantidad)) ctx.addIssue({ code: 'custom', path: ['items', i, 'cantidad'], message: 'Número inválido.' })
-      else if (Number(x.cantidad) > Number(x.disponible)) ctx.addIssue({ code: 'custom', path: ['items', i, 'cantidad'], message: `Máximo ${formatCantidad(x.disponible)}.` })
+      if (x.cantidad !== '' && !/^\d{1,9}(\.\d{1,6})?$/.test(x.cantidad))
+        ctx.addIssue({ code: 'custom', path: ['items', i, 'cantidad'], message: 'Número inválido.' })
+      else if (Number(x.cantidad) > Number(x.disponible))
+        ctx.addIssue({ code: 'custom', path: ['items', i, 'cantidad'], message: `Máximo ${formatCantidad(x.disponible)}.` })
     })
     if (!v.items.some((x) => Number(x.cantidad) > 0)) ctx.addIssue({ code: 'custom', path: ['items', 0, 'cantidad'], message: 'Indique qué se devuelve.' })
   })
@@ -108,7 +111,8 @@ function Formulario({ c, o, onCerrar }: { c: Comprobante; o: OpcionesNota; onCer
         const datos = JSON.stringify(entrada)
         if (clave.current.datos !== datos) clave.current = { datos, valor: nuevaIdempotencyKey() }
         const nota = await ventasApi.emitirNota(c.id, entrada, clave.current.valor)
-        navigate(`/ventas/comprobantes?ver=${nota.id}`)
+        mostrarDocumento({ tipo: 'venta', id: nota.id })
+        navigate('/ventas/comprobantes')
       }}
     >
       <CampoSelect
@@ -120,7 +124,14 @@ function Formulario({ c, o, onCerrar }: { c: Comprobante; o: OpcionesNota; onCer
       />
       <CampoTexto control={form.control} name="des_motivo" label="Detalle (se envía a SUNAT)" maxLength={100} />
       {v.cod_motivo === DESCUENTO && (
-        <CampoTexto control={form.control} name="monto" label="Descuento con IGV (S/)" inputMode="decimal" autoComplete="off" descripcion="No devuelve stock." />
+        <CampoTexto
+          control={form.control}
+          name="monto"
+          label="Descuento con IGV (S/)"
+          inputMode="decimal"
+          autoComplete="off"
+          descripcion="No devuelve stock."
+        />
       )}
       {v.cod_motivo === POR_ITEM && (
         <div className="grid gap-3 sm:col-span-2">

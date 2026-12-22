@@ -38,7 +38,7 @@ export function PercepcionesPage() {
           </Button>
         )
       }
-      pdf={cobrarApi.pdfPercepcion}
+      tipo="percepcion"
       documento={{
         header: 'Cliente y factura',
         cell: ({ row: { original: p } }) =>

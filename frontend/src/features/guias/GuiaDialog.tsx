@@ -1,10 +1,11 @@
 import { useState } from 'react'
+import { mostrarDocumento } from '@/features/documentos/visor'
 import { Link } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { FileDownIcon, Loader2Icon } from 'lucide-react'
 import { enCursoGuia, ESTADOS_GUIA, guiasApi, guiasKeys, MOTIVOS, PUBLICO, type GuiaDetalle } from './api'
-import { abrirEnPestana, guardarArchivo } from '@/features/ventas/api'
+import { guardarArchivo } from '@/features/ventas/api'
 import { useSesion } from '@/features/auth/sesion-context'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -59,7 +60,7 @@ export function GuiaDialog({ id, onCerrar }: { id: number; onCerrar: () => void 
     if (!g) return
     setBajando(archivo)
     try {
-      if (archivo === 'pdf') await abrirEnPestana(() => guiasApi.archivo(g.id, 'pdf'))
+      if (archivo === 'pdf') mostrarDocumento({ tipo: 'guia', id: g.id })
       else guardarArchivo(await guiasApi.archivo(g.id, archivo), archivo === 'cdr' ? `R-${g.numero}.zip` : `${g.numero}.xml`)
     } catch (e) {
       toast.error(mensajeError(e))

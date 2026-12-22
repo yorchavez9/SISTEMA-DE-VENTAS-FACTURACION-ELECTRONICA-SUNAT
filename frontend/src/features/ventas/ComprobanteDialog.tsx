@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { mostrarDocumento } from '@/features/documentos/visor'
 import { Link } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { DownloadIcon, FileTextIcon, Loader2Icon, MailIcon, PencilIcon, PrinterIcon, SendIcon, TruckIcon } from 'lucide-react'
@@ -10,7 +11,6 @@ import { ConvertirDialog } from './ConvertirDialog'
 import { DevolucionDialog, NotaCreditoDialog } from './NotaCreditoDialog'
 import { NotaDebitoDialog } from './NotaDebitoDialog'
 import {
-  abrirPdf,
   BOLETA,
   FACTURA,
   cobradoPorMetodo,
@@ -101,17 +101,6 @@ function Detalle({ c }: { c: Comprobante }) {
     onError: (e) => toast.error(mensajeError(e)),
     onSettled: refrescar,
   })
-
-  const verPdf = async (formato: string) => {
-    setDescargando(formato)
-    try {
-      await abrirPdf(c.id, formato)
-    } catch (e) {
-      toast.error(mensajeError(e))
-    } finally {
-      setDescargando(null)
-    }
-  }
 
   const descargar = async (archivo: 'xml' | 'cdr') => {
     setDescargando(archivo)
@@ -225,14 +214,9 @@ function Detalle({ c }: { c: Comprobante }) {
         {abierto === 'convertir' && <ConvertirDialog c={c} onCerrar={() => setAbierto(null)} />}
         {c.api_id !== null && c.estado === 'emitido' && !['rechazado', 'anulado'].includes(c.sunat_estado) && <CorreoDialog c={c} />}
         {c.api_id !== null && (
-          <>
-            <Button size="sm" variant="outline" disabled={!!descargando} onClick={() => verPdf('a4')}>
-              {icono('a4', <FileTextIcon />)} PDF A4
-            </Button>
-            <Button size="sm" variant="outline" disabled={!!descargando} onClick={() => verPdf('ticket-80')}>
-              {icono('ticket-80', <FileTextIcon />)} Ticket 80 mm
-            </Button>
-          </>
+          <Button size="sm" variant="outline" onClick={() => mostrarDocumento({ tipo: 'venta', id: c.id })}>
+            <FileTextIcon /> Ver PDF
+          </Button>
         )}
         {c.api_id !== null && !deResumen && (
           <Button size="sm" variant="outline" disabled={!!descargando} onClick={() => descargar('xml')}>

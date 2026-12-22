@@ -21,7 +21,7 @@ export function RetencionesPage() {
       monto="Retenido"
       reintentar={puede('cuentas.pagar') ? comprasApi.reintentarRetencion : undefined}
       revertir={puede('facturacion.retenciones') ? comprasApi.revertirRetencion : undefined}
-      pdf={comprasApi.pdfRetencion}
+      tipo="retencion"
       documento={{
         header: 'Proveedor y facturas',
         cell: ({ row: { original: r } }) =>

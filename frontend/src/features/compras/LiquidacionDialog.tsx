@@ -1,11 +1,12 @@
 import { useState } from 'react'
+import { mostrarDocumento } from '@/features/documentos/visor'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { FileDownIcon, Loader2Icon } from 'lucide-react'
 import { CAUSALES_REVERSION, enCursoLiquidacion, ESTADOS_LIQUIDACION, liquidacionesApi, liquidacionesKeys, type LiquidacionDetalle } from './liquidacionesApi'
 import { PagarLiquidacionDialog, RevertirLiquidacionDialog } from './LiquidacionAcciones'
 import { METODOS, type Metodo } from '@/features/caja/api'
-import { abrirEnPestana, guardarArchivo } from '@/features/ventas/api'
+import { guardarArchivo } from '@/features/ventas/api'
 import { inventarioKeys } from '@/features/inventario/api'
 import { useSesion } from '@/features/auth/sesion-context'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
@@ -45,7 +46,7 @@ export function LiquidacionDialog({ id, onCerrar }: { id: number; onCerrar: () =
     if (!l) return
     setBajando(archivo)
     try {
-      if (archivo === 'pdf') await abrirEnPestana(() => liquidacionesApi.archivo(l.id, 'pdf'))
+      if (archivo === 'pdf') mostrarDocumento({ tipo: 'liquidacion', id: l.id })
       else guardarArchivo(await liquidacionesApi.archivo(l.id, archivo), archivo === 'cdr' ? `R-${l.numero}.zip` : `${l.numero}.xml`)
     } catch (e) {
       toast.error(mensajeError(e))

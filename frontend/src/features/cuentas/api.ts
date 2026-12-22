@@ -1,7 +1,7 @@
 import { http } from '@/lib/http'
 import type { Movimiento } from '@/features/caja/api'
 import type { Retencion } from '@/features/compras/api'
-import { abrirEnPestana, pedirArchivo, type EstadoSunat, type Totales } from '@/features/ventas/api'
+import { pedirArchivo, type EstadoSunat, type Totales } from '@/features/ventas/api'
 import type { ListParams, Paginated } from '@/types/api'
 
 export interface PorCobrar {
@@ -74,7 +74,10 @@ export interface EstadoCuenta {
   empresa: { ruc: string; razon_social: string; nombre_comercial: string | null; direccion: string | null; telefono: string | null; email: string | null }
   cliente: { id: number; tipo_doc: string; num_doc: string; razon_social: string; direccion: string | null; limite_credito: string | null }
   resumen: ResumenCuentas
-  documentos: (Pick<PorCobrar, 'id' | 'numero' | 'tipo_comprobante' | 'fecha_emision' | 'total' | 'saldo' | 'moneda'> & { abonado: string; cuotas: CuentaDetalle['cuotas'] })[]
+  documentos: (Pick<PorCobrar, 'id' | 'numero' | 'tipo_comprobante' | 'fecha_emision' | 'total' | 'saldo' | 'moneda'> & {
+    abonado: string
+    cuotas: CuentaDetalle['cuotas']
+  })[]
 }
 
 export const cobrarApi = {
@@ -95,5 +98,6 @@ export const cobrarApi = {
   devolverPercepcion: async (id: number, input: { metodo: string; referencia: string | null }, clave: string) => {
     await http.post(`/cuentas/cobrar/percepciones/${id}/devolver`, input, { headers: { 'Idempotency-Key': clave } })
   },
-  pdfPercepcion: (id: number) => abrirEnPestana(() => pedirArchivo(`/cuentas/cobrar/percepciones/${id}/pdf`)),
+  /** PDF (en el tamaño pedido), XML o CDR del comprobante de percepción. */
+  archivoPercepcion: (id: number, archivo: 'pdf' | 'xml' | 'cdr', formato?: string) => pedirArchivo(`/cuentas/cobrar/percepciones/${id}/${archivo}`, formato),
 }

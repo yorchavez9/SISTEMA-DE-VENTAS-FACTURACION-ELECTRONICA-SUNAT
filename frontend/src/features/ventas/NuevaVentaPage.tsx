@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { mostrarDocumento } from '@/features/documentos/visor'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useFieldArray, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -323,7 +324,12 @@ function Formulario({ opciones: o, correccion: c, cotizacion, conNota = false, n
       queryClient.invalidateQueries({ queryKey: inventarioKeys.todo })
       queryClient.invalidateQueries({ queryKey: cajaKeys.todo })
       toast.success(`${TIPOS_COMPROBANTE[guardado.tipo_comprobante]} ${guardado.numero} ${c ? 'corregida' : 'registrada'}.`)
-      navigate(`/ventas/${interna ? 'notas-venta' : 'comprobantes'}?ver=${guardado.id}`)
+      if (interna) navigate(`/ventas/notas-venta?ver=${guardado.id}`)
+      else {
+        // Apenas se emite, su representación impresa.
+        mostrarDocumento({ tipo: 'venta', id: guardado.id })
+        navigate('/ventas/comprobantes')
+      }
     } catch (e) {
       // Rechazada: al corregir es otra venta. Sin respuesta (o error 5xx) se conserva la clave, para no vender dos veces.
       if (isAxiosError(e) && e.response && e.response.status < 500 && e.response.status !== 409) clave.current = nuevaIdempotencyKey()

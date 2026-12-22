@@ -16,6 +16,9 @@ interface RecursoComprobanteTributario
 
     public function ver(ComprobanteTributario $c): SunatApiResponse;
 
-    /** @param 'xml'|'cdr'|'pdf' $archivo */
-    public function archivo(ComprobanteTributario $c, string $archivo): SunatApiResponse;
+    /**
+     * @param  'xml'|'cdr'|'pdf'  $archivo
+     * @param  'a4'|'a5'|'ticket-80'|'ticket-58'  $formato  tamaño del PDF (la colección los documenta todos)
+     */
+    public function archivo(ComprobanteTributario $c, string $archivo, string $formato = 'a4'): SunatApiResponse;
 }

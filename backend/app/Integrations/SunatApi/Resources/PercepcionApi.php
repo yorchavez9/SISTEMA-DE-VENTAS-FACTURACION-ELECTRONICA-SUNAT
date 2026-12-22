@@ -28,8 +28,8 @@ final class PercepcionApi implements RecursoComprobanteTributario
         return $this->client->get("/percepciones/{$c->api_id}", [], $c);
     }
 
-    public function archivo(ComprobanteTributario $c, string $archivo): SunatApiResponse
+    public function archivo(ComprobanteTributario $c, string $archivo, string $formato = 'a4'): SunatApiResponse
     {
-        return $this->client->descargar("/percepciones/{$c->api_id}/{$archivo}", $archivo === 'pdf' ? ['format' => 'a4'] : [], $c);
+        return $this->client->descargar("/percepciones/{$c->api_id}/{$archivo}", $archivo === 'pdf' ? ['format' => $formato] : [], $c);
     }
 }

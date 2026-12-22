@@ -5,10 +5,10 @@ namespace App\Modules\Cuentas\Http\Controllers;
 use App\Core\Http\ListQuery;
 use App\Core\Tenancy\EmpresaContext;
 use App\Http\Controllers\Controller;
-use App\Integrations\SunatApi\Exceptions\ApiFacturacionException;
 use App\Models\CajaMovimiento;
 use App\Models\Compra;
 use App\Models\Retencion;
+use App\Modules\Cuentas\Http\Support\ArchivoComprobanteTributario;
 use App\Modules\Cuentas\Jobs\ProcesarRetencion;
 use App\Modules\Cuentas\Services\Cobranzas;
 use App\Modules\Cuentas\Services\EmisorRetencion;
@@ -116,17 +116,11 @@ final class PagarController extends Controller
         return response()->json(['data' => $r->refresh()]);
     }
 
-    /** Representación impresa que genera la API. */
-    public function pdf(Request $request, int $id, EmisorRetencion $emisor): Response
+    /** PDF (en el tamaño pedido), XML o CDR que genera la API. */
+    public function archivo(Request $request, int $id, string $archivo, EmisorRetencion $emisor): Response
     {
         abort_unless($request->user()->canAny(['cuentas.ver', 'facturacion.retenciones']), 403);
-        $r = Retencion::query()->findOrFail($id);
-        abort_if($r->api_id === null, 422, 'La retención todavía no está en la API.');
-        $res = ApiFacturacionException::exigir($emisor->api()->archivo($r, 'pdf'));
-        abort_if(str_contains((string) $res->contentType, 'json'), 422, 'La API todavía no tiene ese archivo.');
 
-        return response($res->cuerpo, 200, [
-            'Content-Type' => 'application/pdf', 'X-Content-Type-Options' => 'nosniff', 'Content-Disposition' => "inline; filename=\"{$r->numero}.pdf\"",
-        ]);
+        return ArchivoComprobanteTributario::responder($request, $emisor->api(), Retencion::query()->findOrFail($id), $archivo, 'La retención todavía no está en la API.');
     }
 }

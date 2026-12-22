@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { mostrarDocumento } from '@/features/documentos/visor'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useController, useFieldArray, useForm, useWatch, type Control } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -321,7 +322,8 @@ function Formulario({
     onSuccess: (g) => {
       void qc.invalidateQueries({ queryKey: guiasKeys.todo })
       toast.success(previa ? `Guía ${g.numero} corregida y enviada.` : `Guía ${g.numero} registrada.`)
-      navigate(`/ventas/guias?ver=${g.id}`)
+      mostrarDocumento({ tipo: 'guia', id: g.id })
+      navigate('/ventas/guias')
     },
     onError: (e) => {
       // Una respuesta del servidor deja la operación cerrada: el próximo intento es otro.

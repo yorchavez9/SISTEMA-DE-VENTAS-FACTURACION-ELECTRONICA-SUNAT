@@ -3,8 +3,10 @@
  * Imprimir sin ese diálogo exigiría instalar un programa en cada equipo, por eso no se hace.
  */
 
-export const FORMATOS_TICKET = { 'ticket-80': 'Ticket 80 mm', 'ticket-58': 'Ticket 58 mm', a4: 'A4' } as const
+/** Tamaños de hoja que la API genera (`format` en la colección). El primero es el predeterminado. */
+export const FORMATOS_TICKET = { 'ticket-80': 'Ticket 80 mm', 'ticket-58': 'Ticket 58 mm', a5: 'A5', a4: 'A4' } as const
 export type FormatoTicket = keyof typeof FORMATOS_TICKET
+export const TODOS_LOS_FORMATOS = Object.keys(FORMATOS_TICKET) as FormatoTicket[]
 
 export interface PreferenciaImpresion {
   formato: FormatoTicket

@@ -1,4 +1,5 @@
 import { Suspense } from 'react'
+import { VisorGlobal } from '@/features/documentos/VisorGlobal'
 import { Link, Navigate, Outlet, useLocation } from 'react-router'
 import { TriangleAlertIcon } from 'lucide-react'
 import { AppSidebar } from './AppSidebar'
@@ -25,6 +26,7 @@ export function AppLayout() {
   return (
     <SidebarProvider defaultOpen={sidebarAbierto()}>
       <FaviconEmpresa />
+      <VisorGlobal />
       <AppSidebar />
       <SidebarInset>
         <header className="bg-background/85 supports-backdrop-filter:backdrop-blur-md sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 px-4 md:px-6">
