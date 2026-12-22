@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import {
   flexRender,
@@ -7,13 +7,12 @@ import {
   getPaginationRowModel,
   getSortedRowModel,
   useReactTable,
-  type Cell,
   type ColumnDef,
   type Header,
   type SortingState,
   type Table as TablaTanstack,
 } from '@tanstack/react-table'
-import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, ChevronLeftIcon, ChevronRightIcon, InboxIcon, SearchIcon } from 'lucide-react'
+import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, ChevronLeftIcon, ChevronRightIcon, InboxIcon, MinusIcon, PlusIcon, SearchIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -21,7 +20,6 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { useDebounce } from '@/hooks/use-debounce'
-import { useIsMobile } from '@/hooks/use-mobile'
 import { mensajeError } from '@/lib/errors'
 import { cn } from '@/lib/utils'
 import type { ListParams, Paginated } from '@/types/api'
@@ -34,9 +32,9 @@ export type DataTableColumn<T> = ColumnDef<T, unknown> & {
   sortKey?: string
   /** Alineación del encabezado, las celdas y el pie. Los importes van a la derecha. */
   alinear?: 'derecha' | 'centro'
-  /** Etiqueta en la vista de tarjetas cuando el encabezado no es un texto. */
+  /** Etiqueta en el desplegable de la fila cuando el encabezado no es un texto. */
   etiqueta?: string
-  /** En pantallas chicas: «titulo» encabeza la tarjeta (por defecto la primera columna); «ocultar» no se muestra. */
+  /** Si la tabla no entra: «titulo» nunca se esconde (por defecto, la primera columna); «ocultar» se esconde antes que las demás. */
   movil?: 'titulo' | 'ocultar'
 }
 
@@ -76,8 +74,8 @@ interface Local<T> extends Comunes<T> {
 
 /**
  * Tabla del sistema. Con `fetcher` pagina, busca y ordena en el servidor (convención ListQuery del backend); con
- * `datos` lo hace en el navegador. En pantallas grandes es una tabla (con desplazamiento horizontal si no entra);
- * en el celular cada fila es una tarjeta con «etiqueta: valor».
+ * `datos` lo hace en el navegador. En cualquier pantalla se ajusta al ancho sin desplazamiento horizontal: las columnas
+ * que no entran se esconden y cada fila las muestra con su botón «+».
  */
 export function DataTable<T>(props: Servidor<T> | Local<T>) {
   return 'fetcher' in props ? <TablaServidor {...props} /> : <TablaLocal {...props} />
@@ -129,7 +127,6 @@ function TablaServidor<T>({
   return (
     <Vista
       table={table}
-      columnas={columns.length}
       buscador={buscador}
       busqueda={search}
       alBuscar={(v) => {
@@ -150,11 +147,6 @@ function TablaServidor<T>({
         const k = def(c).sortKey
         if (!k) return
         setSort((a) => (a === k ? `-${k}` : a === `-${k}` ? undefined : k))
-        setPage(1)
-      }}
-      fijarOrden={(c, dir) => {
-        const k = def(c).sortKey
-        setSort(k && dir ? (dir === 'desc' ? `-${k}` : k) : undefined)
         setPage(1)
       }}
       paginacion={
@@ -201,7 +193,6 @@ function TablaLocal<T>({ datos, cargando, error, columns, buscador = false, tool
   return (
     <Vista
       table={table}
-      columnas={columns.length}
       buscador={buscador}
       busqueda={busqueda}
       alBuscar={(v) => table.setGlobalFilter(v)}
@@ -212,7 +203,6 @@ function TablaLocal<T>({ datos, cargando, error, columns, buscador = false, tool
       claseFila={claseFila}
       orden={(c) => (def(c).sortKey ? table.getColumn(c.id)?.getIsSorted() || false : null)}
       alOrdenar={(c) => table.getColumn(c.id)?.toggleSorting()}
-      fijarOrden={(c, dir) => (dir ? table.getColumn(c.id)?.toggleSorting(dir === 'desc') : table.resetSorting(true))}
       paginacion={
         porPagina && filas > Math.min(pageSize, POR_PAGINA[0])
           ? {
@@ -242,9 +232,10 @@ interface Paginacion {
   alCambiarPorPagina: (n: number) => void
 }
 
+type Columna<T> = Header<T, unknown>['column']
+
 interface VistaProps<T> {
   table: TablaTanstack<T>
-  columnas: number
   buscador: string | false
   busqueda: string
   alBuscar: (v: string) => void
@@ -255,17 +246,66 @@ interface VistaProps<T> {
   vacio?: string
   claseFila?: (fila: T) => string | undefined
   /** null = la columna no se ordena. */
-  orden: (c: Header<T, unknown>['column']) => 'asc' | 'desc' | false | null
-  alOrdenar: (c: Header<T, unknown>['column']) => void
-  /** Orden elegido desde el selector del celular; false lo quita. */
-  fijarOrden: (c: Header<T, unknown>['column'], dir: 'asc' | 'desc' | false) => void
+  orden: (c: Columna<T>) => 'asc' | 'desc' | false | null
+  alOrdenar: (c: Columna<T>) => void
   paginacion?: Paginacion
 }
 
-/** Presentación común: buscador y barra, tabla o tarjetas, pie de totales y paginación. */
+/**
+ * Columnas que se esconden cuando la tabla no entra, en ese orden: primero las marcadas `movil: 'ocultar'`, luego de
+ * derecha a izquierda. Nunca se esconden la columna título (la marcada o la primera) ni las acciones.
+ */
+function ordenOcultables<T>(columnas: Columna<T>[]): Columna<T>[] {
+  const titulo = columnas.find((c) => def(c).movil === 'titulo') ?? columnas.find((c) => c.id !== 'acciones')
+  const candidatas = columnas.filter((c) => c !== titulo && c.id !== 'acciones').reverse()
+  return [...candidatas.filter((c) => def(c).movil === 'ocultar'), ...candidatas.filter((c) => def(c).movil !== 'ocultar')]
+}
+
+/**
+ * Ajusta la tabla al ancho disponible sin desplazamiento horizontal: tras cada render, si el contenido no entra, esconde
+ * una columna más; si el contenedor cambia de ancho o llegan otros datos, vuelve a empezar con todas.
+ */
+function useColumnasQueEntran<T>(table: TablaTanstack<T>) {
+  const contenedor = useRef<HTMLDivElement>(null)
+  const [ancho, setAncho] = useState(0)
+  const [ocultas, setOcultas] = useState(0)
+  const [ajustar, setAjustar] = useState(false)
+
+  const clave = `${ancho}|${table.getAllLeafColumns().length}`
+  const datos = table.options.data
+  const [previo, setPrevio] = useState({ clave, datos })
+  if (previo.clave !== clave || previo.datos !== datos) {
+    setPrevio({ clave, datos })
+    setOcultas(0)
+    setAjustar(false)
+  }
+
+  useLayoutEffect(() => {
+    const el = contenedor.current
+    if (!el) return
+    const obs = new ResizeObserver(([e]) => setAncho(Math.round(e.contentRect.width)))
+    obs.observe(el)
+    return () => obs.disconnect()
+  }, [])
+
+  const ocultables = ordenOcultables(table.getAllLeafColumns())
+  // Medir el DOM tras cada render es justo lo que hace falta: el contenido cambia el ancho. El ciclo termina porque
+  // cada paso esconde una columna más (o activa el ajuste de texto) y hay un número finito de ellas.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    const caja = contenedor.current?.querySelector<HTMLElement>('[data-slot=table-container]')
+    if (!caja || caja.scrollWidth <= caja.clientWidth + 1) return
+    // eslint-disable-next-line react/set-state-in-effect
+    if (ocultas < ocultables.length) setOcultas(ocultas + 1)
+    else if (!ajustar) setAjustar(true)
+  })
+
+  return { contenedor, ocultas: new Set(ocultables.slice(0, ocultas).map((c) => c.id)), ajustar }
+}
+
+/** Presentación común: buscador y barra, tabla adaptada al ancho con filas desplegables, totales y paginación. */
 function Vista<T>({
   table,
-  columnas,
   buscador,
   busqueda,
   alBuscar,
@@ -277,19 +317,30 @@ function Vista<T>({
   claseFila,
   orden,
   alOrdenar,
-  fijarOrden,
   paginacion,
 }: VistaProps<T>) {
-  const movil = useIsMobile()
-  const ordenables = table.getAllLeafColumns().filter((c) => orden(c) !== null)
-  const ordenActual = ordenables.map((c) => [c, orden(c)] as const).find(([, e]) => e)
-  const conSelectorOrden = movil && ordenables.length > 0
+  const { contenedor, ocultas, ajustar } = useColumnasQueEntran(table)
+  const [abiertas, setAbiertas] = useState<Set<string>>(new Set())
   const filas = table.getRowModel().rows
-  const conPie = table.getFooterGroups().some((g) => g.headers.some((h) => h.column.columnDef.footer))
+  const visibles = table.getAllLeafColumns().filter((c) => !ocultas.has(c.id))
+  const escondidas = table.getAllLeafColumns().filter((c) => ocultas.has(c.id))
+  const conBoton = escondidas.length > 0
+  const totalCeldas = visibles.length + (conBoton ? 1 : 0)
+  const pies = table.getFooterGroups().flatMap((g) => g.headers)
+  const conPie = pies.some((h) => h.column.columnDef.footer)
+  const piesEscondidos = pies.filter((h) => ocultas.has(h.column.id) && h.column.columnDef.footer)
+
+  const alternar = (id: string) =>
+    setAbiertas((a) => {
+      const n = new Set(a)
+      if (n.has(id)) n.delete(id)
+      else n.add(id)
+      return n
+    })
 
   return (
     <div className="min-w-0 space-y-3">
-      {(buscador !== false || toolbar || conSelectorOrden) && (
+      {(buscador !== false || toolbar) && (
         <div className="flex flex-wrap items-center gap-2">
           {buscador !== false && (
             <div className="relative w-full sm:max-w-xs">
@@ -298,32 +349,6 @@ function Vista<T>({
             </div>
           )}
           {toolbar}
-          {conSelectorOrden && (
-            <Select
-              value={ordenActual ? `${ordenActual[0].id}:${ordenActual[1]}` : 'ninguno'}
-              onValueChange={(v) => {
-                if (v === 'ninguno') return ordenActual && fijarOrden(ordenActual[0], false)
-                const [id, dir] = v.split(':')
-                const c = ordenables.find((x) => x.id === id)
-                if (c) fijarOrden(c, dir as 'asc' | 'desc')
-              }}
-            >
-              <SelectTrigger className="w-full" aria-label="Ordenar por">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ninguno">Orden predeterminado</SelectItem>
-                {ordenables.flatMap((c) => [
-                  <SelectItem key={`${c.id}:asc`} value={`${c.id}:asc`}>
-                    {etiqueta(c)} (ascendente)
-                  </SelectItem>,
-                  <SelectItem key={`${c.id}:desc`} value={`${c.id}:desc`}>
-                    {etiqueta(c)} (descendente)
-                  </SelectItem>,
-                ])}
-              </SelectContent>
-            </Select>
-          )}
         </div>
       )}
 
@@ -333,160 +358,165 @@ function Vista<T>({
         </Alert>
       ) : null}
 
-      {cargando ? (
-        movil ? (
-          <div className="grid gap-2">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <Skeleton key={i} className="h-24 rounded-xl" />
+      <div ref={contenedor} className={cn('min-w-0', ajustar && '[&_td]:whitespace-normal [&_th]:whitespace-normal')}>
+        <Table>
+          <TableHeader>
+            {table.getHeaderGroups().map((hg) => (
+              <TableRow key={hg.id}>
+                {conBoton && <TableHead className="w-9 px-0" aria-label="Más datos" />}
+                {hg.headers
+                  .filter((h) => !ocultas.has(h.column.id))
+                  .map((header) => {
+                    const contenido = header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())
+                    const estado = orden(header.column)
+                    const alinear = def(header.column).alinear
+                    return (
+                      <TableHead key={header.id} className={claseAlinear(alinear)}>
+                        {estado !== null ? (
+                          <Button variant="ghost" size="sm" className={alinear === 'derecha' ? '-mr-2.5' : '-ml-2.5'} onClick={() => alOrdenar(header.column)}>
+                            {contenido}
+                            {estado === 'asc' ? <ArrowUpIcon /> : estado === 'desc' ? <ArrowDownIcon /> : <ArrowUpDownIcon className="opacity-40" />}
+                          </Button>
+                        ) : (
+                          contenido
+                        )}
+                      </TableHead>
+                    )
+                  })}
+              </TableRow>
             ))}
-          </div>
-        ) : (
-          <Table>
-            <Encabezado table={table} orden={orden} alOrdenar={alOrdenar} />
-            <TableBody>
-              {Array.from({ length: 5 }).map((_, i) => (
+          </TableHeader>
+          <TableBody className={actualizando ? 'opacity-60 transition-opacity' : undefined}>
+            {cargando ? (
+              Array.from({ length: 5 }).map((_, i) => (
                 <TableRow key={i}>
-                  {Array.from({ length: columnas }).map((_, j) => (
+                  {Array.from({ length: totalCeldas }).map((_, j) => (
                     <TableCell key={j}>
-                      <Skeleton className="h-4 w-full max-w-40" />
+                      <Skeleton className="h-4 w-full max-w-40 min-w-6" />
                     </TableCell>
                   ))}
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )
-      ) : filas.length === 0 ? (
-        <div className="text-muted-foreground flex h-32 flex-col items-center justify-center gap-2 text-sm">
-          <InboxIcon className="size-6" />
-          {vacio}
-        </div>
-      ) : movil ? (
-        <Tarjetas table={table} actualizando={actualizando} claseFila={claseFila} conPie={conPie} />
-      ) : (
-        <Table>
-          <Encabezado table={table} orden={orden} alOrdenar={alOrdenar} />
-          <TableBody className={actualizando ? 'opacity-60 transition-opacity' : undefined}>
-            {filas.map((row) => (
-              <TableRow key={row.id} className={claseFila?.(row.original)}>
-                {row.getVisibleCells().map((cell) => (
-                  <TableCell key={cell.id} className={claseAlinear(def(cell.column).alinear)}>
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                  </TableCell>
-                ))}
+              ))
+            ) : filas.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={totalCeldas} className="h-32 text-center whitespace-normal">
+                  <div className="text-muted-foreground flex flex-col items-center gap-2">
+                    <InboxIcon className="size-6" />
+                    {vacio}
+                  </div>
+                </TableCell>
               </TableRow>
-            ))}
+            ) : (
+              filas.map((row) => {
+                const abierta = conBoton && abiertas.has(row.id)
+                return (
+                  <Fragment key={row.id}>
+                    <TableRow className={cn(claseFila?.(row.original), abierta && 'border-b-0')} data-state={abierta ? 'selected' : undefined}>
+                      {conBoton && (
+                        <TableCell className="w-9 px-0 pl-2">
+                          <BotonDesplegar abierta={abierta} onClick={() => alternar(row.id)} />
+                        </TableCell>
+                      )}
+                      {row
+                        .getVisibleCells()
+                        .filter((c) => !ocultas.has(c.column.id))
+                        .map((cell) => (
+                          <TableCell key={cell.id} className={claseAlinear(def(cell.column).alinear)}>
+                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                          </TableCell>
+                        ))}
+                    </TableRow>
+                    {abierta && (
+                      <TableRow className={cn('hover:bg-transparent', claseFila?.(row.original))}>
+                        <TableCell colSpan={totalCeldas} className="bg-muted/30 px-4 pt-1 pb-3 whitespace-normal">
+                          <Detalle
+                            datos={row
+                              .getVisibleCells()
+                              .filter((c) => ocultas.has(c.column.id))
+                              .map((c) => ({ id: c.id, etiqueta: etiqueta(c.column), valor: flexRender(c.column.columnDef.cell, c.getContext()) }))}
+                          />
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </Fragment>
+                )
+              })
+            )}
           </TableBody>
-          {conPie && (
+          {conPie && !cargando && filas.length > 0 && (
             <TableFooter>
-              {table.getFooterGroups().map((g) => (
-                <TableRow key={g.id}>
-                  {g.headers.map((h) => (
+              <TableRow>
+                {conBoton && <TableCell className="w-9 px-0" />}
+                {pies
+                  .filter((h) => !ocultas.has(h.column.id))
+                  .map((h) => (
                     <TableCell key={h.id} className={cn('font-bold', claseAlinear(def(h.column).alinear))}>
                       {h.isPlaceholder ? null : flexRender(h.column.columnDef.footer, h.getContext())}
                     </TableCell>
                   ))}
+              </TableRow>
+              {piesEscondidos.length > 0 && (
+                <TableRow>
+                  <TableCell colSpan={totalCeldas} className="px-4 pb-3 whitespace-normal">
+                    <Detalle
+                      negrita
+                      datos={piesEscondidos.map((h) => ({
+                        id: h.id,
+                        etiqueta: etiqueta(h.column),
+                        valor: flexRender(h.column.columnDef.footer, h.getContext()),
+                      }))}
+                    />
+                  </TableCell>
                 </TableRow>
-              ))}
+              )}
             </TableFooter>
           )}
         </Table>
-      )}
+      </div>
 
       {paginacion && <Paginador {...paginacion} />}
     </div>
   )
 }
 
-function Encabezado<T>({ table, orden, alOrdenar }: Pick<VistaProps<T>, 'table' | 'orden' | 'alOrdenar'>) {
+function BotonDesplegar({ abierta, onClick }: { abierta: boolean; onClick: () => void }) {
   return (
-    <TableHeader>
-      {table.getHeaderGroups().map((hg) => (
-        <TableRow key={hg.id}>
-          {hg.headers.map((header) => {
-            const contenido = header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())
-            const estado = orden(header.column)
-            const alinear = def(header.column).alinear
-            return (
-              <TableHead key={header.id} className={claseAlinear(alinear)}>
-                {estado !== null ? (
-                  <Button variant="ghost" size="sm" className={alinear === 'derecha' ? '-mr-2.5' : '-ml-2.5'} onClick={() => alOrdenar(header.column)}>
-                    {contenido}
-                    {estado === 'asc' ? <ArrowUpIcon /> : estado === 'desc' ? <ArrowDownIcon /> : <ArrowUpDownIcon className="opacity-40" />}
-                  </Button>
-                ) : (
-                  contenido
-                )}
-              </TableHead>
-            )
-          })}
-        </TableRow>
-      ))}
-    </TableHeader>
+    <button
+      type="button"
+      onClick={onClick}
+      aria-expanded={abierta}
+      aria-label={abierta ? 'Ocultar datos' : 'Ver más datos'}
+      className={cn(
+        'focus-visible:ring-ring/50 grid size-5 place-items-center rounded-full transition-colors outline-none focus-visible:ring-[3px]',
+        abierta ? 'bg-destructive text-white' : 'bg-primary text-primary-foreground hover:bg-primary/85',
+      )}
+    >
+      {abierta ? <MinusIcon className="size-3.5" strokeWidth={3} /> : <PlusIcon className="size-3.5" strokeWidth={3} />}
+    </button>
   )
 }
 
-/** Etiqueta de una columna para la vista de tarjetas. */
-function etiqueta<T>(c: Header<T, unknown>['column']): string {
+/** Las columnas escondidas de una fila (o del pie), como «etiqueta: valor». */
+function Detalle({ datos, negrita }: { datos: { id: string; etiqueta: string; valor: ReactNode }[]; negrita?: boolean }) {
+  return (
+    <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
+      {datos.map((d) => (
+        <div
+          key={d.id}
+          className="flex min-w-0 items-baseline justify-between gap-3 border-b border-dashed py-1.5 last:border-b-0 sm:block sm:border-b-0 sm:py-0"
+        >
+          <dt className="text-muted-foreground shrink-0 text-xs">{d.etiqueta}</dt>
+          <dd className={cn('min-w-0 text-right break-words sm:mt-0.5 sm:text-left', negrita && 'font-bold')}>{d.valor}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+/** Etiqueta de una columna en el desplegable cuando el encabezado no es un texto. */
+function etiqueta<T>(c: Columna<T>): string {
   const d = def(c)
   return d.etiqueta ?? (typeof d.header === 'string' ? d.header : '')
-}
-
-/** Vista de celular: una tarjeta por fila. */
-function Tarjetas<T>({
-  table,
-  actualizando,
-  claseFila,
-  conPie,
-}: {
-  table: TablaTanstack<T>
-  actualizando?: boolean
-  claseFila?: (fila: T) => string | undefined
-  conPie: boolean
-}) {
-  return (
-    <div className={cn('grid gap-2', actualizando && 'opacity-60 transition-opacity')}>
-      {table.getRowModel().rows.map((row) => {
-        const celdas = row.getVisibleCells().filter((c) => def(c.column).movil !== 'ocultar')
-        const titulo = celdas.find((c) => def(c.column).movil === 'titulo') ?? celdas.find((c) => c.column.id !== 'acciones')
-        const acciones = celdas.find((c) => c.column.id === 'acciones')
-        const resto = celdas.filter((c) => c !== titulo && c !== acciones)
-        const render = (c: Cell<T, unknown>) => flexRender(c.column.columnDef.cell, c.getContext())
-        return (
-          <div key={row.id} className={cn('bg-card rounded-xl border p-3.5', claseFila?.(row.original))}>
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0 flex-1">{titulo && render(titulo)}</div>
-              {acciones && <div className="-mt-1 -mr-1 shrink-0">{render(acciones)}</div>}
-            </div>
-            {resto.length > 0 && (
-              <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2.5 text-sm">
-                {resto.map((c) => (
-                  <div key={c.id} className="min-w-0">
-                    <dt className="text-muted-foreground text-xs">{etiqueta(c.column)}</dt>
-                    <dd className="mt-0.5 min-w-0 break-words">{render(c)}</dd>
-                  </div>
-                ))}
-              </dl>
-            )}
-          </div>
-        )
-      })}
-      {conPie && (
-        <div className="bg-muted/50 grid grid-cols-2 gap-x-4 gap-y-2 rounded-xl p-3.5 text-sm">
-          {table
-            .getFooterGroups()
-            .flatMap((g) => g.headers)
-            .filter((h) => h.column.columnDef.footer)
-            .map((h) => (
-              <div key={h.id} className={typeof h.column.columnDef.footer === 'string' ? 'col-span-2' : undefined}>
-                {typeof h.column.columnDef.footer !== 'string' && <div className="text-muted-foreground text-xs">{etiqueta(h.column)}</div>}
-                <div className="font-bold">{flexRender(h.column.columnDef.footer, h.getContext())}</div>
-              </div>
-            ))}
-        </div>
-      )}
-    </div>
-  )
 }
 
 function Paginador({ desde, hasta, total, pagina, paginas, porPagina, irA, alCambiarPorPagina }: Paginacion) {
