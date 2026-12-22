@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { Controller, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { useNavigate } from 'react-router'
 import { PencilIcon, PlusIcon } from 'lucide-react'
-import { ESTADOS_CUENTA, plataformaApi, saasKeys, type CuentaAdmin, type PlanAdmin, type Tasa } from './api'
+import { ESTADOS_CUENTA, MEDIOS_PAGO, plataformaApi, saasKeys, type CuentaAdmin, type PlanAdmin, type Tasa } from './api'
+import { FichaCuentaDialog } from './FichaCuentaDialog'
 import { useSesion } from '@/features/auth/sesion-context'
 import { CampoCheck, CampoSelect, CampoTexto } from '@/components/shared/Campos'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
@@ -17,6 +18,8 @@ import { SinAcceso } from '@/components/shared/SinAcceso'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Field, FieldContent, FieldDescription, FieldLabel, FieldSet, FieldLegend } from '@/components/ui/field'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { mensajeError } from '@/lib/errors'
 import { formatFecha, formatLimite, formatMoneda, hoyLima } from '@/lib/format'
@@ -63,10 +66,11 @@ function Metricas() {
     ['Vencen en 7 días', data?.por_vencer_7_dias],
     ['Vencidas', data?.vencidas],
     ['Suspendidas', data?.suspendidas],
+    ['Por cobrar', data ? formatMoneda(data.por_cobrar) : undefined],
   ] as const
 
   return (
-    <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
+    <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
       {items.map(([titulo, valor]) => (
         <Card key={titulo}>
           <CardHeader>
@@ -88,6 +92,7 @@ function Cuentas() {
   const [suscribir, setSuscribir] = useState<CuentaAdmin | null>(null)
   const [suspender, setSuspender] = useState<CuentaAdmin | null>(null)
   const [entrar, setEntrar] = useState<CuentaAdmin | null>(null)
+  const [ficha, setFicha] = useState<number | null>(null)
   const { impersonar } = useSesion()
   const navigate = useNavigate()
   const reactivar = suspender?.estado === 'suspendida'
@@ -99,8 +104,10 @@ function Cuentas() {
         header: 'Cuenta',
         sortKey: 'nombre',
         cell: ({ row: { original: c } }) => (
-          <div className="grid leading-tight">
-            <span className="font-medium">{c.nombre}</span>
+          <div className="grid justify-items-start leading-tight">
+            <button type="button" className="font-medium hover:underline" onClick={() => setFicha(c.id)}>
+              {c.nombre}
+            </button>
             <span className="text-muted-foreground text-xs">{c.propietario ? `${c.propietario.name} · ${c.propietario.email}` : c.email}</span>
           </div>
         ),
@@ -127,12 +134,22 @@ function Cuentas() {
             'Sin plan'
           ),
       },
-      { id: 'uso', header: 'Empresas / usuarios', cell: ({ row }) => `${row.original.empresas_count} / ${row.original.usuarios_count}` },
+      { id: 'uso', header: 'Empresas / usuarios', movil: 'ocultar', cell: ({ row }) => `${row.original.empresas_count} / ${row.original.usuarios_count}` },
+      {
+        id: 'saldo',
+        header: 'Saldo',
+        alinear: 'derecha',
+        cell: ({ row: { original: c } }) =>
+          Number(c.saldo) > 0 ? <span className="text-destructive">Debe {formatMoneda(c.saldo)}</span> : <span className="text-muted-foreground">Al día</span>,
+      },
       {
         id: 'acciones',
         header: '',
         cell: ({ row: { original: c } }) => (
           <div className="flex justify-end gap-2">
+            <Button variant="outline" size="sm" onClick={() => setFicha(c.id)}>
+              Ficha
+            </Button>
             <Button variant="outline" size="sm" onClick={() => setSuscribir(c)}>
               Asignar plan
             </Button>
@@ -155,6 +172,7 @@ function Cuentas() {
     <>
       <DataTable queryKey={saasKeys.cuentas} fetcher={plataformaApi.cuentas} columns={columns} defaultSort="-created_at" buscador="Buscar cuenta o correo…" />
       {suscribir && <SuscripcionDialog cuenta={suscribir} onCerrar={() => setSuscribir(null)} />}
+      {ficha !== null && <FichaCuentaDialog key={ficha} id={ficha} onCerrar={() => setFicha(null)} />}
       <ConfirmDialog
         abierto={entrar !== null}
         onAbiertoChange={(v) => !v && setEntrar(null)}
@@ -198,6 +216,8 @@ const suscripcionSchema = z.object({
   inicio: z.string().min(1, 'Indique la fecha.'),
   monto,
   referencia: z.string().trim().max(150),
+  pagado: z.boolean(),
+  medio: z.string(),
 })
 
 function SuscripcionDialog({ cuenta, onCerrar }: { cuenta: CuentaAdmin; onCerrar: () => void }) {
@@ -207,16 +227,17 @@ function SuscripcionDialog({ cuenta, onCerrar }: { cuenta: CuentaAdmin; onCerrar
   })
   const form = useForm<z.infer<typeof suscripcionSchema>>({
     resolver: zodResolver(suscripcionSchema),
-    defaultValues: { plan_id: String(cuenta.suscripcion?.plan_id ?? ''), ciclo: 'mensual', inicio: hoyLima(), monto: '', referencia: '' },
+    defaultValues: { plan_id: String(cuenta.suscripcion?.plan_id ?? ''), ciclo: 'mensual', inicio: hoyLima(), monto: '', referencia: '', pagado: true, medio: 'transferencia' },
   })
+  const pagado = useWatch({ control: form.control, name: 'pagado' })
 
   return (
     <FormDialog
       form={form}
       queryKey={saasKeys.plataforma}
       titulo={`Asignar plan a ${cuenta.nombre}`}
-      descripcion="Registra un pago recibido y reemplaza la suscripción actual desde la fecha de inicio."
-      guardar={(v) => plataformaApi.suscribir(cuenta.id, { ...v, plan_id: Number(v.plan_id) })}
+      descripcion="Reemplaza la suscripción actual desde la fecha de inicio. Si aún no pagó, el monto queda como deuda del cliente."
+      guardar={(v) => plataformaApi.suscribir(cuenta.id, { ...v, plan_id: Number(v.plan_id), medio: v.pagado ? v.medio : null })}
       onCerrar={onCerrar}
     >
       <CampoSelect
@@ -238,6 +259,8 @@ function SuscripcionDialog({ cuenta, onCerrar }: { cuenta: CuentaAdmin; onCerrar
       <CampoTexto control={form.control} name="inicio" label="Inicio" type="date" />
       <CampoTexto control={form.control} name="monto" label="Monto cobrado (S/)" inputMode="decimal" />
       <CampoTexto control={form.control} name="referencia" label="N.º de operación" />
+      <CampoCheck control={form.control} name="pagado" label="Pago recibido" descripcion="Lo registra en los pagos del cliente." />
+      {pagado && <CampoSelect control={form.control} name="medio" label="Medio de pago" opciones={MEDIOS_PAGO} />}
     </FormDialog>
   )
 }
@@ -259,6 +282,11 @@ function Planes() {
       { id: 'usuarios', header: 'Usuarios', cell: ({ row }) => formatLimite(row.original.max_usuarios) },
       { id: 'sucursales', header: 'Sucursales', cell: ({ row }) => formatLimite(row.original.max_sucursales) },
       { id: 'comprobantes', header: 'Comprob./mes', cell: ({ row }) => formatLimite(row.original.max_comprobantes_mes) },
+      {
+        id: 'modulos',
+        header: 'Módulos',
+        cell: ({ row: { original: p } }) => (p.modulos === null ? 'Todos' : `${p.modulos.length} opcionales`),
+      },
       { id: 'clientes', header: 'Clientes', cell: ({ row }) => row.original.suscripciones_vigentes_count },
       { id: 'activo', header: 'Estado', cell: ({ row }) => <Badge variant={row.original.activo ? 'default' : 'outline'}>{row.original.activo ? 'En venta' : 'Oculto'}</Badge> },
       {
@@ -304,6 +332,8 @@ const planSchema = z.object({
   max_sucursales: limite,
   max_comprobantes_mes: limite,
   activo: z.boolean(),
+  todos_los_modulos: z.boolean(),
+  modulos: z.array(z.string()),
 })
 const aNumero = (v: string) => (v === '' ? null : Number(v))
 
@@ -320,8 +350,12 @@ function PlanDialog({ plan, onCerrar }: { plan: PlanAdmin | null; onCerrar: () =
       max_sucursales: plan?.max_sucursales?.toString() ?? '',
       max_comprobantes_mes: plan?.max_comprobantes_mes?.toString() ?? '',
       activo: plan?.activo ?? true,
+      todos_los_modulos: (plan?.modulos ?? null) === null,
+      modulos: plan?.modulos ?? [],
     },
   })
+  const opcionales = useQuery({ queryKey: saasKeys.modulos, queryFn: plataformaApi.modulos, staleTime: Infinity })
+  const todos = useWatch({ control: form.control, name: 'todos_los_modulos' })
 
   return (
     <FormDialog
@@ -336,6 +370,8 @@ function PlanDialog({ plan, onCerrar }: { plan: PlanAdmin | null; onCerrar: () =
           max_usuarios: aNumero(v.max_usuarios),
           max_sucursales: aNumero(v.max_sucursales),
           max_comprobantes_mes: aNumero(v.max_comprobantes_mes),
+          todos_los_modulos: undefined,
+          modulos: v.todos_los_modulos ? null : v.modulos,
         })
       }
       onCerrar={onCerrar}
@@ -349,6 +385,35 @@ function PlanDialog({ plan, onCerrar }: { plan: PlanAdmin | null; onCerrar: () =
       <CampoTexto control={form.control} name="max_sucursales" label="Sucursales por empresa" inputMode="numeric" />
       <CampoTexto control={form.control} name="max_comprobantes_mes" label="Comprobantes al mes" inputMode="numeric" />
       <CampoCheck control={form.control} name="activo" label="Disponible para nuevos clientes" className="sm:col-span-2" />
+      <FieldSet className="sm:col-span-2">
+        <FieldLegend variant="label">Módulos</FieldLegend>
+        <FieldDescription>Ventas, caja, inventario y configuración van en todos los planes. Lo que el plan no incluye se oculta y se bloquea, también al administrador.</FieldDescription>
+        <CampoCheck control={form.control} name="todos_los_modulos" label="Todos los módulos" />
+        {!todos && (
+          <Controller
+            control={form.control}
+            name="modulos"
+            render={({ field }) => (
+              <div className="grid gap-3 sm:grid-cols-2">
+                {(opcionales.data ?? []).map((m) => (
+                  <Field key={m.modulo} orientation="horizontal">
+                    <Checkbox
+                      id={`modulo-${m.modulo}`}
+                      checked={field.value.includes(m.modulo)}
+                      onCheckedChange={(v) => field.onChange(v === true ? [...field.value, m.modulo] : field.value.filter((x) => x !== m.modulo))}
+                    />
+                    <FieldContent>
+                      <FieldLabel htmlFor={`modulo-${m.modulo}`} className="font-normal">
+                        {m.label}
+                      </FieldLabel>
+                    </FieldContent>
+                  </Field>
+                ))}
+              </div>
+            )}
+          />
+        )}
+      </FieldSet>
     </FormDialog>
   )
 }

@@ -59,6 +59,11 @@ class Cuenta extends Model
         return $this->hasMany(SuscripcionSaas::class);
     }
 
+    public function pagos(): HasMany
+    {
+        return $this->hasMany(PagoSaas::class);
+    }
+
     public function suscripcion(): HasOne
     {
         return $this->hasOne(SuscripcionSaas::class)->where('estado', SuscripcionSaas::VIGENTE);

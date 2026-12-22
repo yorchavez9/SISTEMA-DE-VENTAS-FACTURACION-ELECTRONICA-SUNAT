@@ -5,6 +5,7 @@ namespace App\Modules\Auth\Support;
 use App\Core\Tenancy\EmpresaContext;
 use App\Models\Empresa;
 use App\Models\User;
+use App\Modules\Saas\Support\ModulosPlan;
 use App\Modules\Seguridad\Support\CatalogoPermisos;
 
 /**
@@ -15,6 +16,7 @@ final class SesionPayload
     public function __construct(
         private readonly EmpresaContext $context,
         private readonly CatalogoPermisos $catalogo,
+        private readonly ModulosPlan $modulos,
     ) {}
 
     /** @return array<string, mixed> */
@@ -67,7 +69,10 @@ final class SesionPayload
                 'icono_version' => $empresa->icono_path ? pathinfo($empresa->icono_path, PATHINFO_FILENAME) : null,
                 'integracion_estado' => $empresa->integracion()->value('estado'),
                 'roles' => $roles,
-                'permisos' => $esAdmin ? $this->catalogo->nombres() : $user->getAllPermissions()->pluck('name')->values(),
+                // Sin los módulos que su plan no incluye.
+                'permisos' => collect($esAdmin ? $this->catalogo->nombres() : $user->getAllPermissions()->pluck('name'))
+                    ->filter(fn (string $p) => $this->modulos->permite($p, $empresa->cuenta_id))->values(),
+                'modulos_fuera_del_plan' => $this->modulos->excluidos($empresa->cuenta_id),
             ];
         });
     }

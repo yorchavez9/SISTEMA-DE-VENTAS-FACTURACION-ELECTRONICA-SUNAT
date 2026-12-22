@@ -12,12 +12,12 @@ class PlanSaas extends Model
 
     protected $fillable = [
         'nombre', 'slug', 'descripcion', 'precio_mensual', 'precio_anual', 'max_empresas', 'max_usuarios',
-        'max_sucursales', 'max_comprobantes_mes', 'activo',
+        'max_sucursales', 'max_comprobantes_mes', 'modulos', 'activo',
     ];
 
     protected function casts(): array
     {
-        return ['precio_mensual' => 'decimal:2', 'precio_anual' => 'decimal:2', 'activo' => 'boolean'];
+        return ['precio_mensual' => 'decimal:2', 'precio_anual' => 'decimal:2', 'activo' => 'boolean', 'modulos' => 'array'];
     }
 
     public function suscripcionesVigentes(): HasMany

@@ -184,6 +184,77 @@ class SaasTest extends TestCase
         $this->assertSame('trial', $cuenta->fresh()->estado);
     }
 
+    public function test_plan_sin_un_modulo_lo_niega_tambien_al_administrador(): void
+    {
+        $this->registrar()->assertCreated();
+        $h = $this->headersEmpresa(Empresa::sole());
+        $this->getJson('/api/cotizaciones', $h)->assertOk();
+
+        $plan = $this->plan();
+        $this->actingAs($this->superadmin())->getJson('/api/admin/modulos')->assertOk()->assertJsonFragment(['modulo' => 'cotizaciones']);
+        $datos = [...$plan->only(['nombre', 'descripcion', 'max_empresas', 'max_usuarios', 'max_sucursales', 'max_comprobantes_mes', 'activo']),
+            'precio_mensual' => '10', 'precio_anual' => '100'];
+        $this->putJson("/api/admin/planes/{$plan->id}", [...$datos, 'modulos' => ['caja']])->assertJsonValidationErrors('modulos.0');
+        $this->putJson("/api/admin/planes/{$plan->id}", [...$datos, 'modulos' => ['pos', 'compras']])->assertOk()->assertJsonPath('data.modulos', ['pos', 'compras']);
+
+        $this->actingAs(User::where('email', 'ana@negocio.pe')->sole());
+        $this->getJson('/api/cotizaciones', $h)->assertForbidden();
+        $this->postJson('/api/ventas/notas-venta', [], $h)->assertForbidden();
+        $permisos = $this->getJson('/api/auth/me', $h)->assertOk()->json('data.empresa_activa.permisos');
+        $this->assertContains('pos.usar', $permisos);
+        $this->assertContains('ventas.crear', $permisos, 'lo que va en todos los planes sigue');
+        $this->assertNotContains('cotizaciones.ver', $permisos);
+        $this->assertNotContains('sire.ver', $permisos);
+
+        $this->actingAs($this->superadmin())->putJson("/api/admin/planes/{$plan->id}", [...$datos, 'modulos' => null])->assertOk();
+        $this->actingAs(User::where('email', 'ana@negocio.pe')->sole())->getJson('/api/cotizaciones', $h)->assertOk();
+    }
+
+    public function test_ficha_edicion_vigencia_y_pagos_del_cliente(): void
+    {
+        $this->registrar()->assertCreated();
+        $cuenta = Cuenta::sole();
+        $this->flushSession(); // la sesión del registro es de la clienta
+        $this->actingAs($this->superadmin());
+        $ficha = fn () => $this->getJson("/api/admin/cuentas/{$cuenta->id}")->assertOk();
+        $ficha()->assertJsonPath('data.empresas.0.ruc', self::RUC)->assertJsonPath('data.usuarios.0.es_propietario', true)
+            ->assertJsonPath('data.uso.1.usado', 1)->assertJsonPath('data.suscripcion.ciclo', 'prueba')->assertJsonPath('data.saldo', '0.00');
+
+        $this->putJson("/api/admin/cuentas/{$cuenta->id}", ['nombre' => 'Negocio Renombrado', 'email' => 'pagos@negocio.pe', 'telefono' => '999888777'])->assertOk();
+        $ficha()->assertJsonPath('data.nombre', 'Negocio Renombrado')->assertJsonPath('data.telefono', '999888777');
+
+        // Extender la prueba: el cliente sigue entrando después de los 14 días.
+        $this->patchJson("/api/admin/cuentas/{$cuenta->id}/vigencia", ['fin' => today()->subYear()->toDateString()])->assertUnprocessable();
+        $this->patchJson("/api/admin/cuentas/{$cuenta->id}/vigencia", ['fin' => today()->addDays(30)->toDateString()])->assertOk();
+        $this->assertSame(today()->addDays(30)->toDateString(), $cuenta->fresh()->trial_hasta->toDateString());
+        $this->travel(20)->days();
+        $this->assertSame('trial', $cuenta->fresh()->estadoEfectivo());
+        $this->travelBack();
+
+        // Plan asignado sin pago: queda como deuda hasta registrarlo.
+        $this->postJson("/api/admin/cuentas/{$cuenta->id}/suscripcion", [
+            'plan_id' => $this->plan('negocio')->id, 'ciclo' => 'mensual', 'inicio' => today()->toDateString(), 'monto' => '89.00', 'pagado' => false,
+        ])->assertCreated();
+        $this->getJson('/api/admin/cuentas')->assertJsonPath('data.0.saldo', '89.00');
+        $this->getJson('/api/admin/metricas')->assertJsonPath('data.por_cobrar', '89.00');
+        $this->postJson("/api/admin/cuentas/{$cuenta->id}/pagos", ['fecha' => today()->addDay()->toDateString(), 'monto' => 50, 'medio' => 'yape'])->assertJsonValidationErrors('fecha');
+        $pago = $this->postJson("/api/admin/cuentas/{$cuenta->id}/pagos", ['fecha' => today()->toDateString(), 'monto' => '50.00', 'medio' => 'yape', 'referencia' => 'OP-9'])
+            ->assertCreated()->json('data.id');
+        $ficha()->assertJsonPath('data.saldo', '39.00')->assertJsonPath('data.pagos.0.medio', 'yape')->assertJsonCount(2, 'data.suscripciones');
+        $this->deleteJson("/api/admin/cuentas/{$cuenta->id}/pagos/{$pago}")->assertOk();
+        $ficha()->assertJsonPath('data.saldo', '89.00');
+
+        // Como antes: asignar con pago lo deja registrado.
+        $this->postJson("/api/admin/cuentas/{$cuenta->id}/suscripcion", [
+            'plan_id' => $this->plan('negocio')->id, 'ciclo' => 'mensual', 'inicio' => today()->toDateString(), 'monto' => '89.00', 'medio' => 'transferencia',
+        ])->assertCreated();
+        $ficha()->assertJsonPath('data.saldo', '89.00')->assertJsonPath('data.pagos.0.medio', 'transferencia');
+
+        $otra = $this->crearEscenario('20100000002')['cuenta'];
+        $this->deleteJson("/api/admin/cuentas/{$otra->id}/pagos/".$cuenta->pagos()->value('id'))->assertNotFound();
+        $this->actingAs(User::where('email', 'ana@negocio.pe')->sole())->getJson("/api/admin/cuentas/{$cuenta->id}")->assertForbidden();
+    }
+
     public function test_verificacion_de_correo_y_enlace_alterado(): void
     {
         $this->registrar()->assertCreated();

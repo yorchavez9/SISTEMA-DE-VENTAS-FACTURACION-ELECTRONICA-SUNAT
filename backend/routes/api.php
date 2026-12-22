@@ -104,6 +104,12 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente'])->group(function () {
 Route::prefix('admin')->middleware(['auth:sanctum', 'activo', 'superadmin'])->controller(PlataformaController::class)->group(function () {
     Route::get('metricas', 'metricas');
     Route::get('cuentas', 'cuentas');
+    Route::get('cuentas/{id}', 'cuenta')->whereNumber('id');
+    Route::put('cuentas/{id}', 'actualizarCuenta')->whereNumber('id');
+    Route::patch('cuentas/{id}/vigencia', 'vigencia')->whereNumber('id');
+    Route::post('cuentas/{id}/pagos', 'registrarPago')->whereNumber('id');
+    Route::delete('cuentas/{id}/pagos/{pago}', 'eliminarPago')->whereNumber(['id', 'pago']);
+    Route::get('modulos', 'modulos');
     Route::patch('cuentas/{id}/suspension', 'suspender')->whereNumber('id');
     Route::post('cuentas/{id}/suscripcion', 'suscribir')->whereNumber('id');
     Route::post('cuentas/{id}/impersonar', 'impersonar')->whereNumber('id');

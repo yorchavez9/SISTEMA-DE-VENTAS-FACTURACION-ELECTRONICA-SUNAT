@@ -54,10 +54,16 @@ final class LimitesPlan
     /** Comprobantes emitidos en el mes por todas las empresas de la cuenta. */
     public function exigirComprobante(Empresa $empresa): void
     {
-        $this->exigir($empresa->cuenta, 'max_comprobantes_mes', fn () => Comprobante::query()->withoutGlobalScopes()
-            ->whereIn('empresa_id', $empresa->cuenta->empresas()->select('id'))
+        $this->exigir($empresa->cuenta, 'max_comprobantes_mes', fn () => $this->comprobantesDelMes($empresa->cuenta), 'comprobantes por mes');
+    }
+
+    /** Comprobantes electrónicos emitidos este mes por todas las empresas de la cuenta (lo que cuenta el plan). */
+    public function comprobantesDelMes(Cuenta $cuenta): int
+    {
+        return Comprobante::query()->withoutGlobalScopes()
+            ->whereIn('empresa_id', $cuenta->empresas()->select('id'))
             ->where('tipo_comprobante', '!=', Comprobante::NOTA_VENTA)
-            ->whereDate('fecha_emision', '>=', now()->startOfMonth())->count(), 'comprobantes por mes');
+            ->whereDate('fecha_emision', '>=', now()->startOfMonth())->count();
     }
 
     /** @return array{empresas: int, usuarios: int} */

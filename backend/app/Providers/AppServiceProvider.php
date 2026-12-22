@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Core\Tenancy\EmpresaContext;
 use App\Models\User;
+use App\Modules\Saas\Support\ModulosPlan;
 use App\Modules\Seguridad\Support\CatalogoPermisos;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
@@ -23,16 +24,21 @@ class AppServiceProvider extends ServiceProvider
         // scoped: se reinicia en cada petición/job (seguro también con Octane/colas).
         $this->app->scoped(EmpresaContext::class);
         $this->app->singleton(CatalogoPermisos::class);
+        $this->app->scoped(ModulosPlan::class);
     }
 
     public function boot(): void
     {
         Model::shouldBeStrict(! $this->app->isProduction());
 
-        // El rol Administrador de la empresa activa tiene todos los permisos.
-        Gate::before(function (User $user): ?bool {
-            if (! app(EmpresaContext::class)->has()) {
+        // Lo que el plan de la cuenta no incluye se niega a todos; dentro del plan, el Administrador tiene todos los permisos.
+        Gate::before(function (User $user, string $permiso): ?bool {
+            $empresa = app(EmpresaContext::class)->empresa();
+            if ($empresa === null) {
                 return null;
+            }
+            if (! app(ModulosPlan::class)->permite($permiso, $empresa->cuenta_id)) {
+                return false;
             }
 
             return $user->hasRole(config('permisos.rol_administrador')) ? true : null;

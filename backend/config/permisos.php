@@ -62,6 +62,9 @@ return [
         'auditoria' => ['label' => 'Auditoría', 'acciones' => ['ver' => 'Ver auditoría y logs de integración']],
     ],
 
+    // Módulos que un plan SaaS puede incluir o no. El resto (ventas, caja, inventario, configuración...) va en todos los planes.
+    'modulos_opcionales' => ['pos', 'cotizaciones', 'compras', 'guias', 'cuentas', 'reportes', 'sire'],
+
     // Rol con acceso total (Gate::before). No editable ni eliminable.
     'rol_administrador' => 'Administrador',
 
