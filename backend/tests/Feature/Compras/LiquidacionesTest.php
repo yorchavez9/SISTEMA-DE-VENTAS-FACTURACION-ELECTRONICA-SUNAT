@@ -51,6 +51,9 @@ class LiquidacionesTest extends TestCase
     /** SUNAT no registra la reversión: el detalle vuelve a «aceptado». */
     private bool $noRevierte = false;
 
+    /** Estados que devuelve el detalle antes del normal, uno por consulta (para probar estados desconocidos). */
+    private array $estadosPrevios = [];
+
     /** Falla del próximo POST: null, 'rechaza', 'pierde' (la crea, pero la respuesta no llega) o 'plazo' (reversión fuera de plazo). */
     private ?string $falla = null;
 
@@ -140,6 +143,9 @@ class LiquidacionesTest extends TestCase
                 return Http::response(['estado' => 'exito', 'datos' => ['id_liquidacion' => (int) $m[1], 'voided_id' => 15, 'identifier' => 'RR-20261222-001', 'sunat_status' => 'enviado']]);
             }
             if (preg_match('#^/liquidaciones-compra/(\d+)$#', $ruta, $m)) {
+                if ($previo = array_shift($this->estadosPrevios)) {
+                    return Http::response(['estado' => 'exito', 'datos' => [...$this->enApi[(int) $m[1]], 'sunat' => ['estado' => $previo]]]);
+                }
                 $actual = $this->enApi[(int) $m[1]]['sunat']['estado'];
                 $this->enApi[(int) $m[1]]['sunat'] = ['estado' => $actual === 'anulacion_en_proceso' && ! $this->noRevierte ? 'anulado' : 'aceptado', 'codigo' => '0', 'descripcion' => 'La liquidación ha sido aceptada'];
 
@@ -272,6 +278,20 @@ class LiquidacionesTest extends TestCase
 
         $this->llamar('GET', "compras/liquidaciones/{$id}")->assertJsonPath('data.sunat_estado', 'aceptado')
             ->assertJsonPath('data.envio_error', fn ($e) => str_contains($e, 'sigue vigente'));
+        $this->assertSame('100.000000', $this->stock());
+    }
+
+    public function test_estado_desconocido_durante_la_reversion_no_pierde_la_mercaderia(): void
+    {
+        $id = $this->liquidar()->assertCreated()->json('data.id');
+        $this->llamar('GET', "compras/liquidaciones/{$id}")->assertJsonPath('data.sunat_estado', 'aceptado');
+        $this->noRevierte = true;
+        $this->estadosPrevios = ['procesando_rr'];
+        $this->llamar('POST', "compras/liquidaciones/{$id}/revertir", ['causal' => 'producto', 'motivo' => 'Error en la descripcion'])->assertOk();
+        $this->assertSame(['anulando', '0.000000'], [LiquidacionCompra::query()->withoutGlobalScopes()->find($id)->sunat_estado, $this->stock()]);
+
+        Cache::flush();
+        $this->llamar('GET', "compras/liquidaciones/{$id}")->assertJsonPath('data.sunat_estado', 'aceptado');
         $this->assertSame('100.000000', $this->stock());
     }
 }

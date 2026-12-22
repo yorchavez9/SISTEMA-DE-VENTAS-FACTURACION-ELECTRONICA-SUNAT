@@ -37,6 +37,7 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\Rule;
+use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 final class ComprobanteController extends Controller
 {
@@ -255,7 +256,12 @@ final class ComprobanteController extends Controller
             }
         }
 
-        Mail::to($d['email'])->send(new ComprobanteMail($c, $context->require(), $archivos));
+        try {
+            Mail::to($d['email'])->send(new ComprobanteMail($c, $context->require(), $archivos));
+        } catch (TransportExceptionInterface $e) {
+            report($e);
+            abort(422, 'El servidor de correo no aceptó el envío. Revise su configuración (MAIL_*) o intente más tarde.');
+        }
         activity('ventas')->performedOn($c)->withProperties(['email' => $d['email'], 'archivos' => array_keys($archivos)])->log("Comprobante {$c->numero} enviado por correo");
 
         return response()->json(['message' => "Enviado a {$d['email']}."]);

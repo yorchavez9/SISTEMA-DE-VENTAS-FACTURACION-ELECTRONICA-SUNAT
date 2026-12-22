@@ -351,6 +351,13 @@ class VentasTest extends TestCase
         $this->llamar('POST', "ventas/comprobantes/{$r['id']}/correo", ['email' => 'cliente@correo.pe'])->assertOk();
         Mail::assertSent(ComprobanteMail::class, fn (ComprobanteMail $m) => $m->hasTo('cliente@correo.pe')
             && array_map(fn ($a) => $a->as, $m->attachments()) === ['F001-6.pdf', 'F001-6.xml'] && $m->envelope()->subject === 'F001-6 - '.$this->empresa->razon_social && str_contains($m->render(), 'le envía su comprobante electrónico'));
+        // El servidor de correo rechaza la conexión: mensaje claro, no un error 500.
+        $this->travel(2)->minutes(); // límite de 3 correos por minuto
+        config(['mail.default' => 'smtp', 'mail.mailers.smtp.host' => '127.0.0.1', 'mail.mailers.smtp.port' => 1]);
+        $this->app->forgetInstance('mail.manager');
+        Mail::clearResolvedInstances();
+        $this->llamar('POST', "ventas/comprobantes/{$r['id']}/correo", ['email' => 'cliente@correo.pe'])
+            ->assertUnprocessable()->assertJsonPath('message', fn ($m) => str_contains($m, 'no aceptó el envío'));
         config(['mail.default' => 'log']);
         $this->llamar('POST', "ventas/comprobantes/{$r['id']}/correo", ['email' => 'cliente@correo.pe'])->assertUnprocessable();
     }

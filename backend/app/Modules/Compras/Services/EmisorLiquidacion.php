@@ -145,6 +145,10 @@ final class EmisorLiquidacion
             'anulacion_en_proceso' => LiquidacionCompra::ANULANDO,
             default => LiquidacionCompra::ENVIADO, // un estado desconocido no se da por definitivo: se sigue consultando
         };
+        // Con la reversión pedida la mercadería ya salió: solo «anulado» la cierra y solo «aceptado» la devuelve.
+        if ($l->sunat_estado === LiquidacionCompra::ANULANDO && ! in_array($nuevo, [LiquidacionCompra::ACEPTADO, LiquidacionCompra::ANULADO], true)) {
+            $nuevo = LiquidacionCompra::ANULANDO;
+        }
         if ($l->sunat_estado === LiquidacionCompra::ANULANDO && $nuevo === LiquidacionCompra::ACEPTADO) {
             // SUNAT no tomó la reversión (o nunca llegó): sigue vigente y la mercadería vuelve al almacén.
             $this->liquidaciones->reponer($l, 'SUNAT no registró la reversión: la liquidación sigue vigente.');
