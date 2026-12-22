@@ -25,6 +25,7 @@ const PercepcionesPage = lazy(() => import('@/features/cuentas/PercepcionesPage'
 const NotasPage = lazy(() => import('@/features/ventas/NotasPage').then((m) => ({ default: m.NotasPage })))
 const LiquidacionesPage = lazy(() => import('@/features/compras/LiquidacionesPage').then((m) => ({ default: m.LiquidacionesPage })))
 const NuevaLiquidacionPage = lazy(() => import('@/features/compras/NuevaLiquidacionPage').then((m) => ({ default: m.NuevaLiquidacionPage })))
+const SirePage = lazy(() => import('@/features/sire/SirePage').then((m) => ({ default: m.SirePage })))
 const ComprasPage = lazy(() => import('@/features/compras/ComprasPage').then((m) => ({ default: m.ComprasPage })))
 const NuevaCompraPage = lazy(() => import('@/features/compras/NuevaCompraPage').then((m) => ({ default: m.NuevaCompraPage })))
 const OrdenesCompraPage = lazy(() => import('@/features/compras/OrdenesCompraPage').then((m) => ({ default: m.OrdenesCompraPage })))
@@ -198,6 +199,14 @@ export const router = createBrowserRouter([
             element: (
               <RequirePermiso permiso="compras.ordenes">
                 <OrdenesCompraPage />
+              </RequirePermiso>
+            ),
+          },
+          {
+            path: 'compras/sire',
+            element: (
+              <RequirePermiso permiso="sire.ver">
+                <SirePage />
               </RequirePermiso>
             ),
           },

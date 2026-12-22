@@ -40,6 +40,7 @@ use App\Modules\Saas\Http\Controllers\RegistroController;
 use App\Modules\Seguridad\Http\Controllers\PermisoController;
 use App\Modules\Seguridad\Http\Controllers\RolController;
 use App\Modules\Seguridad\Http\Controllers\UsuarioController;
+use App\Modules\Sire\Http\Controllers\SireController;
 use App\Modules\Terceros\Http\Controllers\TerceroController;
 use App\Modules\Ventas\Http\Controllers\BajaController;
 use App\Modules\Ventas\Http\Controllers\ComprobanteController;
@@ -430,6 +431,11 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
     });
 
     // Auditoría
+    Route::controller(SireController::class)->prefix('sire')->middleware('throttle:integracion')->group(function () {
+        Route::get('/', 'estado')->middleware('can:sire.ver');
+        Route::post('activar', 'activar')->middleware('can:sire.gestionar');
+        Route::post('desactivar', 'desactivar')->middleware('can:sire.gestionar');
+    });
     Route::get('auditoria', [AuditoriaController::class, 'actividades'])->middleware('can:auditoria.ver');
     Route::get('integracion/logs', [AuditoriaController::class, 'integracionLogs'])->middleware('can:auditoria.ver');
 });
