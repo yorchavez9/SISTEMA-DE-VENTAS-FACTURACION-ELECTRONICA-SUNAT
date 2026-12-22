@@ -53,6 +53,8 @@ export function SesionProvider({ children }: { children: ReactNode }) {
         }
       },
       seleccionarEmpresa: async (id) => aplicarSesion(await api.cambiarEmpresa(id)),
+      impersonar: async (cuentaId) => aplicarSesion(await api.impersonar(cuentaId)),
+      terminarImpersonacion: async () => aplicarSesion(await api.terminarImpersonacion()),
       puede: (permiso) => (Array.isArray(permiso) ? permiso : [permiso]).some((p) => permisos.has(p)),
     }
   }, [sesion, isPending, aplicarSesion])

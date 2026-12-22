@@ -31,6 +31,17 @@ export const dosPasosApi = {
   },
 }
 
+/** Soporte: entrar como el propietario de una cuenta y volver. */
+export async function impersonar(cuentaId: number): Promise<Sesion> {
+  const { data } = await http.post<{ data: Sesion }>(`/admin/cuentas/${cuentaId}/impersonar`)
+  return data.data
+}
+
+export async function terminarImpersonacion(): Promise<Sesion> {
+  const { data } = await http.post<{ data: Sesion }>('/auth/impersonacion/terminar')
+  return data.data
+}
+
 export async function logout(): Promise<void> {
   await http.post('/auth/logout')
 }

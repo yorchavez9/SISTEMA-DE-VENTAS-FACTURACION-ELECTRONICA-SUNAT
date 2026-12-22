@@ -64,6 +64,9 @@ Route::prefix('auth')->group(function () {
     Route::post('olvide', [CuentaUsuarioController::class, 'olvide'])->middleware('throttle:correo');
     Route::post('restablecer', [CuentaUsuarioController::class, 'restablecer'])->middleware('throttle:login');
 
+    // Sin 'activo': siempre se puede volver a la plataforma.
+    Route::post('impersonacion/terminar', [AuthController::class, 'terminarImpersonacion'])->middleware('auth:sanctum');
+
     Route::middleware(['auth:sanctum', 'activo'])->group(function () {
         Route::post('reenviar-verificacion', [CuentaUsuarioController::class, 'reenviarVerificacion'])->middleware('throttle:correo');
         Route::post('logout', [AuthController::class, 'logout']);
@@ -101,6 +104,7 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'activo', 'superadmin'])->co
     Route::get('cuentas', 'cuentas');
     Route::patch('cuentas/{id}/suspension', 'suspender')->whereNumber('id');
     Route::post('cuentas/{id}/suscripcion', 'suscribir')->whereNumber('id');
+    Route::post('cuentas/{id}/impersonar', 'impersonar')->whereNumber('id');
     Route::get('planes', 'planes');
     Route::post('planes', 'guardarPlan');
     Route::put('planes/{id}', 'guardarPlan')->whereNumber('id');

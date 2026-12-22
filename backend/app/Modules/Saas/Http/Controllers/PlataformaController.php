@@ -8,6 +8,8 @@ use App\Models\Cuenta;
 use App\Models\PlanSaas;
 use App\Models\SuscripcionSaas;
 use App\Models\TasaTributaria;
+use App\Modules\Auth\Support\Impersonacion;
+use App\Modules\Auth\Support\SesionPayload;
 use App\Modules\Saas\Actions\AsignarSuscripcion;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -85,6 +87,16 @@ final class PlataformaController extends Controller
         $this->auditar($cuenta, 'Suscripción asignada', $suscripcion->only(['plan_id', 'ciclo', 'monto', 'referencia']) + ['fin' => $fin->toDateString()]);
 
         return response()->json(['data' => $suscripcion], 201);
+    }
+
+    /** Entra como el propietario de la cuenta, para dar soporte. Queda en la auditoría de la cuenta. */
+    public function impersonar(Request $request, int $id, Impersonacion $impersonacion, SesionPayload $sesion): JsonResponse
+    {
+        $cuenta = Cuenta::query()->with('owner')->findOrFail($id);
+        abort_if($cuenta->owner === null, 422, 'La cuenta no tiene propietario.');
+        $impersonacion->iniciar($request, $request->user(), $cuenta->owner);
+
+        return response()->json(['data' => $sesion->para($cuenta->owner)]);
     }
 
     public function planes(Request $request): AnonymousResourceCollection

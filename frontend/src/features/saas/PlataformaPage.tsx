@@ -4,6 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
+import { useNavigate } from 'react-router'
 import { PencilIcon, PlusIcon } from 'lucide-react'
 import { ESTADOS_CUENTA, plataformaApi, saasKeys, type CuentaAdmin, type PlanAdmin, type Tasa } from './api'
 import { useSesion } from '@/features/auth/sesion-context'
@@ -86,6 +87,9 @@ function Cuentas() {
   const queryClient = useQueryClient()
   const [suscribir, setSuscribir] = useState<CuentaAdmin | null>(null)
   const [suspender, setSuspender] = useState<CuentaAdmin | null>(null)
+  const [entrar, setEntrar] = useState<CuentaAdmin | null>(null)
+  const { impersonar } = useSesion()
+  const navigate = useNavigate()
   const reactivar = suspender?.estado === 'suspendida'
 
   const columns = useMemo<DataTableColumn<CuentaAdmin>[]>(
@@ -132,6 +136,11 @@ function Cuentas() {
             <Button variant="outline" size="sm" onClick={() => setSuscribir(c)}>
               Asignar plan
             </Button>
+            {c.propietario && c.estado !== 'suspendida' && (
+              <Button variant="ghost" size="sm" onClick={() => setEntrar(c)}>
+                Entrar
+              </Button>
+            )}
             <Button variant="ghost" size="sm" onClick={() => setSuspender(c)}>
               {c.estado === 'suspendida' ? 'Reactivar' : 'Suspender'}
             </Button>
@@ -146,6 +155,22 @@ function Cuentas() {
     <>
       <DataTable queryKey={saasKeys.cuentas} fetcher={plataformaApi.cuentas} columns={columns} defaultSort="-created_at" buscador="Buscar cuenta o correo…" />
       {suscribir && <SuscripcionDialog cuenta={suscribir} onCerrar={() => setSuscribir(null)} />}
+      <ConfirmDialog
+        abierto={entrar !== null}
+        onAbiertoChange={(v) => !v && setEntrar(null)}
+        titulo={`¿Entrar a "${entrar?.nombre ?? ''}" como su propietario?`}
+        descripcion="Para dar soporte. Verá y podrá hacer lo mismo que el propietario; el cliente verá en su auditoría que soporte entró y lo que hizo."
+        textoConfirmar="Entrar"
+        onConfirmar={async () => {
+          if (!entrar) return
+          try {
+            await impersonar(entrar.id)
+            navigate('/', { replace: true })
+          } catch (e) {
+            toast.error(mensajeError(e))
+          }
+        }}
+      />
       <ConfirmDialog
         abierto={suspender !== null}
         onAbiertoChange={(v) => !v && setSuspender(null)}

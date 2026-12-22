@@ -16,6 +16,7 @@ interface Actividad {
   subject_type: string | null
   subject_id: number | null
   causer: { id: number; name: string; email: string } | null
+  properties: { impersonado_por?: number } | null
   ip: string | null
   created_at: string
 }
@@ -43,7 +44,16 @@ const columnasActividad: DataTableColumn<Actividad>[] = [
     header: 'Registro',
     cell: ({ row: { original: a } }) => (a.subject_type ? `${a.subject_type} #${a.subject_id}` : '-'),
   },
-  { id: 'causer', header: 'Usuario', cell: ({ row }) => row.original.causer?.name ?? 'Sistema' },
+  {
+    id: 'causer',
+    header: 'Usuario',
+    cell: ({ row: { original: a } }) => (
+      <span className="flex flex-wrap items-center gap-1.5">
+        {a.causer?.name ?? 'Sistema'}
+        {a.properties?.impersonado_por != null && <Badge variant="outline">Vía soporte</Badge>}
+      </span>
+    ),
+  },
   { id: 'ip', header: 'IP', cell: ({ row }) => row.original.ip ?? '-' },
 ]
 

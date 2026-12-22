@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Actividad;
 use App\Models\User;
 use App\Modules\Auth\Http\Requests\LoginRequest;
+use App\Modules\Auth\Support\Impersonacion;
 use App\Modules\Auth\Support\SesionPayload;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -64,6 +65,12 @@ final class AuthController extends Controller
             ->log('Inicio de sesión');
 
         return $sesion;
+    }
+
+    /** Soporte vuelve a su propia sesión de superadmin. */
+    public function terminarImpersonacion(Request $request, Impersonacion $impersonacion): JsonResponse
+    {
+        return response()->json(['data' => $this->sesion->para($impersonacion->terminar($request))]);
     }
 
     public function logout(Request $request): JsonResponse

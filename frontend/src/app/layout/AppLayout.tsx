@@ -4,6 +4,7 @@ import { TriangleAlertIcon } from 'lucide-react'
 import { AppSidebar } from './AppSidebar'
 import { CargandoPagina } from '@/components/shared/CargandoPagina'
 import { AvisosCuenta } from './AvisosCuenta'
+import { BarraSoporte } from './BarraSoporte'
 import { EmpresaSwitcher } from './EmpresaSwitcher'
 import { UserMenu } from './UserMenu'
 import { Alertas, PantallaCompleta, SelectorTema } from './HeaderAcciones'
@@ -40,6 +41,7 @@ export function AppLayout() {
           </div>
         </header>
         <main className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-5 p-4 md:p-6 lg:px-8">
+          {sesion?.impersonador && <BarraSoporte nombre={sesion.impersonador} cliente={sesion.user.name} />}
           <AvisosCuenta />
           {empresa && empresa.integracion_estado !== 'verificada' && (
             <Alert>

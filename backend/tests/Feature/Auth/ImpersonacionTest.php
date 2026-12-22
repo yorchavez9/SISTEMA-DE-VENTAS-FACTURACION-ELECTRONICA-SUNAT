@@ -1,0 +1,64 @@
+<?php
+
+namespace Tests\Feature\Auth;
+
+use App\Models\Actividad;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
+use Tests\TestCase;
+
+class ImpersonacionTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_soporte_entra_como_propietario_y_vuelve(): void
+    {
+        ['owner' => $owner, 'empresa' => $empresa] = $this->crearEscenario();
+        $soporte = User::factory()->create(['name' => 'Soporte Uno']);
+        $soporte->forceFill(['es_superadmin' => true])->save();
+        $this->withHeader('Origin', 'http://localhost:5173');
+
+        // Un usuario de una empresa no puede.
+        $this->postJson('/api/auth/login', ['email' => $owner->email, 'password' => 'password'])->assertOk();
+        $this->postJson("/api/admin/cuentas/{$owner->cuenta_id}/impersonar")->assertForbidden();
+        $this->postJson('/api/auth/impersonacion/terminar')->assertUnprocessable();
+        $this->postJson('/api/auth/logout');
+        Auth::forgetGuards();
+
+        $this->postJson('/api/auth/login', ['email' => $soporte->email, 'password' => 'password'])->assertOk();
+        $this->postJson('/api/admin/cuentas/999/impersonar')->assertNotFound();
+        $this->postJson("/api/admin/cuentas/{$owner->cuenta_id}/impersonar")->assertOk()
+            ->assertJsonPath('data.user.id', $owner->id)->assertJsonPath('data.impersonador', 'Soporte Uno')
+            ->assertJsonPath('data.empresa_activa.id', $empresa->id);
+        Auth::forgetGuards(); // en la app real cada petición empieza sin usuario en memoria
+        $this->getJson('/api/auth/me')->assertJsonPath('data.user.id', $owner->id)->assertJsonPath('data.impersonador', 'Soporte Uno');
+        // Dentro de la cuenta ya no es superadmin.
+        $this->getJson('/api/admin/cuentas')->assertForbidden();
+
+        // Lo que hace queda marcado en la auditoría.
+        $id = $this->postJson('/api/terceros', [
+            'tipo_doc' => '1', 'num_doc' => '45678912', 'razon_social' => 'CLIENTE SOPORTE', 'es_cliente' => true, 'es_proveedor' => false,
+            'es_agente_retencion' => false, 'es_agente_percepcion' => false, 'dias_credito' => 0, 'activo' => true,
+        ], $this->headersEmpresa($empresa))->assertCreated()->json('data.id');
+        $registro = Actividad::query()->where('subject_id', $id)->where('event', 'created')->latest('id')->firstOrFail();
+        $this->assertSame([$owner->id, $soporte->id], [$registro->causer_id, $registro->properties['impersonado_por']]);
+        $this->getJson('/api/auditoria?log_name=auth', $this->headersEmpresa($empresa))->assertOk()
+            ->assertJsonFragment(['description' => 'Soporte (Soporte Uno) entró como '.$owner->name]);
+
+        $this->postJson('/api/auth/impersonacion/terminar')->assertOk()->assertJsonPath('data.user.id', $soporte->id)->assertJsonPath('data.impersonador', null);
+        Auth::forgetGuards();
+        $this->getJson('/api/admin/cuentas')->assertOk();
+        $this->assertDatabaseHas('activity_log', ['event' => 'impersonacion_fin', 'causer_id' => $soporte->id, 'empresa_id' => $empresa->id]);
+    }
+
+    public function test_no_entra_a_una_cuenta_suspendida(): void
+    {
+        ['owner' => $owner] = $this->crearEscenario();
+        $soporte = User::factory()->create();
+        $soporte->forceFill(['es_superadmin' => true])->save();
+        $owner->forceFill(['estado' => User::ESTADO_INACTIVO])->save();
+
+        $this->actingAs($soporte)->postJson("/api/admin/cuentas/{$owner->cuenta_id}/impersonar")->assertUnprocessable();
+    }
+}

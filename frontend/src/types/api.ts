@@ -49,6 +49,8 @@ export interface PlanSaas {
 
 export interface Sesion {
   user: { id: number; name: string; email: string; es_superadmin: boolean; es_propietario: boolean; correo_verificado: boolean }
+  /** Nombre del superadmin de soporte que está dentro de esta cuenta, o null. */
+  impersonador: string | null
   cuenta: { id: number; uuid: string; nombre: string; estado: EstadoCuenta; vence: string | null } | null
   empresas: EmpresaResumen[]
   empresa_activa: EmpresaActiva | null

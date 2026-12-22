@@ -12,6 +12,8 @@ export interface SesionContextValue {
   registrar: (input: RegistroInput) => Promise<void>
   cerrarSesion: () => Promise<void>
   seleccionarEmpresa: (id: number) => Promise<void>
+  impersonar: (cuentaId: number) => Promise<void>
+  terminarImpersonacion: () => Promise<void>
   puede: (permiso: string | string[]) => boolean
 }
 

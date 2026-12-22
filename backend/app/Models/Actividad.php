@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Core\Tenancy\EmpresaContext;
+use App\Modules\Auth\Support\Impersonacion;
 use Spatie\Activitylog\Models\Activity;
 
 /**
@@ -17,6 +18,10 @@ class Actividad extends Activity
             $actividad->empresa_id ??= app(EmpresaContext::class)->id()
                 ?? ($actividad->subject_type === (new Empresa)->getMorphClass() ? $actividad->subject_id : null);
             $actividad->ip ??= request()?->ip();
+            // Lo hizo soporte dentro de la cuenta del cliente.
+            if (($impersonador = Impersonacion::impersonadorId()) !== null) {
+                $actividad->properties = collect($actividad->properties)->put('impersonado_por', $impersonador);
+            }
         });
     }
 }
