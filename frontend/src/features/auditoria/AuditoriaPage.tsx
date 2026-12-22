@@ -75,7 +75,7 @@ export function AuditoriaPage() {
 
   return (
     <>
-      <PageHeader titulo="Auditoría" descripcion="Historial de acciones de los usuarios y llamadas a la API de facturación." />
+      <PageHeader titulo="Auditoría" />
       <Tabs defaultValue="actividad">
         <TabsList>
           <TabsTrigger value="actividad">Actividad</TabsTrigger>

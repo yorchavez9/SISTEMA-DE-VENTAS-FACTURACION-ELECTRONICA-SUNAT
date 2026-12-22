@@ -37,8 +37,8 @@ const REGIMENES = [
   { value: 'rus', label: 'Nuevo RUS' },
 ]
 const ENTORNOS = [
-  { value: 'beta', label: 'Pruebas (beta)', descripcion: 'SUNAT valida los comprobantes, pero no tienen valor tributario. Ideal para empezar.' },
-  { value: 'production', label: 'Producción', descripcion: 'Los comprobantes tienen validez tributaria ante SUNAT.' },
+  { value: 'beta', label: 'Pruebas (beta)', descripcion: 'Sin valor tributario.' },
+  { value: 'production', label: 'Producción', descripcion: 'Con validez ante SUNAT.' },
 ]
 
 /* ---------------- Datos compartidos ---------------- */
@@ -111,7 +111,7 @@ function RequiereConexion({ i, children }: { i: Integracion; children: ReactNode
     <Requisito
       icono={PlugZapIcon}
       titulo="Primero conecte la API de facturación"
-      descripcion="Esta sección se habilita cuando la conexión de su empresa con la API está verificada."
+      descripcion="Se habilita al verificar la conexión."
       enlace={{ texto: 'Ir a Conexión', ruta: '/configuracion/facturacion' }}
     />
   )
@@ -127,7 +127,7 @@ export function FacturacionPage() {
 
   return (
     <>
-      <PageHeader titulo="Conexión" descripcion="El enlace de esta empresa con la API de facturación, que envía sus comprobantes a SUNAT." />
+      <PageHeader titulo="Conexión" />
       <Carga q={{ data: datos, error: integracion.error ?? empresa.error, isPending: integracion.isPending || empresa.isPending }}>
         {({ i, e }) => (
           <>
@@ -136,8 +136,8 @@ export function FacturacionPage() {
               titulo={i.estado === 'verificada' ? 'Credenciales' : 'Conectar'}
               descripcion={
                 i.estado === 'verificada'
-                  ? 'Para usar otras credenciales de la API, ingréselas aquí. Se comprueban antes de reemplazar las actuales.'
-                  : 'Elija cómo conectar su empresa. Solo hay que hacerlo una vez.'
+                  ? 'Para reemplazar las actuales.'
+                  : undefined
               }
             >
               {i.estado === 'verificada' ? <Conectar i={i} /> : <Metodos i={i} empresa={e} onCredenciales={setCredenciales} />}
@@ -173,7 +173,6 @@ function EstadoConexion({ i, onCredenciales }: { i: Integracion; onCredenciales:
   return (
     <Seccion
       titulo="Estado"
-      descripcion="Lo que falta para emitir comprobantes electrónicos."
       acciones={
         i.api_key && (
           <>
@@ -283,7 +282,7 @@ function Conectar({ i }: { i: Integracion }) {
       <CampoSecreto control={form.control} name="api_secret" label="API secret" />
       <p className="text-muted-foreground text-xs md:col-span-2">Deben pertenecer al RUC de esta empresa. Se guardan cifradas.</p>
       <Avanzado>
-        <CampoTexto control={form.control} name="api_base_url" label="URL de la API" descripcion="Cámbiela solo si su proveedor se lo indica." />
+        <CampoTexto control={form.control} name="api_base_url" label="URL de la API" />
       </Avanzado>
       <Enviar pendiente={m.isPending}>Verificar y guardar</Enviar>
     </form>
@@ -336,8 +335,7 @@ function Registrar({ i, empresa, onCredenciales }: { i: Integracion; empresa: Em
   return (
     <form onSubmit={form.handleSubmit((v) => m.mutate(v))} noValidate className="grid gap-7 md:grid-cols-2">
       <p className="text-muted-foreground text-sm md:col-span-2">
-        Crea <span className="text-foreground font-medium">{empresa.razon_social}</span> (RUC {empresa.ruc}) en la API de facturación. La clave SOL, el certificado y su
-        contraseña se envían a la API y no se guardan en este sistema.
+        La clave SOL y el certificado no se guardan en este sistema.
       </p>
       <Grupo titulo="Dirección fiscal">
         <CampoTexto control={control} name="direccion" label="Dirección" className="md:col-span-2" />
@@ -346,7 +344,7 @@ function Registrar({ i, empresa, onCredenciales }: { i: Integracion; empresa: Em
         <CampoTexto control={control} name="provincia" label="Provincia" />
         <CampoTexto control={control} name="departamento" label="Departamento" />
       </Grupo>
-      <Grupo titulo="Acceso a SUNAT" descripcion="Su usuario secundario de la Clave SOL.">
+      <Grupo titulo="Acceso a SUNAT" descripcion="Usuario secundario.">
         <CampoTexto control={control} name="sol_user" label="Usuario SOL" autoComplete="off" spellCheck={false} />
         <CampoSecreto control={control} name="sol_pass" label="Clave SOL" />
       </Grupo>
@@ -369,12 +367,12 @@ function Registrar({ i, empresa, onCredenciales }: { i: Integracion; empresa: Em
           ]}
         />
       </Grupo>
-      <Grupo titulo="Guías de remisión (opcional)" descripcion="Credenciales de la API de guías de SUNAT. Puede agregarlas después.">
+      <Grupo titulo="Guías de remisión (opcional)">
         <CampoTexto control={control} name="client_id" label="ID de cliente (client_id)" autoComplete="off" spellCheck={false} />
         <CampoSecreto control={control} name="client_secret" label="Secreto (client_secret)" />
       </Grupo>
       <Avanzado>
-        <CampoTexto control={control} name="api_base_url" label="URL de la API" descripcion="Cámbiela solo si su proveedor se lo indica." />
+        <CampoTexto control={control} name="api_base_url" label="URL de la API" />
       </Avanzado>
       <Enviar pendiente={m.isPending}>Registrar empresa</Enviar>
     </form>
@@ -398,7 +396,7 @@ function Recuperar({ i, onCredenciales }: { i: Integracion; onCredenciales: (c: 
       <ol className="grid gap-5">
         <li className="grid gap-2">
           <span className="text-sm font-medium">1. Pida un código</span>
-          <span className="text-muted-foreground text-xs">La API lo envía al correo con el que se registró la empresa.</span>
+          <span className="text-muted-foreground text-xs">Llega al correo de registro.</span>
           <Button
             type="button"
             variant="outline"
@@ -456,7 +454,7 @@ function CredencialesDialog({ credenciales, onCerrar }: { credenciales: Credenci
 export function SunatPage() {
   return (
     <>
-      <PageHeader titulo="SUNAT y certificado" descripcion="Dónde se emiten sus comprobantes y con qué firma digital." />
+      <PageHeader titulo="SUNAT y certificado" />
       <Carga q={useIntegracion()}>
         {(i) => (
           <RequiereConexion i={i}>
@@ -490,7 +488,7 @@ function Entorno({ i }: { i: Integracion }) {
   })
 
   return (
-    <Seccion titulo="Entorno de emisión" descripcion="Empiece en pruebas y pase a producción cuando todo esté listo.">
+    <Seccion titulo="Entorno de emisión">
       <CampoOpciones
         control={form.control}
         name="entorno"
@@ -536,7 +534,7 @@ function Certificado({ i }: { i: Integracion }) {
   })
 
   return (
-    <Seccion titulo="Certificado digital" descripcion="Firma sus comprobantes. Se envía a la API y no se guarda en este sistema.">
+    <Seccion titulo="Certificado digital" descripcion="No se guarda en este sistema.">
       <div className="panel flex flex-wrap items-center justify-between gap-2 rounded-xl px-4 py-3">
         <span className="text-sm">{i.cert_vence_at ? `Vence el ${i.cert_vence_at}` : 'Sin certificado cargado desde aquí'}</span>
         <Estado activo={i.certificado_configurado} si="Cargado" no="Pendiente" />
@@ -566,7 +564,7 @@ function Guias({ i }: { i: Integracion }) {
   })
 
   return (
-    <Seccion titulo="Guías de remisión" descripcion="Credenciales de la API de guías (GRE) de SUNAT. Solo si emite guías.">
+    <Seccion titulo="Guías de remisión" descripcion="Solo si emite guías.">
       <div className="panel flex flex-wrap items-center justify-between gap-2 rounded-xl px-4 py-3">
         <span className="text-sm">Credenciales GRE</span>
         <Estado activo={i.gre_configurado} si="Configuradas" no="Sin configurar" />
@@ -592,7 +590,7 @@ function Guias({ i }: { i: Integracion }) {
 export function RegimenPage() {
   return (
     <>
-      <PageHeader titulo="Régimen tributario" descripcion="Determina la tasa de IGV y los comprobantes que puede emitir." />
+      <PageHeader titulo="Régimen tributario" />
       <Carga q={useIntegracion()}>
         {(i) => (
           <RequiereConexion i={i}>
@@ -638,7 +636,7 @@ function Regimen({ i }: { i: Integracion }) {
 
   return (
     <form onSubmit={form.handleSubmit((v) => m.mutate(v))} noValidate>
-      <Seccion titulo="Régimen" descripcion={i.tasa_igv_vigente === null ? 'El que figura en su ficha RUC.' : `Tasa de IGV vigente según la API: ${i.tasa_igv_vigente}%.`}>
+      <Seccion titulo="Régimen" descripcion={i.tasa_igv_vigente === null ? undefined : `IGV vigente: ${i.tasa_igv_vigente}%`}>
         <div className="grid gap-4 md:grid-cols-2">
           <CampoSelect control={form.control} name="tax_regime" label="Régimen" opciones={REGIMENES} />
           {esRus && (
@@ -661,14 +659,13 @@ function Regimen({ i }: { i: Integracion }) {
         )}
       </Seccion>
       {!esRus && (
-        <Seccion titulo="Tasa especial de IGV" descripcion="Avanzado. Déjela vacía para usar la tasa de su régimen.">
+        <Seccion titulo="Tasa especial de IGV" descripcion="Vacía: usa la del régimen.">
           <CampoTexto
             control={form.control}
             name="igv_rate_override"
             label="Tasa de IGV (%)"
             inputMode="decimal"
             placeholder="Tasa del régimen"
-            descripcion="Solo para casos especiales, como la tasa reducida de restaurantes y hoteles."
           />
         </Seccion>
       )}
@@ -696,7 +693,7 @@ const ESTADOS_SUSCRIPCION: Record<string, string> = { active: 'Activa', trialing
 export function PlanApiPage() {
   return (
     <>
-      <PageHeader titulo="Plan de la API" descripcion="Lo que la API de facturación cobra a esta empresa. Cambiar de plan o pagar se hace con su proveedor." />
+      <PageHeader titulo="Plan de la API" />
       <Carga q={useIntegracion()}>
         {(i) => (
           <RequiereConexion i={i}>
@@ -752,7 +749,7 @@ function PlanApi() {
               </div>
               {lleno && (
                 <Alert>
-                  <AlertDescription>Llegó al límite de su plan en la API. Para ampliarlo, contacte a su proveedor de la API de facturación.</AlertDescription>
+                  <AlertDescription>Llegó al límite de su plan. Contacte a su proveedor de la API.</AlertDescription>
                 </Alert>
               )}
               {uso?.next_upgrade && (
@@ -761,7 +758,7 @@ function PlanApi() {
                 </p>
               )}
             </Seccion>
-            <Seccion titulo="Pagos a la API" descripcion="Historial que informa la API.">
+            <Seccion titulo="Pagos a la API">
               <Pagos pagos={pagos} />
             </Seccion>
           </>

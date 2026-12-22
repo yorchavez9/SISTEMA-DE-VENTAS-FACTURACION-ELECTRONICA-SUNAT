@@ -22,7 +22,7 @@ const CAMPOS_PERFIL = ['razon_social', 'nombre_comercial', 'telefono', 'email', 
 export function EmpresaPage() {
   return (
     <>
-      <PageHeader titulo="Perfil de la empresa" descripcion="Cómo se identifica su empresa en comprobantes y documentos." />
+      <PageHeader titulo="Perfil de la empresa" />
       <Carga q={useEmpresa()}>{(e) => <Perfil empresa={e} />}</Carga>
     </>
   )
@@ -36,12 +36,12 @@ function Perfil({ empresa }: { empresa: Empresa }) {
   return (
     <form onSubmit={enviar} noValidate>
       <fieldset disabled={!editable} className="grid">
-        <Seccion titulo="Identidad" descripcion="El logo y los nombres aparecen en el encabezado de cada comprobante.">
+        <Seccion titulo="Identidad">
           <Logo tieneLogo={empresa.tiene_logo} editable={editable} />
           <Campos>
             <div className="grid gap-1.5 md:col-span-2">
               <span className="text-sm font-medium">RUC</span>
-              <span className="text-muted-foreground text-sm tabular-nums">{empresa.ruc} · no se puede cambiar</span>
+              <span className="text-muted-foreground text-sm tabular-nums">{empresa.ruc}</span>
             </div>
             <CampoTexto control={control} name="razon_social" label="Razón social" className="md:col-span-2" />
             <CampoTexto
@@ -49,22 +49,21 @@ function Perfil({ empresa }: { empresa: Empresa }) {
               name="nombre_comercial"
               label="Nombre comercial"
               className="md:col-span-2"
-              descripcion="Opcional. El nombre con el que lo conocen sus clientes."
             />
           </Campos>
         </Seccion>
 
-        <Seccion titulo="Contacto" descripcion="Se imprimen en sus comprobantes para que sus clientes puedan comunicarse.">
+        <Seccion titulo="Contacto">
           <Campos>
             <CampoTexto control={control} name="telefono" label="Teléfono" inputMode="tel" autoComplete="tel" />
             <CampoTexto control={control} name="email" label="Correo" type="email" autoComplete="email" />
           </Campos>
         </Seccion>
 
-        <Seccion titulo="Dirección fiscal" descripcion="La registrada en SUNAT. Se usa en todos los comprobantes electrónicos.">
+        <Seccion titulo="Dirección fiscal" descripcion="La registrada en SUNAT.">
           <Campos>
             <CampoTexto control={control} name="direccion" label="Dirección" className="md:col-span-2" />
-            <CampoTexto control={control} name="ubigeo" label="Ubigeo" inputMode="numeric" maxLength={6} descripcion="Código de 6 dígitos del distrito." />
+            <CampoTexto control={control} name="ubigeo" label="Ubigeo" inputMode="numeric" maxLength={6} placeholder="150101" />
             <CampoTexto control={control} name="distrito" label="Distrito" />
             <CampoTexto control={control} name="provincia" label="Provincia" />
             <CampoTexto control={control} name="departamento" label="Departamento" />
@@ -126,7 +125,7 @@ function Logo({ tieneLogo, editable }: { tieneLogo: boolean; editable: boolean }
             </label>
           </Button>
         )}
-        <p className="text-muted-foreground text-xs">PNG o JPG, hasta 2 MB. Se guarda al elegirlo.</p>
+        <p className="text-muted-foreground text-xs">PNG o JPG, máx. 2 MB</p>
       </div>
     </div>
   )
@@ -139,7 +138,7 @@ const CAMPOS_COMPROBANTES = ['boleta_envio_default', 'envio_diferido', 'mensaje_
 export function ComprobantesAjustesPage() {
   return (
     <>
-      <PageHeader titulo="Comprobantes" descripcion="Cómo se envían a SUNAT y qué dicen al imprimirse." />
+      <PageHeader titulo="Comprobantes" />
       <Carga q={useEmpresa()}>{(e) => <Comprobantes empresa={e} />}</Carga>
     </>
   )
@@ -153,41 +152,40 @@ function Comprobantes({ empresa }: { empresa: Empresa }) {
   return (
     <form onSubmit={enviar} noValidate>
       <fieldset disabled={!editable} className="grid">
-        <Seccion titulo="Envío de boletas" descripcion="Opción que aparece marcada al emitir una boleta. Se puede cambiar en cada una.">
+        <Seccion titulo="Envío de boletas" descripcion="Se puede cambiar en cada boleta.">
           <CampoOpciones
             control={control}
             name="boleta_envio_default"
             label="Por defecto"
             disabled={!editable}
             opciones={[
-              { value: 'individual', label: 'Una por una', descripcion: 'Cada boleta se envía a SUNAT en cuanto se emite.' },
+              { value: 'individual', label: 'Una por una', descripcion: 'Se envía al emitirla.' },
               {
                 value: 'resumen',
                 label: 'En el resumen diario',
-                descripcion: 'Las boletas del día se envían juntas desde Facturación › Resúmenes diarios, dentro de los 7 días.',
+                descripcion: 'Se envían juntas desde Resúmenes diarios.',
               },
             ]}
           />
         </Seccion>
 
-        <Seccion titulo="Momento del envío" descripcion="Cuándo salen a SUNAT las facturas, las notas y las boletas que no van en el resumen.">
+        <Seccion titulo="Momento del envío">
           <CampoSwitch
             control={control}
             name="envio_diferido"
             label="Revisar antes de enviar"
             disabled={!editable}
-            descripcion="Quedan pendientes hasta que usted los envíe. Desactivado: se envían a SUNAT en cuanto se emiten."
+            descripcion="Quedan pendientes hasta que usted los envíe."
           />
         </Seccion>
 
-        <Seccion titulo="Impresión" descripcion="Texto que acompaña a sus comprobantes impresos y en PDF.">
+        <Seccion titulo="Impresión">
           <CampoTexto
             control={control}
             name="mensaje_agradecimiento"
             label="Mensaje al pie"
             maxLength={250}
             placeholder="¡Gracias por su compra!"
-            descripcion="Opcional. Hasta 250 caracteres."
           />
         </Seccion>
 
@@ -205,7 +203,7 @@ const CAMPOS_TRIBUTOS = ['es_agente_retencion', 'es_agente_percepcion', 'cuenta_
 export function TributosPage() {
   return (
     <>
-      <PageHeader titulo="Tributos" descripcion="Regímenes de retención, percepción y detracción que aplica su empresa." />
+      <PageHeader titulo="Tributos" />
       <Carga q={useEmpresa()}>{(e) => <Tributos empresa={e} />}</Carga>
     </>
   )
@@ -219,33 +217,32 @@ function Tributos({ empresa }: { empresa: Empresa }) {
   return (
     <form onSubmit={enviar} noValidate>
       <fieldset disabled={!editable} className="grid">
-        <Seccion titulo="Designaciones de SUNAT" descripcion="Actívelas solo si SUNAT designó a su empresa. Puede verificarlo en la consulta RUC.">
+        <Seccion titulo="Designaciones de SUNAT" descripcion="Solo si SUNAT lo designó.">
           <div className="grid gap-5">
             <CampoSwitch
               control={control}
               name="es_agente_retencion"
               label="Agente de retención"
               disabled={!editable}
-              descripcion="Retiene un porcentaje de lo que paga a sus proveedores y emite comprobantes de retención."
+              descripcion="Emite comprobantes de retención."
             />
             <CampoSwitch
               control={control}
               name="es_agente_percepcion"
               label="Agente de percepción"
               disabled={!editable}
-              descripcion="Cobra a sus clientes un porcentaje adicional en sus ventas y emite comprobantes de percepción."
+              descripcion="Emite comprobantes de percepción."
             />
           </div>
         </Seccion>
 
-        <Seccion titulo="Detracciones" descripcion="Para las ventas sujetas al sistema de detracciones (SPOT).">
+        <Seccion titulo="Detracciones">
           <CampoTexto
             control={control}
             name="cuenta_detracciones"
             label="Cuenta en el Banco de la Nación"
             inputMode="numeric"
             placeholder="00-000-000000"
-            descripcion="Donde sus clientes depositan la detracción. Se informa en las facturas sujetas."
           />
         </Seccion>
 

@@ -89,7 +89,6 @@ export function UsuariosPage() {
     <>
       <PageHeader
         titulo="Usuarios"
-        descripcion="Personas con acceso a la empresa activa y su rol."
         acciones={
           <Can permiso="usuarios.crear">
             <Button variant="outline" onClick={() => setDarAcceso(true)}>

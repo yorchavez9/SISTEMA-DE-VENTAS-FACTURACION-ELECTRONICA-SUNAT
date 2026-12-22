@@ -38,7 +38,7 @@ export function OrganizacionPage() {
 
   return (
     <>
-      <PageHeader titulo="Sucursales y series" descripcion="Establecimientos, almacenes, cajas y numeración de comprobantes." />
+      <PageHeader titulo="Sucursales y series" />
       <Tabs defaultValue={verSucursales ? 'sucursales' : 'series'}>
         <TabsList>
           {verSucursales && (
@@ -225,7 +225,7 @@ function SucursalDialog({ sucursal, onCerrar }: { sucursal: Sucursal | null; onC
       form={form}
       queryKey={organizacionKeys.todo}
       titulo={sucursal ? 'Editar sucursal' : 'Nueva sucursal'}
-      descripcion="El código de establecimiento es el que figura en su ficha RUC."
+      descripcion="Código de establecimiento: el de su ficha RUC."
       guardar={(v) => sucursalesApi.guardar(sucursal?.id ?? null, v)}
       onCerrar={onCerrar}
     >
@@ -524,7 +524,7 @@ function Series() {
         abierto={aEliminar !== null}
         onAbiertoChange={(v) => !v && setAEliminar(null)}
         titulo={`¿Eliminar la serie ${aEliminar?.serie ?? ''}?`}
-        descripcion="Solo se eliminan series sin comprobantes, aquí y en la API; si ya existe en la API, también se elimina allí. Una serie usada se desactiva."
+        descripcion="Solo se eliminan series sin comprobantes, aquí y en la API. Una serie usada se desactiva."
         textoConfirmar="Eliminar"
         destructivo
         onConfirmar={async () => {
@@ -584,7 +584,7 @@ function SeriesDefectoDialog({ onCerrar }: { onCerrar: () => void }) {
       form={form}
       queryKey={organizacionKeys.todo}
       titulo="Crear series por defecto"
-      descripcion="Crea factura, boleta, notas de crédito y débito, y guía de remitente con la siguiente numeración libre."
+      descripcion="Crea las series de factura, boleta, notas y guía."
       guardar={(v) => seriesApi.porDefecto(Number(v.sucursal_id))}
       onCerrar={onCerrar}
     >

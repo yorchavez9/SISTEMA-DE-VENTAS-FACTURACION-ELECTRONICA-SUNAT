@@ -43,20 +43,19 @@ export function TipoCambioPage() {
 
   return (
     <>
-      <PageHeader titulo="Tipo de cambio" descripcion="Soles por dólar del día. Es necesario para emitir comprobantes en dólares." />
+      <PageHeader titulo="Tipo de cambio" />
       <Carga q={q}>
         {(lista) => (
           <>
             <Seccion
               titulo="Hoy"
-              descripcion="Cada comprobante en dólares guarda el tipo de cambio de su fecha, así que corregirlo no altera lo ya emitido."
             >
               <div className="panel flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3.5">
                 <div className="grid gap-0.5">
                   <span className="text-muted-foreground text-xs">Tipo de cambio venta de hoy</span>
                   <span className="text-2xl font-semibold tracking-tight tabular-nums">{deHoy ? `S/ ${deHoy.venta}` : '—'}</span>
                 </div>
-                <Estado activo={!!deHoy} si="Registrado" no="Sin registrar: no se puede vender en dólares" />
+                <Estado activo={!!deHoy} si="Registrado" no="Sin registrar" />
               </div>
               {editable && (
                 <form onSubmit={form.handleSubmit((v) => guardar.mutate(v))} noValidate className="grid items-start gap-4 sm:grid-cols-[1fr_1fr_auto]">
@@ -70,7 +69,7 @@ export function TipoCambioPage() {
               )}
             </Seccion>
 
-            <Seccion titulo="Historial" descripcion="Los últimos registrados y quién los ingresó.">
+            <Seccion titulo="Historial">
               {lista.length === 0 ? (
                 <p className="text-muted-foreground text-sm">Aún no se registró ningún tipo de cambio.</p>
               ) : (

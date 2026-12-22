@@ -73,7 +73,7 @@ export function RolesPage() {
     <>
       <PageHeader
         titulo="Roles y permisos"
-        descripcion="Defina qué puede hacer cada rol en esta empresa. El rol Administrador tiene acceso total."
+        descripcion="El Administrador tiene acceso total."
         acciones={
           <Can permiso="roles.crear">
             <Button asChild>

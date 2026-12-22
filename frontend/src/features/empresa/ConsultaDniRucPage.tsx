@@ -19,7 +19,7 @@ export function ConsultaDniRucPage() {
   const q = useQuery({ queryKey: empresaKeys.consultaToken, queryFn: empresaApi.consultaToken })
   return (
     <>
-      <PageHeader titulo="Consulta DNI y RUC" descripcion="Completa automáticamente nombre y dirección al registrar clientes y proveedores." />
+      <PageHeader titulo="Consulta DNI y RUC" />
       <Carga q={q}>{(d) => <Token datos={d} />}</Carga>
     </>
   )
@@ -45,7 +45,7 @@ function Token({ datos }: { datos: ConsultaToken }) {
 
   return (
     <>
-      <Seccion titulo="Estado" descripcion="Sin token, los datos de clientes y proveedores se llenan a mano.">
+      <Seccion titulo="Estado">
         <div className="panel flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3.5">
           <div className="grid gap-0.5">
             <span className="text-sm font-medium">Servicio de apisperu.com</span>
@@ -64,7 +64,7 @@ function Token({ datos }: { datos: ConsultaToken }) {
               apisperu.com
               <ExternalLinkIcon className="size-3" />
             </a>
-            . Se guarda cifrado y nunca se vuelve a mostrar.
+            . Se guarda cifrado.
           </>
         }
       >
@@ -74,7 +74,6 @@ function Token({ datos }: { datos: ConsultaToken }) {
             name="token"
             label="Token"
             placeholder={datos.configurado ? 'Token guardado · escriba uno nuevo para reemplazarlo' : undefined}
-            descripcion="Al guardarlo se prueba con una consulta del RUC de esta empresa."
           />
           <div className="flex flex-wrap justify-end gap-2">
             {datos.configurado && (
