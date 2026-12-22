@@ -187,6 +187,9 @@ export interface ProductoVenta {
   sku: string
   codigo_barras: string | null
   nombre: string
+  categoria_id: number | null
+  /** URL firmada de la foto, o null. */
+  imagen_url: string | null
   unidad: string
   precio_venta: string
   precios: { lista_precio_id: number; cantidad_minima: string; precio: string }[]
@@ -230,7 +233,9 @@ export function guardarArchivo(archivo: Blob, nombre: string) {
 
 export const ventasApi = {
   opciones: async () => (await http.get<{ data: OpcionesVenta }>('/ventas/opciones')).data.data,
-  productos: async (params: ListParams) => (await http.get<Paginated<ProductoVenta>>('/ventas/productos', { params })).data,
+  productos: async (params: ListParams & { almacen_id?: number; categoria_id?: number; disponibles?: 1 }) =>
+    (await http.get<Paginated<ProductoVenta>>('/ventas/productos', { params })).data,
+  categorias: async () => (await http.get<{ data: { id: number; nombre: string }[] }>('/ventas/categorias')).data.data,
   calcular: async (input: unknown, signal?: AbortSignal, tipo: 'venta' | 'cotizacion' = 'venta') =>
     (await http.post<{ data: Totales & { lineas: string[] } }>(tipo === 'venta' ? '/ventas/calcular' : '/cotizaciones/calcular', input, { signal })).data.data,
   emitir: async (input: unknown, clave: string) =>
@@ -399,6 +404,16 @@ export const noAceptado = (c: Pick<Comprobante, 'estado' | 'sunat_estado'>) =>
 export const corregible = (c: Pick<Comprobante, 'estado' | 'sunat_estado' | 'tipo_comprobante'>) => noAceptado(c) && c.tipo_comprobante !== NOTA_CREDITO
 
 /** Precio de la lista para esa cantidad; si no tiene, el precio normal. */
+/** Precio del catálogo (en soles) en la moneda de la venta: en dólares, al tipo de cambio y redondeado hacia arriba. */
+export function enMoneda(soles: string, tc: string | null): string {
+  return tc ? (Math.ceil((Number(soles) / Number(tc)) * 10000) / 10000).toFixed(4) : soles
+}
+
+/** Lo que entra a caja: en dólares se cobra en soles al tipo de cambio de la venta (en céntimos enteros, como el servidor). */
+export function enSoles(monto: number, tc: string | null): number {
+  return tc ? Math.round((Math.round(monto * 100) * Math.round(Number(tc) * 10000)) / 10000) / 100 : monto
+}
+
 export function precioDe(p: Pick<ProductoVenta, 'precio_venta' | 'precios'>, listaId: number | null, cantidad: string): string {
   const tramo = p.precios
     .filter((x) => x.lista_precio_id === listaId && Number(cantidad) >= Number(x.cantidad_minima))

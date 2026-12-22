@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Loader2Icon, PlusIcon, XIcon } from 'lucide-react'
+import { BanknoteIcon, CreditCardIcon, LandmarkIcon, Loader2Icon, PlusIcon, SmartphoneIcon, XIcon, type LucideIcon } from 'lucide-react'
 import { METODOS, type Metodo, type Pago } from './api'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -21,6 +21,19 @@ interface Props {
   textoConfirmar: string
   onConfirmar: (pagos: Pago[], vuelto: number) => Promise<void>
   onCerrar: () => void
+}
+
+const ICONOS: Record<Metodo, LucideIcon> = { efectivo: BanknoteIcon, tarjeta: CreditCardIcon, yape: SmartphoneIcon, plin: SmartphoneIcon, transferencia: LandmarkIcon }
+
+function IconoMetodo({ metodo }: { metodo: Metodo }) {
+  const Icono = ICONOS[metodo]
+  return <Icono />
+}
+
+/** Montos que el cliente suele entregar: el exacto y los billetes que lo cubren (en céntimos). */
+function sugeridos(total: number): number[] {
+  const montos = [total, ...[10, 20, 50, 100, 200].map((b) => Math.ceil(total / (b * 100)) * b * 100)]
+  return [...new Set(montos)].filter((m) => m >= total && m > 0).slice(0, 5)
 }
 
 const centimos = (s: string) => (/^\d{1,9}(\.\d{0,2})?$/.test(s) ? Math.round(Number(s) * 100) : s === '' ? 0 : NaN)
@@ -124,9 +137,9 @@ export function CobroDialog({ titulo, descripcion, total, iniciales, textoConfir
               </div>
               {f.metodo === 'efectivo' && (
                 <div className="flex flex-wrap gap-1.5">
-                  {[10, 20, 50, 100, 200].map((b) => (
-                    <Button key={b} type="button" size="sm" variant="outline" onClick={() => cambiar(i, { monto: b.toFixed(2) })}>
-                      S/ {b}
+                  {sugeridos(filas.length === 1 ? debe : Math.max(debe - (suma - (Number.isNaN(montos[i]) ? 0 : montos[i])), 0)).map((m, j) => (
+                    <Button key={m} type="button" size="sm" variant={centimos(f.monto) === m ? 'secondary' : 'outline'} onClick={() => cambiar(i, { monto: texto(m) })}>
+                      {j === 0 ? 'Exacto' : formatMoneda(m / 100)}
                     </Button>
                   ))}
                 </div>
@@ -140,7 +153,7 @@ export function CobroDialog({ titulo, descripcion, total, iniciales, textoConfir
                   key={m}
                   type="button"
                   size="sm"
-                  variant="ghost"
+                  variant="secondary"
                   onClick={() =>
                     // Si lo anterior ya cubre el total, el nuevo medio lo reemplaza; si no, toma lo que falta.
                     setFilas((fs) => {
@@ -151,8 +164,9 @@ export function CobroDialog({ titulo, descripcion, total, iniciales, textoConfir
                     })
                   }
                 >
-                  <PlusIcon />
+                  <IconoMetodo metodo={m} />
                   {METODOS[m]}
+                  <PlusIcon className="opacity-60" />
                 </Button>
               ))}
             </div>

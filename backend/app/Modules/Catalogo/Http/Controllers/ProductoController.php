@@ -13,13 +13,16 @@ use App\Models\Marca;
 use App\Models\Producto;
 use App\Models\TasaTributaria;
 use App\Modules\Catalogo\Services\GestorProducto;
+use App\Modules\Catalogo\Services\ImagenProducto;
 use App\Modules\Catalogo\Support\CatalogosSunat;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 final class ProductoController extends Controller
 {
@@ -82,6 +85,30 @@ final class ProductoController extends Controller
         return response()->json(['message' => 'Producto eliminado.']);
     }
 
+    public function subirImagen(Request $request, int $id, ImagenProducto $imagenes): JsonResponse
+    {
+        $request->validate(['imagen' => ['required', 'image', 'mimes:png,jpg,jpeg,webp', 'max:4096', 'dimensions:max_width=6000,max_height=6000']]);
+        $imagenes->guardar(Producto::findOrFail($id), $request->file('imagen'));
+
+        return response()->json(['data' => $this->visible($request, $this->cargar($id))]);
+    }
+
+    public function quitarImagen(Request $request, int $id, ImagenProducto $imagenes): JsonResponse
+    {
+        $imagenes->quitar(Producto::findOrFail($id));
+
+        return response()->json(['data' => $this->visible($request, $this->cargar($id))]);
+    }
+
+    /** Ruta firmada y sin sesión (ver ImagenProducto::url): la firma impide adivinar archivos de otras empresas. */
+    public function imagen(string $empresa, string $archivo): StreamedResponse
+    {
+        $ruta = "empresas/{$empresa}/productos/{$archivo}";
+        abort_unless(Storage::exists($ruta), 404);
+
+        return Storage::response($ruta, headers: ['Content-Type' => 'image/webp', 'Cache-Control' => 'public, max-age=31536000, immutable']);
+    }
+
     private function cargar(int $id): Producto
     {
         return Producto::query()->with(['categoria:id,nombre', 'marca:id,nombre', 'precios'])->findOrFail($id);
@@ -89,6 +116,8 @@ final class ProductoController extends Controller
 
     private function visible(Request $request, Producto $producto): Producto
     {
+        $producto->makeHidden('imagen_path')->setAttribute('imagen_url', ImagenProducto::url($producto->imagen_path));
+
         return $request->user()->can('productos.ver_costos') ? $producto : $producto->makeHidden('precio_compra');
     }
 }

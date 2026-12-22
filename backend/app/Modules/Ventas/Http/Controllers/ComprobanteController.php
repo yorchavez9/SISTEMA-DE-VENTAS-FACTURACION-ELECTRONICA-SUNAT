@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Integrations\SunatApi\Exceptions\ApiFacturacionException;
 use App\Models\Almacen;
 use App\Models\CajaMovimiento;
+use App\Models\Categoria;
 use App\Models\Comprobante;
 use App\Models\EmpresaIntegracion;
 use App\Models\ListaPrecio;
@@ -16,6 +17,7 @@ use App\Models\Serie;
 use App\Models\Stock;
 use App\Models\TipoCambio;
 use App\Modules\Caja\Services\Tesoreria;
+use App\Modules\Catalogo\Services\ImagenProducto;
 use App\Modules\Ventas\Jobs\EmitirComprobante;
 use App\Modules\Ventas\Services\Anticipos;
 use App\Modules\Ventas\Services\EmisorSunat;
@@ -94,16 +96,34 @@ final class ComprobanteController extends Controller
     /** Buscador de la venta y la cotización: precio y stock (de todos los almacenes si no se indica uno), sin costos. */
     public function productos(Request $request): AnonymousResourceCollection
     {
-        $almacen = $request->validate(['almacen_id' => ['nullable', 'integer']])['almacen_id'] ?? null;
+        $f = $request->validate([
+            'almacen_id' => ['nullable', 'integer'],
+            'categoria_id' => ['nullable', 'integer'],
+            'disponibles' => ['nullable', 'boolean'],
+        ]);
+        $almacen = $f['almacen_id'] ?? null;
         $query = Producto::query()->where('activo', true)
-            ->select(['id', 'tipo', 'sku', 'codigo_barras', 'nombre', 'unidad', 'precio_venta', 'afecto_icbper'])
-            ->with(['precios', 'stocks' => fn ($q) => $q->select(['id', 'producto_id', 'cantidad'])->when($almacen, fn ($q, $v) => $q->where('almacen_id', $v))]);
+            ->select(['id', 'tipo', 'sku', 'codigo_barras', 'nombre', 'imagen_path', 'categoria_id', 'unidad', 'precio_venta', 'afecto_icbper'])
+            ->with(['precios', 'stocks' => fn ($q) => $q->select(['id', 'producto_id', 'cantidad'])->when($almacen, fn ($q, $v) => $q->where('almacen_id', $v))])
+            ->when($f['categoria_id'] ?? null, fn ($q, $v) => $q->where('categoria_id', $v))
+            // Disponibles: servicios, o bienes con saldo en el almacén (o en alguno, si no se indica).
+            ->when($request->boolean('disponibles'), fn ($q) => $q->where(fn ($q) => $q->where('tipo', 'servicio')
+                ->orWhereHas('stocks', fn ($s) => $s->where('cantidad', '>', 0)->when($almacen, fn ($s, $v) => $s->where('almacen_id', $v)))));
         $pagina = ListQuery::paginate($query, $request, ['nombre', 'sku', 'codigo_barras'], ['nombre'], 'nombre');
 
         return JsonResource::collection($pagina->through(fn (Producto $p) => [
-            ...$p->only(['id', 'sku', 'codigo_barras', 'nombre', 'unidad', 'precio_venta', 'precios']),
+            ...$p->only(['id', 'sku', 'codigo_barras', 'nombre', 'categoria_id', 'unidad', 'precio_venta', 'precios']),
+            'imagen_url' => ImagenProducto::url($p->imagen_path),
             'stock' => $p->tipo === 'bien' ? (string) $p->stocks->reduce(fn (BigDecimal $s, Stock $x) => $s->plus($x->cantidad), BigDecimal::zero()->toScale(6)) : null, // null = servicio
         ]));
+    }
+
+    /** Categorías con productos activos, para filtrar el catálogo del punto de venta. */
+    public function categorias(): JsonResponse
+    {
+        return response()->json(['data' => Categoria::query()
+            ->whereHas('productos', fn ($q) => $q->where('activo', true))
+            ->orderBy('nombre')->get(['id', 'nombre'])]);
     }
 
     public function calcular(Request $request, PreparadorVenta $preparador): JsonResponse

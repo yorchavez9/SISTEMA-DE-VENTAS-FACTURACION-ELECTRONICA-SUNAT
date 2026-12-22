@@ -66,6 +66,10 @@ Route::prefix('auth')->group(function () {
     });
 });
 
+// Fotos de productos: URL firmada (la genera el servidor), sin sesión, para <img> con caché
+Route::get('media/productos/{empresa}/{archivo}', [ProductoController::class, 'imagen'])->name('productos.imagen')
+    ->middleware('signed:relative')->where(['empresa' => '[0-9a-f-]{36}', 'archivo' => '[A-Za-z0-9]{40}\.webp']);
+
 // Registro público
 Route::get('saas/planes', [RegistroController::class, 'planes']);
 Route::post('saas/registro', [RegistroController::class, 'registrar'])->middleware('throttle:registro');
@@ -164,6 +168,8 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
         Route::post('/', 'store')->middleware('can:productos.crear');
         Route::put('{id}', 'update')->middleware('can:productos.editar')->whereNumber('id');
         Route::delete('{id}', 'destroy')->middleware('can:productos.eliminar')->whereNumber('id');
+        Route::post('{id}/imagen', 'subirImagen')->middleware('can:productos.editar')->whereNumber('id');
+        Route::delete('{id}/imagen', 'quitarImagen')->middleware('can:productos.editar')->whereNumber('id');
     });
     // Llama a la API de facturación (con caché)
     Route::controller(ProductoSunatController::class)->prefix('catalogos/producto-sunat')
@@ -266,6 +272,7 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
         Route::middleware('can:ventas.crear')->group(function () {
             Route::get('opciones', 'opciones');
             Route::get('productos', 'productos');
+            Route::get('categorias', 'categorias');
             Route::get('anticipos', 'anticipos');
             Route::post('calcular', 'calcular');
             Route::post('comprobantes', 'store')->middleware('idempotente');

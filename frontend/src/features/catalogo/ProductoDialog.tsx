@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { PlusIcon, Trash2Icon } from 'lucide-react'
 import { catalogoApi, catalogoKeys, type Nombrado, type OpcionesProducto, type Producto } from './api'
 import { CampoProductoSunat } from './CampoProductoSunat'
+import { FotoEditable } from './FotoEditable'
 import { useSesion } from '@/features/auth/sesion-context'
 import { CampoCheck, CampoSelect, CampoTexto } from '@/components/shared/Campos'
 import { FormDialog } from '@/components/shared/FormDialog'
@@ -101,6 +102,7 @@ export function ProductoDialog({ producto: p, opciones: o, onCerrar }: { product
       }
       onCerrar={onCerrar}
     >
+      {p && puede('productos.editar') && <FotoEditable producto={p} />}
       <CampoSelect
         control={control}
         name="tipo"

@@ -37,6 +37,8 @@ export interface Producto {
   stock_minimo: string
   activo: boolean
   precios: { lista_precio_id: number; cantidad_minima: string; precio: string }[]
+  /** URL firmada de la foto, o null. */
+  imagen_url: string | null
 }
 
 export interface OpcionesProducto {
@@ -79,4 +81,13 @@ export const catalogoApi = {
   eliminar: async (ruta: string, id: number) => {
     await http.delete(`/${ruta}/${id}`)
   },
+}
+
+export const imagenesApi = {
+  subir: async (id: number, imagen: File) => {
+    const datos = new FormData()
+    datos.append('imagen', imagen)
+    return (await http.post<{ data: Producto }>(`/productos/${id}/imagen`, datos)).data.data
+  },
+  quitar: async (id: number) => (await http.delete<{ data: Producto }>(`/productos/${id}/imagen`)).data.data,
 }

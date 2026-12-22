@@ -218,3 +218,11 @@
     display: none;
   }
 }
+
+/* Desplazamiento sin barra visible (filas de categorías, listas internas del punto de venta). */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}

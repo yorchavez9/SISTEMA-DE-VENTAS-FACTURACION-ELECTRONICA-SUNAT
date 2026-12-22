@@ -1,0 +1,109 @@
+import { useState } from 'react'
+import { Link } from 'react-router'
+import { useQuery } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import { CheckIcon, FileDownIcon, Loader2Icon, PrinterIcon } from 'lucide-react'
+import { useSesion } from '@/features/auth/sesion-context'
+import { abrirPdf, ESTADOS_SUNAT, NOTA_VENTA, TIPOS_COMPROBANTE, ventasApi, ventasKeys, type Comprobante } from '@/features/ventas/api'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { Kbd } from '@/components/ui/kbd'
+import { mensajeError } from '@/lib/errors'
+import { formatMoneda } from '@/lib/format'
+
+/** Resultado del cobro: vuelto, estado en SUNAT e impresión. Enter empieza la siguiente venta. */
+export function VentaHecha({ venta, vuelto, onCerrar }: { venta: Comprobante; vuelto: number; onCerrar: () => void }) {
+  const { puede } = useSesion()
+  const interna = venta.tipo_comprobante === NOTA_VENTA
+  const [abriendo, setAbriendo] = useState<string | null>(null)
+  // El PDF existe cuando la API recibe el comprobante, unos segundos después de cobrar.
+  const q = useQuery({
+    queryKey: ventasKeys.detalle(venta.id),
+    queryFn: () => ventasApi.ver(venta.id),
+    enabled: puede('ventas.ver') && !interna,
+    refetchInterval: ({ state }) => (state.data && (state.data.api_id !== null || state.data.sunat_estado === 'error') ? false : 1500),
+  })
+  const c = q.data
+  const listo = c != null && c.api_id !== null
+  const estado = c ? ESTADOS_SUNAT[c.sunat_estado] : null
+
+  const abrir = async (formato: string) => {
+    setAbriendo(formato)
+    try {
+      await abrirPdf(venta.id, formato)
+    } catch (e) {
+      toast.error(mensajeError(e))
+    } finally {
+      setAbriendo(null)
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(v) => !v && onCerrar()}>
+      <DialogContent className="gap-6 sm:max-w-sm" showCloseButton={false}>
+        <div className="grid justify-items-center gap-3 pt-2 text-center">
+          <span className="bg-primary-solid animate-in zoom-in-50 grid size-14 place-items-center rounded-full text-white duration-300">
+            <CheckIcon className="size-7" strokeWidth={2.5} />
+          </span>
+          <div className="grid gap-1">
+            <DialogTitle className="text-lg">
+              {TIPOS_COMPROBANTE[venta.tipo_comprobante]} {venta.numero}
+            </DialogTitle>
+            <DialogDescription>Venta por {formatMoneda(venta.total, venta.moneda)}</DialogDescription>
+          </div>
+          {estado && !interna && (
+            <Badge variant={estado.variante} className="gap-1.5">
+              {!listo && c?.sunat_estado !== 'error' && <Loader2Icon className="size-3 animate-spin" />}
+              {estado.titulo}
+            </Badge>
+          )}
+        </div>
+
+        <div className="bg-muted grid justify-items-center gap-1 rounded-2xl p-5">
+          <span className="text-muted-foreground text-sm">Vuelto</span>
+          <span className="text-4xl font-semibold tracking-tight tabular-nums">{formatMoneda(vuelto)}</span>
+        </div>
+
+        {c?.sunat_estado === 'error' && (
+          <Alert variant="destructive">
+            <AlertDescription>
+              No se pudo enviar: {c.envio_error} La venta está guardada.{' '}
+              <Link to={`/ventas/comprobantes?ver=${c.id}`} className="font-medium underline">
+                Revisar
+              </Link>
+            </AlertDescription>
+          </Alert>
+        )}
+
+        <div className="grid gap-2">
+          {puede('ventas.ver') && interna && (
+            <Button variant="outline" asChild>
+              <Link to={`/ventas/notas-venta/${venta.id}/imprimir`} target="_blank">
+                <PrinterIcon />
+                Imprimir ticket
+              </Link>
+            </Button>
+          )}
+          {puede('ventas.ver') && !interna && c?.sunat_estado !== 'error' && (
+            <div className="grid grid-cols-2 gap-2">
+              <Button variant="outline" disabled={!listo || abriendo !== null} onClick={() => abrir('ticket-80')}>
+                {!listo || abriendo === 'ticket-80' ? <Loader2Icon className="animate-spin" /> : <PrinterIcon />}
+                Ticket
+              </Button>
+              <Button variant="outline" disabled={!listo || abriendo !== null} onClick={() => abrir('a4')}>
+                {!listo || abriendo === 'a4' ? <Loader2Icon className="animate-spin" /> : <FileDownIcon />}
+                PDF A4
+              </Button>
+            </div>
+          )}
+          <Button size="lg" className="h-12" autoFocus onClick={onCerrar}>
+            Nueva venta
+            <Kbd>Enter</Kbd>
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}

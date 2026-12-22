@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { mensajeError } from '@/lib/errors'
 import { formatMoneda } from '@/lib/format'
+import { FotoProducto } from '@/components/shared/FotoProducto'
 
 /** undefined = cerrado; null = nuevo; T = editar. */
 type Edicion<T> = T | null | undefined
@@ -106,9 +107,12 @@ function Productos() {
         header: 'Nombre',
         sortKey: 'nombre',
         cell: ({ row: { original: p } }) => (
-          <div className="grid leading-tight">
-            <span className="font-medium">{p.nombre}</span>
-            <span className="text-muted-foreground text-xs">{[p.categoria?.nombre, p.marca?.nombre].filter(Boolean).join(' · ')}</span>
+          <div className="flex items-center gap-3">
+            <FotoProducto url={p.imagen_url} nombre={p.nombre} className="size-9 shrink-0 rounded-md" />
+            <div className="grid leading-tight">
+              <span className="font-medium">{p.nombre}</span>
+              <span className="text-muted-foreground text-xs">{[p.categoria?.nombre, p.marca?.nombre].filter(Boolean).join(' · ')}</span>
+            </div>
           </div>
         ),
       },

@@ -614,7 +614,7 @@ class VentasTest extends TestCase
         $this->vender(['items' => [$item]], $vendedor)->assertCreated();
 
         $fila = $this->llamar('GET', "ventas/productos?almacen_id={$this->almacen}", [], $vendedor)->assertOk()->json('data.0');
-        $this->assertEqualsCanonicalizing(['id', 'sku', 'codigo_barras', 'nombre', 'unidad', 'precio_venta', 'precios', 'stock'], array_keys($fila));
+        $this->assertEqualsCanonicalizing(['id', 'sku', 'codigo_barras', 'nombre', 'categoria_id', 'imagen_url', 'unidad', 'precio_venta', 'precios', 'stock'], array_keys($fila));
         $this->assertSame(9.0, (float) $fila['stock']);
     }
 

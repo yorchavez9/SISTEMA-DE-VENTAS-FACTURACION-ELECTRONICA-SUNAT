@@ -7,7 +7,7 @@ import { isAxiosError } from 'axios'
 import { Trash2Icon, UserPlusIcon, XIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { z } from 'zod'
-import { BOLETA, cobradoPorMetodo, corregible, cotizacionesApi, FACTURA, NOTA_VENTA, precioDe, TIPOS_COMPROBANTE, ventasApi, ventasKeys, type Comprobante, type CotizacionDetalle, type OpcionesVenta } from './api'
+import { BOLETA, cobradoPorMetodo, corregible, cotizacionesApi, FACTURA, NOTA_VENTA, precioDe, TIPOS_COMPROBANTE, ventasApi, ventasKeys, type Comprobante, type CotizacionDetalle, type OpcionesVenta, enMoneda, enSoles } from './api'
 import { ResumenTotales } from './ResumenTotales'
 import { useCalculo } from './use-calculo'
 import { BuscadorCliente, BuscadorProductoVenta, type ClienteVenta } from './Selectores'
@@ -69,9 +69,6 @@ const schema = z.object({
 type FormValues = z.infer<typeof schema>
 
 /** Los precios del catálogo están en soles: en dólares se proponen convertidos, redondeados hacia arriba. */
-function enMoneda(soles: string, tc: string | null): string {
-  return tc ? (Math.ceil((Number(soles) / Number(tc)) * 10000) / 10000).toFixed(4) : soles
-}
 
 /** tc: tipo de cambio si la venta es en dólares. */
 function aEntrada(v: FormValues, tc: string | null) {
@@ -272,7 +269,7 @@ function Formulario({ opciones: o, correccion: c, cotizacion, conNota = false, n
   )
   // Con turno de caja abierto se indica cómo se cobró. Al corregir, solo si ya se había cobrado en caja o antes era al crédito.
   // En dólares el cobro entra a caja en soles, al tipo de cambio de la venta (en céntimos enteros, como el servidor).
-  const aCobrar = tc ? Math.round((Math.round(porPagar * 100) * Math.round(Number(tc) * 10000)) / 10000) / 100 : porPagar
+  const aCobrar = enSoles(porPagar, tc)
   const cobrosPrevios = c ? cobradoPorMetodo(c) : []
   const seCobra = v.forma_pago === 'contado' && (c ? cobrosPrevios.length > 0 || (c.forma_pago === 'credito' && o.turno !== null) : o.turno !== null)
   const sumaCuotas = v.cuotas.reduce((s, c) => s + (Number(c.monto) || 0), 0)

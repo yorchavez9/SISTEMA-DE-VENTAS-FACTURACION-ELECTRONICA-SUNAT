@@ -454,7 +454,7 @@ final class PreparadorVenta
         }
         $cuenta = $this->context->require()->cuenta_detracciones;
         if ($exigirCuenta && blank($cuenta)) {
-            $this->error('items', 'La venta está sujeta a detracción: registre la cuenta del Banco de la Nación en Configuración > Empresa.');
+            $this->error('items', 'La venta está sujeta a detracción: registre la cuenta del Banco de la Nación en Configuración > Tributos.');
         }
         $tasa = $tasas->first();
 
@@ -608,7 +608,7 @@ final class PreparadorVenta
             return null;
         }
 
-        return $previo ?? TipoCambio::hoy() ?? $this->error('moneda', 'Para vender en dólares registre el tipo de cambio de hoy en Configuración > Empresa.');
+        return $previo ?? TipoCambio::hoy() ?? $this->error('moneda', 'Para vender en dólares registre el tipo de cambio de hoy en Configuración > Tipo de cambio.');
     }
 
     /**
