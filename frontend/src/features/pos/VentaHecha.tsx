@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -12,6 +12,9 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Kbd } from '@/components/ui/kbd'
 import { mensajeError } from '@/lib/errors'
 import { formatMoneda } from '@/lib/format'
+import { FORMATOS_TICKET, guardarPreferencia, imprimirPdf, leerPreferencia, type FormatoTicket } from '@/lib/impresion'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
 /** Resultado del cobro: vuelto, estado en SUNAT e impresión. Enter empieza la siguiente venta. */
 export function VentaHecha({ venta, vuelto, onCerrar }: { venta: Comprobante; vuelto: number; onCerrar: () => void }) {
@@ -40,6 +43,33 @@ export function VentaHecha({ venta, vuelto, onCerrar }: { venta: Comprobante; vu
       setAbriendo(null)
     }
   }
+
+  // Papel e impresión automática: preferencias de este equipo.
+  const [pref, setPref] = useState(leerPreferencia)
+  const cambiarPref = (p: Partial<typeof pref>) => {
+    const nueva = { ...pref, ...p }
+    setPref(nueva)
+    guardarPreferencia(nueva)
+  }
+  const imprimir = async () => {
+    setAbriendo('imprimir')
+    try {
+      await imprimirPdf(await ventasApi.archivo(venta.id, 'pdf', pref.formato))
+    } catch (e) {
+      toast.error(mensajeError(e))
+    } finally {
+      setAbriendo(null)
+    }
+  }
+  const impreso = useRef(false)
+  useEffect(() => {
+    if (listo && pref.alTerminar && !impreso.current) {
+      impreso.current = true
+      void imprimir()
+    }
+    // Solo cuando el PDF queda disponible.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listo])
 
   return (
     <Dialog open onOpenChange={(v) => !v && onCerrar()}>
@@ -88,16 +118,36 @@ export function VentaHecha({ venta, vuelto, onCerrar }: { venta: Comprobante; vu
             </Button>
           )}
           {puede('ventas.ver') && !interna && c?.sunat_estado !== 'error' && (
-            <div className="grid grid-cols-2 gap-2">
-              <Button variant="outline" disabled={!listo || abriendo !== null} onClick={() => abrir('ticket-80')}>
-                {!listo || abriendo === 'ticket-80' ? <Loader2Icon className="animate-spin" /> : <PrinterIcon />}
-                Ticket
-              </Button>
-              <Button variant="outline" disabled={!listo || abriendo !== null} onClick={() => abrir('a4')}>
-                {!listo || abriendo === 'a4' ? <Loader2Icon className="animate-spin" /> : <FileDownIcon />}
-                PDF A4
-              </Button>
-            </div>
+            <>
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant="outline" disabled={!listo || abriendo !== null} onClick={imprimir}>
+                  {!listo || abriendo === 'imprimir' ? <Loader2Icon className="animate-spin" /> : <PrinterIcon />}
+                  Imprimir
+                </Button>
+                <Button variant="outline" disabled={!listo || abriendo !== null} onClick={() => abrir('a4')}>
+                  {!listo || abriendo === 'a4' ? <Loader2Icon className="animate-spin" /> : <FileDownIcon />}
+                  PDF A4
+                </Button>
+              </div>
+              <div className="flex items-center justify-between gap-2 text-sm">
+                <Select value={pref.formato} onValueChange={(v) => cambiarPref({ formato: v as FormatoTicket })}>
+                  <SelectTrigger size="sm" className="w-36" aria-label="Papel de este equipo">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(FORMATOS_TICKET).map(([v, t]) => (
+                      <SelectItem key={v} value={v}>
+                        {t}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <label className="text-muted-foreground flex items-center gap-2">
+                  <Checkbox checked={pref.alTerminar} onCheckedChange={(v) => cambiarPref({ alTerminar: v === true })} />
+                  Imprimir al terminar
+                </label>
+              </div>
+            </>
           )}
           <Button size="lg" className="h-12" autoFocus onClick={onCerrar}>
             Nueva venta
