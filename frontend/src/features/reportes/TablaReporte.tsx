@@ -3,7 +3,7 @@ import { DownloadIcon, Loader2Icon } from 'lucide-react'
 import type { Fila } from './api'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { formatCantidad, formatCosto, formatMoneda } from '@/lib/format'
 
 export interface Columna {
@@ -14,7 +14,17 @@ export interface Columna {
   celda?: (f: Fila) => ReactNode
 }
 
-export function BotonExcel({ className, disabled, descargando, onClick }: { className?: string; disabled?: boolean; descargando: boolean; onClick: () => void }) {
+export function BotonExcel({
+  className,
+  disabled,
+  descargando,
+  onClick,
+}: {
+  className?: string
+  disabled?: boolean
+  descargando: boolean
+  onClick: () => void
+}) {
   return (
     <Button variant="outline" className={className} disabled={disabled || descargando} onClick={onClick}>
       {descargando ? <Loader2Icon className="animate-spin" /> : <DownloadIcon />}
@@ -38,9 +48,41 @@ function valor(c: Columna, v: Fila[string]): ReactNode {
 }
 
 /** Tabla simple de un reporte agrupado: una fila por grupo y los totales al pie. */
-export function TablaReporte({ columnas, filas, totales, truncado, vacio, atenuada }: { columnas: Columna[]; filas: Fila[]; totales: Fila; truncado: boolean; vacio: string; atenuada?: boolean }) {
-  const derecha = (c: Columna) => (c.tipo && c.tipo !== 'texto' ? 'text-right tabular-nums' : '')
-  const primeraNumerica = columnas.findIndex((c) => c.tipo && c.tipo !== 'texto')
+export function TablaReporte({
+  columnas,
+  filas,
+  totales,
+  truncado,
+  vacio,
+  atenuada,
+}: {
+  columnas: Columna[]
+  filas: Fila[]
+  totales: Fila
+  truncado: boolean
+  vacio: string
+  atenuada?: boolean
+}) {
+  const numerica = (c: Columna) => !!c.tipo && c.tipo !== 'texto'
+  // «Total» ocupa la primera columna; los totales van bajo las columnas de moneda y enteros.
+  const desdeTotales = Math.max(
+    columnas.findIndex((c) => numerica(c)),
+    1,
+  )
+  const columns: DataTableColumn<Fila>[] = columnas.map((c, i) => ({
+    id: c.clave,
+    header: c.titulo,
+    alinear: numerica(c) ? 'derecha' : undefined,
+    cell: ({ row }) => (
+      <span className={numerica(c) ? 'tabular-nums' : 'whitespace-normal'}>{c.celda ? c.celda(row.original) : valor(c, row.original[c.clave])}</span>
+    ),
+    footer:
+      i === 0
+        ? 'Total'
+        : i >= desdeTotales && (c.tipo === 'moneda' || c.tipo === 'entero')
+          ? () => <span className="tabular-nums">{valor(c, totales[c.clave])}</span>
+          : undefined,
+  }))
 
   return (
     <>
@@ -50,48 +92,7 @@ export function TablaReporte({ columnas, filas, totales, truncado, vacio, atenua
         </Alert>
       )}
       <div className={`min-w-0 ${atenuada ? 'opacity-60' : ''}`}>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              {columnas.map((c) => (
-                <TableHead key={c.clave} className={derecha(c)}>
-                  {c.titulo}
-                </TableHead>
-              ))}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {filas.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={columnas.length} className="text-muted-foreground py-10 text-center">
-                  {vacio}
-                </TableCell>
-              </TableRow>
-            ) : (
-              filas.map((f, i) => (
-                <TableRow key={`${String(f.clave)}-${i}`}>
-                  {columnas.map((c) => (
-                    <TableCell key={c.clave} className={`whitespace-normal ${derecha(c)}`}>
-                      {c.celda ? c.celda(f) : valor(c, f[c.clave])}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-          {filas.length > 0 && (
-            <TableFooter>
-              <TableRow className="font-medium">
-                <TableCell colSpan={Math.max(primeraNumerica, 1)}>Total</TableCell>
-                {columnas.slice(Math.max(primeraNumerica, 1)).map((c) => (
-                  <TableCell key={c.clave} className={derecha(c)}>
-                    {c.tipo === 'moneda' || c.tipo === 'entero' ? valor(c, totales[c.clave]) : ''}
-                  </TableCell>
-                ))}
-              </TableRow>
-            </TableFooter>
-          )}
-        </Table>
+        <DataTable datos={filas} columns={columns} vacio={vacio} />
       </div>
     </>
   )

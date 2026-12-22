@@ -12,15 +12,51 @@ import { cajaKeys, METODOS, type Metodo } from '@/features/caja/api'
 import { inventarioKeys } from '@/features/inventario/api'
 import { useSesion } from '@/features/auth/sesion-context'
 import { CampoSelect, CampoTexto } from '@/components/shared/Campos'
+import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { FormDialog } from '@/components/shared/FormDialog'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { mensajeError } from '@/lib/errors'
 import { formatCantidad, formatCosto, formatFecha, formatFechaHora, formatMoneda } from '@/lib/format'
 import { nuevaIdempotencyKey } from '@/lib/http'
+
+type ItemCompra = CompraDetalle['items'][number]
+
+const columnasItems: DataTableColumn<ItemCompra>[] = [
+  {
+    id: 'producto',
+    header: 'Producto',
+    cell: ({ row: { original: i } }) => (
+      <div className="grid leading-tight">
+        <span>{i.descripcion}</span>
+        <span className="text-muted-foreground font-mono text-xs">{i.codigo}</span>
+      </div>
+    ),
+  },
+  {
+    id: 'cantidad',
+    header: 'Cantidad',
+    alinear: 'derecha',
+    cell: ({ row: { original: i } }) => (
+      <span className="tabular-nums">
+        {formatCantidad(i.cantidad)} {i.unidad}
+      </span>
+    ),
+  },
+]
+
+/** Solo si el usuario puede ver los importes de la compra. */
+const columnasImportes: DataTableColumn<ItemCompra>[] = [
+  {
+    id: 'costo',
+    header: 'Costo unit.',
+    alinear: 'derecha',
+    cell: ({ row }) => <span className="tabular-nums">{formatCosto(row.original.costo_unitario)}</span>,
+  },
+  { id: 'total', header: 'Total', alinear: 'derecha', cell: ({ row }) => <span className="tabular-nums">{formatMoneda(row.original.total ?? 0)}</span> },
+]
 
 export function CompraDialog({ id, onCerrar }: { id: number; onCerrar: () => void }) {
   const { puede } = useSesion()
@@ -99,41 +135,7 @@ export function CompraDialog({ id, onCerrar }: { id: number; onCerrar: () => voi
               )}
             </div>
             <div className="min-w-0">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Producto</TableHead>
-                    <TableHead className="text-right">Cantidad</TableHead>
-                    {conImportes && (
-                      <>
-                        <TableHead className="text-right">Costo unit.</TableHead>
-                        <TableHead className="text-right">Total</TableHead>
-                      </>
-                    )}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {c.items.map((i) => (
-                    <TableRow key={i.id}>
-                      <TableCell>
-                        <div className="grid leading-tight">
-                          <span>{i.descripcion}</span>
-                          <span className="text-muted-foreground font-mono text-xs">{i.codigo}</span>
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {formatCantidad(i.cantidad)} {i.unidad}
-                      </TableCell>
-                      {conImportes && (
-                        <>
-                          <TableCell className="text-right tabular-nums">{formatCosto(i.costo_unitario)}</TableCell>
-                          <TableCell className="text-right tabular-nums">{formatMoneda(i.total ?? 0)}</TableCell>
-                        </>
-                      )}
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <DataTable datos={c.items} columns={conImportes ? [...columnasItems, ...columnasImportes] : columnasItems} porPagina={false} />
             </div>
             {conImportes && (
               <div className="grid gap-1 tabular-nums sm:justify-self-end sm:text-right">
@@ -165,16 +167,19 @@ export function CompraDialog({ id, onCerrar }: { id: number; onCerrar: () => voi
             {(c.observacion || c.usuario || c.orden) && (
               <p className="text-muted-foreground">
                 {c.observacion} {c.usuario && `Registrada por ${c.usuario.name}.`}
-                {c.orden && (puede('compras.ordenes') ? (
-                  <>
-                    {' '}
-                    Atiende la orden{' '}
-                    <Link to={`/compras/ordenes?ver=${c.orden.id}`} className="underline">
-                      {c.orden.codigo}
-                    </Link>
-                    .
-                  </>
-                ) : ` Atiende la orden ${c.orden.codigo}.`)}
+                {c.orden &&
+                  (puede('compras.ordenes') ? (
+                    <>
+                      {' '}
+                      Atiende la orden{' '}
+                      <Link to={`/compras/ordenes?ver=${c.orden.id}`} className="underline">
+                        {c.orden.codigo}
+                      </Link>
+                      .
+                    </>
+                  ) : (
+                    ` Atiende la orden ${c.orden.codigo}.`
+                  ))}
               </p>
             )}
           </div>

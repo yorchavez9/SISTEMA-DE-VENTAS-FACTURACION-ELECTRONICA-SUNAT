@@ -1,15 +1,15 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { AGRUPACIONES, reportesApi, reportesKeys, type Agrupacion, type FilaVentas, type FiltrosVentas } from './api'
 import { guardarArchivo, TIPOS_COMPROBANTE } from '@/features/ventas/api'
 import { BotonExcel } from './TablaReporte'
+import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { mensajeError } from '@/lib/errors'
 import { formatCantidad, formatFecha, formatMoneda, hoyLima } from '@/lib/format'
 
@@ -92,53 +92,8 @@ export function ReporteVentas() {
             </Alert>
           )}
           <div className={`min-w-0 ${q.isPlaceholderData ? 'opacity-60' : ''}`}>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{AGRUPACIONES[agrupar].replace('Por ', '').replace(/^./, (c) => c.toUpperCase())}</TableHead>
-                  {agrupar === 'producto' && <TableHead className="text-right">Cantidad</TableHead>}
-                  <TableHead className="text-right">Documentos</TableHead>
-                  <TableHead className="text-right">Valor de venta</TableHead>
-                  <TableHead className="text-right">IGV</TableHead>
-                  <TableHead className="text-right">Total</TableHead>
-                  {r.con_costos && (
-                    <>
-                      <TableHead className="text-right">Costo</TableHead>
-                      <TableHead className="text-right">Utilidad</TableHead>
-                    </>
-                  )}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {r.filas.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={8} className="text-muted-foreground py-10 text-center">
-                      No hay ventas en ese periodo.
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  r.filas.map((f) => (
-                    <TableRow key={String(f.clave)}>
-                      <TableCell className="whitespace-normal">
-                        <Nombre f={f} agrupar={agrupar} />
-                      </TableCell>
-                      {agrupar === 'producto' && (
-                        <TableCell className="text-right tabular-nums">
-                          {formatCantidad(f.cantidad ?? 0)} {f.unidad}
-                        </TableCell>
-                      )}
-                      <Montos f={f} costos={r.con_costos} />
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-              <TableFooter>
-                <TableRow className="font-medium">
-                  <TableCell colSpan={agrupar === 'producto' ? 2 : 1}>Total</TableCell>
-                  <Montos f={r.totales} costos={r.con_costos} />
-                </TableRow>
-              </TableFooter>
-            </Table>
+            {/* key: al cambiar la agrupación las columnas cambian y se vuelve a la primera página. */}
+            <DataTable key={agrupar} datos={r.filas} columns={columnas(agrupar, r.con_costos, r.totales)} vacio="No hay ventas en ese periodo." />
           </div>
           {r.con_costos && (
             <p className="text-muted-foreground text-sm">
@@ -175,23 +130,65 @@ function Nombre({ f, agrupar }: { f: FilaVentas; agrupar: Agrupacion }) {
   return f.nombre ?? 'Sin usuario'
 }
 
-function Montos({ f, costos }: { f: Omit<FilaVentas, 'clave' | 'nombre'>; costos: boolean }) {
-  const negativa = Number(f.utilidad) < 0
-  return (
-    <>
-      <TableCell className="text-right tabular-nums">{f.documentos}</TableCell>
-      <TableCell className="text-right tabular-nums">{formatMoneda(f.base)}</TableCell>
-      <TableCell className="text-right tabular-nums">{formatMoneda(f.igv)}</TableCell>
-      <TableCell className="text-right tabular-nums">{formatMoneda(f.total)}</TableCell>
-      {costos && (
-        <>
-          <TableCell className="text-right tabular-nums">
-            {formatMoneda(f.costo ?? 0)}
-            {f.sin_costo && ' *'}
-          </TableCell>
-          <TableCell className={`text-right tabular-nums ${negativa ? 'text-destructive' : ''}`}>{formatMoneda(f.utilidad ?? 0)}</TableCell>
-        </>
-      )}
-    </>
-  )
+type Montos = Omit<FilaVentas, 'clave' | 'nombre'>
+
+/** Columnas de montos: la misma celda sirve para cada fila y para los totales del pie. */
+const MONTOS: { id: string; titulo: string; celda: (f: Montos) => ReactNode; costos?: boolean }[] = [
+  { id: 'documentos', titulo: 'Documentos', celda: (f) => <span className="tabular-nums">{f.documentos}</span> },
+  { id: 'base', titulo: 'Valor de venta', celda: (f) => <span className="tabular-nums">{formatMoneda(f.base)}</span> },
+  { id: 'igv', titulo: 'IGV', celda: (f) => <span className="tabular-nums">{formatMoneda(f.igv)}</span> },
+  { id: 'total', titulo: 'Total', celda: (f) => <span className="tabular-nums">{formatMoneda(f.total)}</span> },
+  {
+    id: 'costo',
+    titulo: 'Costo',
+    costos: true,
+    celda: (f) => (
+      <span className="tabular-nums">
+        {formatMoneda(f.costo ?? 0)}
+        {f.sin_costo && ' *'}
+      </span>
+    ),
+  },
+  {
+    id: 'utilidad',
+    titulo: 'Utilidad',
+    costos: true,
+    celda: (f) => <span className={`tabular-nums ${Number(f.utilidad) < 0 ? 'text-destructive' : ''}`}>{formatMoneda(f.utilidad ?? 0)}</span>,
+  },
+]
+
+function columnas(agrupar: Agrupacion, costos: boolean, totales: Montos): DataTableColumn<FilaVentas>[] {
+  return [
+    {
+      id: 'nombre',
+      header: AGRUPACIONES[agrupar].replace('Por ', '').replace(/^./, (c) => c.toUpperCase()),
+      cell: ({ row }) => (
+        <div className="whitespace-normal">
+          <Nombre f={row.original} agrupar={agrupar} />
+        </div>
+      ),
+      footer: 'Total',
+    },
+    ...(agrupar === 'producto'
+      ? [
+          {
+            id: 'cantidad',
+            header: 'Cantidad',
+            alinear: 'derecha',
+            cell: ({ row }) => (
+              <span className="tabular-nums">
+                {formatCantidad(row.original.cantidad ?? 0)} {row.original.unidad}
+              </span>
+            ),
+          } satisfies DataTableColumn<FilaVentas>,
+        ]
+      : []),
+    ...MONTOS.filter((m) => costos || !m.costos).map((m): DataTableColumn<FilaVentas> => ({
+      id: m.id,
+      header: m.titulo,
+      alinear: 'derecha',
+      cell: ({ row }) => m.celda(row.original),
+      footer: () => m.celda(totales),
+    })),
+  ]
 }

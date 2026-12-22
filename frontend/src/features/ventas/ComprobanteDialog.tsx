@@ -34,12 +34,12 @@ import { cajaKeys, METODOS } from '@/features/caja/api'
 import { useSesion } from '@/features/auth/sesion-context'
 import { inventarioKeys } from '@/features/inventario/api'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
+import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { mensajeError } from '@/lib/errors'
 import { formatCantidad, formatFecha, formatFechaHora, formatMoneda } from '@/lib/format'
 
@@ -400,33 +400,48 @@ function Detalle({ c }: { c: Comprobante }) {
       </div>
 
       <div className="min-w-0">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Producto</TableHead>
-              <TableHead className="text-right">Cantidad</TableHead>
-              <TableHead className="text-right">Precio</TableHead>
-              <TableHead className="text-right">Total</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {c.items?.map((i) => (
-              <TableRow key={i.id}>
-                <TableCell className="whitespace-normal">
-                  {i.descripcion} <span className="text-muted-foreground font-mono text-xs">{i.codigo}</span>
-                  {Number(i.descuento) > 0 && (
-                    <span className="text-muted-foreground block text-xs">Descuento {formatMoneda(i.descuento, c.moneda)} sin IGV</span>
-                  )}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {formatCantidad(i.cantidad)} {i.unidad}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">{formatMoneda(i.precio_unitario, c.moneda)}</TableCell>
-                <TableCell className="text-right tabular-nums">{formatMoneda(i.total, c.moneda)}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+        <DataTable
+          datos={c.items ?? []}
+          porPagina={false}
+          columns={
+            [
+              {
+                id: 'producto',
+                header: 'Producto',
+                cell: ({ row: { original: i } }) => (
+                  <div className="whitespace-normal">
+                    {i.descripcion} <span className="text-muted-foreground font-mono text-xs">{i.codigo}</span>
+                    {Number(i.descuento) > 0 && (
+                      <span className="text-muted-foreground block text-xs">Descuento {formatMoneda(i.descuento, c.moneda)} sin IGV</span>
+                    )}
+                  </div>
+                ),
+              },
+              {
+                id: 'cantidad',
+                header: 'Cantidad',
+                alinear: 'derecha',
+                cell: ({ row: { original: i } }) => (
+                  <span className="tabular-nums">
+                    {formatCantidad(i.cantidad)} {i.unidad}
+                  </span>
+                ),
+              },
+              {
+                id: 'precio',
+                header: 'Precio',
+                alinear: 'derecha',
+                cell: ({ row }) => <span className="tabular-nums">{formatMoneda(row.original.precio_unitario, c.moneda)}</span>,
+              },
+              {
+                id: 'total',
+                header: 'Total',
+                alinear: 'derecha',
+                cell: ({ row }) => <span className="tabular-nums">{formatMoneda(row.original.total, c.moneda)}</span>,
+              },
+            ] satisfies DataTableColumn<NonNullable<Comprobante['items']>[number]>[]
+          }
+        />
       </div>
 
       <div className="grid items-start gap-4 sm:grid-cols-2">

@@ -11,7 +11,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 
 type Recurso = 'productos' | 'terceros' | 'stock'
 
@@ -24,6 +24,11 @@ interface Resultado {
   errores: { fila: number; mensajes: string[] }[]
   columnas_ignoradas: string[]
 }
+
+const columnasErrores: DataTableColumn<Resultado['errores'][number]>[] = [
+  { id: 'fila', header: 'Fila', cell: ({ row }) => <span className="tabular-nums">{row.original.fila}</span> },
+  { id: 'mensajes', header: 'Qué corregir', cell: ({ row }) => <span className="whitespace-normal">{row.original.mensajes.join(' ')}</span> },
+]
 
 const importaciones = {
   enviar: async (recurso: Recurso, archivo: File, simular: boolean, actualizar: boolean) => {
@@ -53,17 +58,7 @@ export function BotonImportar({ recurso, titulo, queryKey }: { recurso: Recurso;
   )
 }
 
-function ImportarDialog({
-  recurso,
-  titulo,
-  queryKey,
-  onCerrar,
-}: {
-  recurso: Recurso
-  titulo: string
-  queryKey: readonly unknown[]
-  onCerrar: () => void
-}) {
+function ImportarDialog({ recurso, titulo, queryKey, onCerrar }: { recurso: Recurso; titulo: string; queryKey: readonly unknown[]; onCerrar: () => void }) {
   const { puede } = useSesion()
   const queryClient = useQueryClient()
   const [archivo, setArchivo] = useState<File | null>(null)
@@ -154,7 +149,11 @@ function ImportarDialog({
             <>
               <Alert variant={r.total_errores > 0 ? 'destructive' : 'default'}>
                 <AlertTitle>
-                  {r.total_errores > 0 ? `${r.total_errores} fila(s) con errores. No se importó nada.` : cambios > 0 ? 'Archivo correcto' : 'No hay nada que importar'}
+                  {r.total_errores > 0
+                    ? `${r.total_errores} fila(s) con errores. No se importó nada.`
+                    : cambios > 0
+                      ? 'Archivo correcto'
+                      : 'No hay nada que importar'}
                 </AlertTitle>
                 <AlertDescription>
                   {r.creados} nuevos · {r.actualizados} por actualizar · {r.omitidos} ya existen y se omiten
@@ -163,22 +162,7 @@ function ImportarDialog({
               </Alert>
               {r.errores.length > 0 && (
                 <div className="max-h-60 overflow-y-auto">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead className="w-16">Fila</TableHead>
-                        <TableHead>Qué corregir</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {r.errores.map((e) => (
-                        <TableRow key={e.fila}>
-                          <TableCell className="align-top tabular-nums">{e.fila}</TableCell>
-                          <TableCell className="whitespace-normal">{e.mensajes.join(' ')}</TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
+                  <DataTable datos={r.errores} columns={columnasErrores} porPagina={false} />
                 </div>
               )}
             </>

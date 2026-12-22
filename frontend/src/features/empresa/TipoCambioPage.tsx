@@ -4,20 +4,29 @@ import { z } from 'zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Loader2Icon } from 'lucide-react'
-import { empresaApi, empresaKeys } from './api'
+import { empresaApi, empresaKeys, type TipoCambio } from './api'
 import { useSesion } from '@/features/auth/sesion-context'
 import { Carga, Estado, Seccion } from '@/features/configuracion/ajustes'
 import { CampoTexto } from '@/components/shared/Campos'
+import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/button'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { aplicarErroresValidacion, mensajeError } from '@/lib/errors'
 import { formatFecha, hoyLima } from '@/lib/format'
 
 const schema = z.object({
   fecha: z.string().min(1, 'Indique la fecha.'),
-  venta: z.string().trim().regex(/^\d{1,2}(\.\d{1,4})?$/, 'Hasta 4 decimales. Ej.: 3.7520'),
+  venta: z
+    .string()
+    .trim()
+    .regex(/^\d{1,2}(\.\d{1,4})?$/, 'Hasta 4 decimales. Ej.: 3.7520'),
 })
+
+const columnas: DataTableColumn<TipoCambio>[] = [
+  { id: 'fecha', header: 'Fecha', cell: ({ row }) => formatFecha(row.original.fecha) },
+  { id: 'venta', header: 'Venta', alinear: 'derecha', cell: ({ row }) => <span className="tabular-nums">{row.original.venta}</span> },
+  { id: 'usuario', header: 'Registró', cell: ({ row }) => <span className="text-muted-foreground">{row.original.usuario?.name ?? '-'}</span> },
+]
 
 /** Tipo de cambio venta del día: sin él no se emite en dólares. La API de facturación no lo ofrece. */
 export function TipoCambioPage() {
@@ -47,9 +56,7 @@ export function TipoCambioPage() {
       <Carga q={q}>
         {(lista) => (
           <>
-            <Seccion
-              titulo="Hoy"
-            >
+            <Seccion titulo="Hoy">
               <div className="panel flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3.5">
                 <div className="grid gap-0.5">
                   <span className="text-muted-foreground text-xs">Tipo de cambio venta de hoy</span>
@@ -73,24 +80,7 @@ export function TipoCambioPage() {
               {lista.length === 0 ? (
                 <p className="text-muted-foreground text-sm">Aún no se registró ningún tipo de cambio.</p>
               ) : (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Fecha</TableHead>
-                      <TableHead className="text-right">Venta</TableHead>
-                      <TableHead>Registró</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {lista.map((t) => (
-                      <TableRow key={t.id}>
-                        <TableCell>{formatFecha(t.fecha)}</TableCell>
-                        <TableCell className="text-right tabular-nums">{t.venta}</TableCell>
-                        <TableCell className="text-muted-foreground">{t.usuario?.name ?? '-'}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                <DataTable datos={lista} columns={columnas} />
               )}
             </Seccion>
           </>

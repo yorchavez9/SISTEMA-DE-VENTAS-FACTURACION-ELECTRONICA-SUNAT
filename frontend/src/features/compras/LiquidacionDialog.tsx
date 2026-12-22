@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { FileDownIcon, Loader2Icon } from 'lucide-react'
-import { CAUSALES_REVERSION, enCursoLiquidacion, ESTADOS_LIQUIDACION, liquidacionesApi, liquidacionesKeys } from './liquidacionesApi'
+import { CAUSALES_REVERSION, enCursoLiquidacion, ESTADOS_LIQUIDACION, liquidacionesApi, liquidacionesKeys, type LiquidacionDetalle } from './liquidacionesApi'
 import { PagarLiquidacionDialog, RevertirLiquidacionDialog } from './LiquidacionAcciones'
 import { METODOS, type Metodo } from '@/features/caja/api'
 import { abrirEnPestana, guardarArchivo } from '@/features/ventas/api'
@@ -14,7 +14,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { mensajeError } from '@/lib/errors'
 import { formatCantidad, formatFecha, formatMoneda } from '@/lib/format'
 
@@ -104,26 +104,7 @@ export function LiquidacionDialog({ id, onCerrar }: { id: number; onCerrar: () =
               )}
             </dl>
 
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Producto</TableHead>
-                  <TableHead className="text-right">Cantidad</TableHead>
-                  <TableHead className="text-right">Valor unit.</TableHead>
-                  <TableHead className="text-right">Valor</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {l.items.map((i) => (
-                  <TableRow key={i.id}>
-                    <TableCell className="whitespace-normal">{i.descripcion}</TableCell>
-                    <TableCell className="text-right tabular-nums">{`${formatCantidad(i.cantidad)} ${i.unidad}`}</TableCell>
-                    <TableCell className="text-right tabular-nums">{formatMoneda(i.valor_unitario)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{formatMoneda(i.valor)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <DataTable datos={l.items} columns={columnasItems} porPagina={false} />
 
             <dl className="ml-auto grid w-full max-w-xs gap-1 tabular-nums">
               <Fila titulo="Valor de compra" valor={l.gravadas} />
@@ -199,6 +180,23 @@ export function LiquidacionDialog({ id, onCerrar }: { id: number; onCerrar: () =
     </Dialog>
   )
 }
+
+const columnasItems: DataTableColumn<LiquidacionDetalle['items'][number]>[] = [
+  { id: 'descripcion', header: 'Producto', cell: ({ row }) => <span className="whitespace-normal">{row.original.descripcion}</span> },
+  {
+    id: 'cantidad',
+    header: 'Cantidad',
+    alinear: 'derecha',
+    cell: ({ row }) => <span className="tabular-nums">{`${formatCantidad(row.original.cantidad)} ${row.original.unidad}`}</span>,
+  },
+  {
+    id: 'valor_unitario',
+    header: 'Valor unit.',
+    alinear: 'derecha',
+    cell: ({ row }) => <span className="tabular-nums">{formatMoneda(row.original.valor_unitario)}</span>,
+  },
+  { id: 'valor', header: 'Valor', alinear: 'derecha', cell: ({ row }) => <span className="tabular-nums">{formatMoneda(row.original.valor)}</span> },
+]
 
 function Dato({ titulo, children }: { titulo: string; children: React.ReactNode }) {
   return (

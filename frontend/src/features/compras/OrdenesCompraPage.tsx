@@ -19,7 +19,6 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { mensajeError } from '@/lib/errors'
 import { formatCantidad, formatFecha, formatMoneda, hoyLima } from '@/lib/format'
 import { nuevaIdempotencyKey } from '@/lib/http'
@@ -29,6 +28,31 @@ const ESTADOS: Record<OrdenCompra['estado'], { label: string; variant: 'secondar
   recibida: { label: 'Recibida', variant: 'default' },
   anulada: { label: 'Anulada', variant: 'destructive' },
 }
+
+const columnasItems: DataTableColumn<OrdenCompraDetalle['items'][number]>[] = [
+  {
+    id: 'producto',
+    header: 'Producto',
+    cell: ({ row: { original: i } }) => (
+      <div className="grid leading-tight">
+        <span>{i.descripcion}</span>
+        <span className="text-muted-foreground font-mono text-xs">{i.codigo}</span>
+      </div>
+    ),
+  },
+  {
+    id: 'cantidad',
+    header: 'Cantidad',
+    alinear: 'derecha',
+    cell: ({ row: { original: i } }) => (
+      <span className="tabular-nums">
+        {formatCantidad(i.cantidad)} {i.unidad}
+      </span>
+    ),
+  },
+  { id: 'precio', header: 'Precio', alinear: 'derecha', cell: ({ row }) => <span className="tabular-nums">{formatMoneda(row.original.precio)}</span> },
+  { id: 'total', header: 'Total', alinear: 'derecha', cell: ({ row }) => <span className="tabular-nums">{formatMoneda(row.original.total)}</span> },
+]
 
 const proveedorDe = (o: OrdenCompra): ClienteVenta => ({
   id: o.tercero_id,
@@ -129,7 +153,17 @@ export function OrdenesCompraPage() {
   )
 }
 
-function OrdenDialog({ id, puedeRegistrar, onEditar, onCerrar }: { id: number; puedeRegistrar: boolean; onEditar: (o: OrdenCompraDetalle) => void; onCerrar: () => void }) {
+function OrdenDialog({
+  id,
+  puedeRegistrar,
+  onEditar,
+  onCerrar,
+}: {
+  id: number
+  puedeRegistrar: boolean
+  onEditar: (o: OrdenCompraDetalle) => void
+  onCerrar: () => void
+}) {
   const q = useQuery({ queryKey: ordenesKeys.detalle(id), queryFn: () => ordenesApi.ver(id) })
   const [anular, setAnular] = useState(false)
   const o = q.data
@@ -177,51 +211,25 @@ function OrdenDialog({ id, puedeRegistrar, onEditar, onCerrar }: { id: number; p
                     Imprimir
                   </Link>
                 </Button>
-              {o.estado === 'emitida' && (
-                <>
-                  <Button size="sm" variant="outline" onClick={() => setAnular(true)}>
-                    Anular
-                  </Button>
-                  <Button size="sm" variant="outline" onClick={() => onEditar(o)}>
-                    Modificar
-                  </Button>
-                  {puedeRegistrar && (
-                    <Button size="sm" asChild>
-                      <Link to={`/compras/nueva?orden=${o.id}`}>Registrar la compra</Link>
+                {o.estado === 'emitida' && (
+                  <>
+                    <Button size="sm" variant="outline" onClick={() => setAnular(true)}>
+                      Anular
                     </Button>
-                  )}
-                </>
-              )}
+                    <Button size="sm" variant="outline" onClick={() => onEditar(o)}>
+                      Modificar
+                    </Button>
+                    {puedeRegistrar && (
+                      <Button size="sm" asChild>
+                        <Link to={`/compras/nueva?orden=${o.id}`}>Registrar la compra</Link>
+                      </Button>
+                    )}
+                  </>
+                )}
               </div>
             </div>
             <div className="min-w-0">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Producto</TableHead>
-                    <TableHead className="text-right">Cantidad</TableHead>
-                    <TableHead className="text-right">Precio</TableHead>
-                    <TableHead className="text-right">Total</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {o.items.map((i) => (
-                    <TableRow key={i.id}>
-                      <TableCell>
-                        <div className="grid leading-tight">
-                          <span>{i.descripcion}</span>
-                          <span className="text-muted-foreground font-mono text-xs">{i.codigo}</span>
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {formatCantidad(i.cantidad)} {i.unidad}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">{formatMoneda(i.precio)}</TableCell>
-                      <TableCell className="text-right tabular-nums">{formatMoneda(i.total)}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <DataTable datos={o.items} columns={columnasItems} porPagina={false} />
             </div>
             <p className="justify-self-end tabular-nums">
               Total con IGV <strong>{formatMoneda(o.total)}</strong>
@@ -233,7 +241,10 @@ function OrdenDialog({ id, puedeRegistrar, onEditar, onCerrar }: { id: number; p
   )
 }
 
-const decimal = z.string().trim().regex(/^\d{1,9}(\.\d{1,6})?$/, 'Número inválido.')
+const decimal = z
+  .string()
+  .trim()
+  .regex(/^\d{1,9}(\.\d{1,6})?$/, 'Número inválido.')
 const schema = z.object({
   tercero_id: z.number({ error: 'Seleccione un proveedor.' }),
   almacen_id: z.string().min(1, 'Seleccione.'),
@@ -373,7 +384,14 @@ function OrdenFormDialog({ orden, onCerrar }: { orden: OrdenCompraDetalle | null
           </span>
         </div>
       </div>
-      <CampoTexto control={control} name="condiciones" label="Condiciones (opcional)" placeholder="Pago a 30 días, entrega en tienda…" maxLength={500} className="sm:col-span-2" />
+      <CampoTexto
+        control={control}
+        name="condiciones"
+        label="Condiciones (opcional)"
+        placeholder="Pago a 30 días, entrega en tienda…"
+        maxLength={500}
+        className="sm:col-span-2"
+      />
       <CampoTexto control={control} name="observacion" label="Observación interna (opcional)" maxLength={250} className="sm:col-span-2" />
     </FormDialog>
   )

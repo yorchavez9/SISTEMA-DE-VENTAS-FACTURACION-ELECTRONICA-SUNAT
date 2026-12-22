@@ -3,7 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 import { Loader2Icon } from 'lucide-react'
 import { toast } from 'sonner'
-import { CAUSALES_REVERSION, liquidacionesApi, liquidacionesKeys, type LiquidacionDetalle } from './liquidacionesApi'
+import { CAUSALES_REVERSION, liquidacionesApi, liquidacionesKeys, type LiquidacionDetalle, type RetencionesPeriodo } from './liquidacionesApi'
+import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { cajaKeys, METODOS } from '@/features/caja/api'
 import { inventarioKeys } from '@/features/inventario/api'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -13,7 +14,6 @@ import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import { mensajeError } from '@/lib/errors'
 import { formatFecha, formatMoneda, hoyLima } from '@/lib/format'
@@ -201,37 +201,38 @@ export function RetencionesDialog({ onCerrar }: { onCerrar: () => void }) {
               </dl>
             )}
             {q.data.nota && <p className="text-muted-foreground text-xs">{q.data.nota}</p>}
-            {q.data.liquidaciones.length > 0 && (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Liquidación</TableHead>
-                    <TableHead>Vendedor</TableHead>
-                    <TableHead className="text-right">IGV</TableHead>
-                    <TableHead className="text-right">Renta</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {q.data.liquidaciones.map((l) => (
-                    <TableRow key={l.id}>
-                      <TableCell>
-                        {l.numero}
-                        <span className="text-muted-foreground block text-xs">{formatFecha(l.fecha_emision)}</span>
-                      </TableCell>
-                      <TableCell className="whitespace-normal">{`${l.vendedor_num_doc} · ${l.vendedor_nombre}`}</TableCell>
-                      <TableCell className="text-right tabular-nums">{formatMoneda(l.igv)}</TableCell>
-                      <TableCell className="text-right tabular-nums">{l.renta === null ? '—' : formatMoneda(l.renta)}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
+            {q.data.liquidaciones.length > 0 && <DataTable datos={q.data.liquidaciones} columns={columnasRetenciones} porPagina={false} />}
           </div>
         )}
       </DialogContent>
     </Dialog>
   )
 }
+
+const columnasRetenciones: DataTableColumn<RetencionesPeriodo['liquidaciones'][number]>[] = [
+  {
+    id: 'numero',
+    header: 'Liquidación',
+    cell: ({ row }) => (
+      <>
+        {row.original.numero}
+        <span className="text-muted-foreground block text-xs">{formatFecha(row.original.fecha_emision)}</span>
+      </>
+    ),
+  },
+  {
+    id: 'vendedor',
+    header: 'Vendedor',
+    cell: ({ row }) => <span className="whitespace-normal">{`${row.original.vendedor_num_doc} · ${row.original.vendedor_nombre}`}</span>,
+  },
+  { id: 'igv', header: 'IGV', alinear: 'derecha', cell: ({ row }) => <span className="tabular-nums">{formatMoneda(row.original.igv)}</span> },
+  {
+    id: 'renta',
+    header: 'Renta',
+    alinear: 'derecha',
+    cell: ({ row }) => <span className="tabular-nums">{row.original.renta === null ? '—' : formatMoneda(row.original.renta)}</span>,
+  },
+]
 
 function Total({ titulo, valor }: { titulo: string; valor: string }) {
   return (

@@ -7,6 +7,7 @@ import { KardexSunatReporte } from './KardexSunatReporte'
 import { useSesion } from '@/features/auth/sesion-context'
 import { http } from '@/lib/http'
 import { guardarArchivo, TIPOS_COMPROBANTE } from '@/features/ventas/api'
+import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -14,7 +15,6 @@ import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/ca
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { mensajeError } from '@/lib/errors'
 import { formatFecha, formatMoneda, hoyLima } from '@/lib/format'
@@ -64,7 +64,7 @@ export function ReportesTributariosPage() {
         <Input type="date" className="w-40" aria-label="Hasta" value={hasta} min={desde} onChange={(e) => setHasta(e.target.value)} />
       </div>
       <Tabs value={actual} onValueChange={(v) => setParams({ reporte: v }, { replace: true })}>
-        <TabsList className="flex-wrap">
+        <TabsList>
           {pestanas.map(([v, t]) => (
             <TabsTrigger key={v} value={v}>
               {t}
@@ -178,13 +178,48 @@ function RegistroVentas({ desde, hasta }: { desde: string; hasta: string }) {
 function Registro({ d }: { d: Datos }) {
   const docs = lista(d.documentos)
   const total = obj(d.gran_total)
-  const columnas: [string, string][] = [
+  const montos: [string, string][] = [
     ['mto_oper_gravadas', 'Gravadas'],
     ['mto_oper_exoneradas', 'Exoneradas'],
     ['mto_oper_inafectas', 'Inafectas'],
     ['mto_igv', 'IGV'],
     ['mto_icbper', 'ICBPER'],
     ['mto_imp_venta', 'Total'],
+  ]
+  const columnas: DataTableColumn<Datos>[] = [
+    { id: 'fecha', header: 'Fecha', cell: ({ row }) => formatFecha(texto(row.original.fecha_emision)), footer: `Total (${texto(total.cantidad)} documentos)` },
+    {
+      id: 'comprobante',
+      header: 'Comprobante',
+      cell: ({ row: { original: c } }) => (
+        <div className="grid leading-tight">
+          <span className="font-mono">{texto(c.numero_completo)}</span>
+          <span className="text-muted-foreground text-xs">{TIPOS_COMPROBANTE[texto(c.tipo_doc)] ?? texto(c.tipo_doc_nombre)}</span>
+        </div>
+      ),
+    },
+    {
+      id: 'cliente',
+      header: 'Cliente',
+      cell: ({ row: { original: c } }) => (
+        <div className="grid max-w-64 leading-tight whitespace-normal">
+          <span>{texto(c.client_razon_social)}</span>
+          <span className="text-muted-foreground text-xs">{texto(c.client_num_doc)}</span>
+        </div>
+      ),
+    },
+    ...montos.map(([k, t]): DataTableColumn<Datos> => ({
+      id: k,
+      header: t,
+      alinear: 'derecha',
+      cell: ({ row: { original: c } }) => (
+        <span className="tabular-nums">
+          {c.tipo_moneda && c.tipo_moneda !== 'PEN' ? `${texto(c.tipo_moneda)} ${Number(c[k] ?? 0).toFixed(2)}` : soles(c[k])}
+        </span>
+      ),
+      footer: () => <span className="tabular-nums">{soles(total[k])}</span>,
+    })),
+    { id: 'sunat', header: 'SUNAT', cell: ({ row }) => texto(row.original.estado_sunat) },
   ]
   return (
     <>
@@ -193,70 +228,10 @@ function Registro({ d }: { d: Datos }) {
           <Kpi key={t} titulo={TIPOS[t as keyof typeof TIPOS] ?? t} valor={soles(obj(v).mto_imp_venta)} detalle={`${texto(obj(v).cantidad)} documentos`} />
         ))}
       </div>
-      <div className="min-w-0">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Fecha</TableHead>
-              <TableHead>Comprobante</TableHead>
-              <TableHead>Cliente</TableHead>
-              {columnas.map(([, t]) => (
-                <TableHead key={t} className="text-right">
-                  {t}
-                </TableHead>
-              ))}
-              <TableHead>SUNAT</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {docs.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={10} className="text-muted-foreground py-10 text-center">
-                  La API no tiene comprobantes en ese periodo.
-                </TableCell>
-              </TableRow>
-            ) : (
-              docs.map((c, i) => (
-                <TableRow key={`${texto(c.id)}-${i}`}>
-                  <TableCell>{formatFecha(texto(c.fecha_emision))}</TableCell>
-                  <TableCell>
-                    <div className="grid leading-tight">
-                      <span className="font-mono">{texto(c.numero_completo)}</span>
-                      <span className="text-muted-foreground text-xs">{TIPOS_COMPROBANTE[texto(c.tipo_doc)] ?? texto(c.tipo_doc_nombre)}</span>
-                    </div>
-                  </TableCell>
-                  <TableCell className="whitespace-normal">
-                    <div className="grid max-w-64 leading-tight">
-                      <span>{texto(c.client_razon_social)}</span>
-                      <span className="text-muted-foreground text-xs">{texto(c.client_num_doc)}</span>
-                    </div>
-                  </TableCell>
-                  {columnas.map(([k]) => (
-                    <TableCell key={k} className="text-right tabular-nums">
-                      {c.tipo_moneda && c.tipo_moneda !== 'PEN' ? `${texto(c.tipo_moneda)} ${Number(c[k] ?? 0).toFixed(2)}` : soles(c[k])}
-                    </TableCell>
-                  ))}
-                  <TableCell>{texto(c.estado_sunat)}</TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-          {docs.length > 0 && (
-            <TableFooter>
-              <TableRow className="font-medium">
-                <TableCell colSpan={3}>Total ({texto(total.cantidad)} documentos)</TableCell>
-                {columnas.map(([k]) => (
-                  <TableCell key={k} className="text-right tabular-nums">
-                    {soles(total[k])}
-                  </TableCell>
-                ))}
-                <TableCell />
-              </TableRow>
-            </TableFooter>
-          )}
-        </Table>
-      </div>
-      <p className="text-muted-foreground text-sm">Venta neta según la API: {soles(d.venta_neta)}. Los totales suman todas las monedas tal como los entrega la API.</p>
+      <DataTable datos={docs} columns={columnas} vacio="La API no tiene comprobantes en ese periodo." />
+      <p className="text-muted-foreground text-sm">
+        Venta neta según la API: {soles(d.venta_neta)}. Los totales suman todas las monedas tal como los entrega la API.
+      </p>
     </>
   )
 }
@@ -269,13 +244,49 @@ function Consolidado({ d }: { d: Datos }) {
         <Kpi titulo="Total facturado" valor={soles(k.total_facturado)} detalle={`IGV ${soles(k.total_igv)}`} />
         <Kpi titulo="Venta neta" valor={soles(k.venta_neta)} detalle={`${texto(k.nc_emitidas)} NC · ${texto(k.nd_emitidas)} ND`} />
         <Kpi titulo="Documentos" valor={texto(k.docs_emitidos)} detalle={`Ticket promedio ${soles(k.ticket_promedio)}`} />
-        <Kpi titulo="Cobrado según la API" valor={soles(k.total_cobrado)} detalle={`${texto(k.porcentaje_cobrado)} %. Los cobros se registran en este sistema, no en la API.`} />
+        <Kpi
+          titulo="Cobrado según la API"
+          valor={soles(k.total_cobrado)}
+          detalle={`${texto(k.porcentaje_cobrado)} %. Los cobros se registran en este sistema, no en la API.`}
+        />
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
-        <TablaSimple titulo="Por tipo" filas={lista(d.desglose_por_tipo)} columnas={[['nombre', 'Tipo'], ['cantidad', 'Cantidad', 'n'], ['monto', 'Monto', 'm']]} />
-        <TablaSimple titulo="Por moneda" filas={lista(d.desglose_por_moneda)} columnas={[['moneda', 'Moneda'], ['cantidad', 'Cantidad', 'n'], ['monto', 'Monto', 'm']]} />
-        <TablaSimple titulo="Mejores clientes" filas={lista(d.top_clientes)} columnas={[['razon_social', 'Cliente'], ['cantidad_docs', 'Docs', 'n'], ['monto_bruto', 'Monto', 'm']]} />
-        <TablaSimple titulo="Más vendidos" filas={lista(d.top_productos)} columnas={[['descripcion', 'Producto'], ['cantidad', 'Cantidad', 'n'], ['monto', 'Monto', 'm']]} />
+        <TablaSimple
+          titulo="Por tipo"
+          filas={lista(d.desglose_por_tipo)}
+          columnas={[
+            ['nombre', 'Tipo'],
+            ['cantidad', 'Cantidad', 'n'],
+            ['monto', 'Monto', 'm'],
+          ]}
+        />
+        <TablaSimple
+          titulo="Por moneda"
+          filas={lista(d.desglose_por_moneda)}
+          columnas={[
+            ['moneda', 'Moneda'],
+            ['cantidad', 'Cantidad', 'n'],
+            ['monto', 'Monto', 'm'],
+          ]}
+        />
+        <TablaSimple
+          titulo="Mejores clientes"
+          filas={lista(d.top_clientes)}
+          columnas={[
+            ['razon_social', 'Cliente'],
+            ['cantidad_docs', 'Docs', 'n'],
+            ['monto_bruto', 'Monto', 'm'],
+          ]}
+        />
+        <TablaSimple
+          titulo="Más vendidos"
+          filas={lista(d.top_productos)}
+          columnas={[
+            ['descripcion', 'Producto'],
+            ['cantidad', 'Cantidad', 'n'],
+            ['monto', 'Monto', 'm'],
+          ]}
+        />
       </div>
     </>
   )
@@ -337,7 +348,15 @@ function PorClienteBuscar({ desde, hasta }: { desde: string; hasta: string }) {
           if (!/^\d{8}$|^\d{11}$/.test(texto_.trim())) toast.error('Escriba un DNI (8 dígitos) o RUC (11 dígitos).')
         }}
       >
-        <Input className="w-52" inputMode="numeric" maxLength={11} aria-label="DNI o RUC del cliente" placeholder="DNI o RUC del cliente" value={texto_} onChange={(e) => setTexto(e.target.value)} />
+        <Input
+          className="w-52"
+          inputMode="numeric"
+          maxLength={11}
+          aria-label="DNI o RUC del cliente"
+          placeholder="DNI o RUC del cliente"
+          value={texto_}
+          onChange={(e) => setTexto(e.target.value)}
+        />
         <Button type="submit" variant="outline">
           Consultar
         </Button>
@@ -427,38 +446,17 @@ function TablaSimple({ titulo, filas, columnas }: { titulo: string; filas: Datos
   return (
     <div className="grid gap-2">
       <h3 className="font-medium">{titulo}</h3>
-      <div className="min-w-0">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              {columnas.map(([k, t, tipo]) => (
-                <TableHead key={k} className={tipo ? 'text-right' : ''}>
-                  {t}
-                </TableHead>
-              ))}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {filas.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={columnas.length} className="text-muted-foreground py-6 text-center">
-                  Sin datos.
-                </TableCell>
-              </TableRow>
-            ) : (
-              filas.map((f, i) => (
-                <TableRow key={i}>
-                  {columnas.map(([k, , tipo]) => (
-                    <TableCell key={k} className={tipo ? 'text-right tabular-nums' : 'whitespace-normal'}>
-                      {tipo === 'm' ? soles(f[k]) : texto(f[k])}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </div>
+      <DataTable
+        datos={filas}
+        porPagina={false}
+        vacio="Sin datos."
+        columns={columnas.map(([k, t, tipo]): DataTableColumn<Datos> => ({
+          id: k,
+          header: t,
+          alinear: tipo ? 'derecha' : undefined,
+          cell: ({ row: { original: f } }) => <span className={tipo ? 'tabular-nums' : 'whitespace-normal'}>{tipo === 'm' ? soles(f[k]) : texto(f[k])}</span>,
+        }))}
+      />
     </div>
   )
 }
@@ -466,35 +464,25 @@ function TablaSimple({ titulo, filas, columnas }: { titulo: string; filas: Datos
 /** Para listas cuya forma la API no documenta: muestra sus campos tal como llegan. */
 function TablaGenerica({ titulo, filas, vacio }: { titulo: string; filas: Datos[]; vacio: string }) {
   const claves = [...new Set(filas.flatMap((f) => Object.keys(f)))].slice(0, 10)
-  const titulo_ = (k: string) => k.replace(/^mto_/, '').replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase())
+  const titulo_ = (k: string) =>
+    k
+      .replace(/^mto_/, '')
+      .replaceAll('_', ' ')
+      .replace(/^./, (c) => c.toUpperCase())
   return (
     <div className="grid gap-2">
       <h3 className="font-medium">{titulo}</h3>
       {filas.length === 0 ? (
         <p className="text-muted-foreground text-sm">{vacio}</p>
       ) : (
-        <div className="min-w-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                {claves.map((k) => (
-                  <TableHead key={k}>{titulo_(k)}</TableHead>
-                ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filas.map((f, i) => (
-                <TableRow key={i}>
-                  {claves.map((k) => (
-                    <TableCell key={k} className="whitespace-normal">
-                      {texto(f[k])}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+        <DataTable
+          datos={filas}
+          columns={claves.map((k): DataTableColumn<Datos> => ({
+            id: k,
+            header: titulo_(k),
+            cell: ({ row }) => <span className="whitespace-normal">{texto(row.original[k])}</span>,
+          }))}
+        />
       )}
     </div>
   )

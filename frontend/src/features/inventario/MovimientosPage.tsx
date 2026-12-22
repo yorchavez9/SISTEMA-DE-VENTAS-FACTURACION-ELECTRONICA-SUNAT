@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { ChevronDownIcon, EyeIcon, PlusIcon, TruckIcon } from 'lucide-react'
-import { inventarioApi, inventarioKeys, TIPOS, type Almacen, type Operacion, type TipoOperacion } from './api'
+import { inventarioApi, inventarioKeys, TIPOS, type Almacen, type Movimiento, type Operacion, type TipoOperacion } from './api'
 import { OperacionDialog } from './OperacionDialog'
 import { useSesion } from '@/features/auth/sesion-context'
 import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
@@ -14,7 +14,6 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { mensajeError } from '@/lib/errors'
 import { formatCantidad, formatCosto, formatFechaHora } from '@/lib/format'
 
@@ -122,6 +121,33 @@ function DetalleDialog({ operacion: o, almacenes, onCerrar }: { operacion: Opera
   // Entre establecimientos distintos, el traslado necesita guía de remisión.
   const sucursal = (id?: number) => almacenes.find((a) => a.id === id)?.sucursal.id
   const conGuia = o.tipo === 'transferencia' && o.destino !== null && sucursal(o.almacen.id) !== sucursal(o.destino.id) && puede('guias.crear')
+  const columnas: DataTableColumn<Movimiento>[] = [
+    {
+      id: 'producto',
+      header: 'Producto',
+      cell: ({ row: { original: m } }) => (
+        <span className="whitespace-normal">
+          {m.producto?.nombre} <span className="text-muted-foreground font-mono text-xs">{m.producto?.sku}</span>
+        </span>
+      ),
+    },
+    {
+      id: 'cantidad',
+      header: 'Cantidad',
+      cell: ({ row: { original: m } }) => (
+        <span className="tabular-nums">
+          {o.tipo === 'transferencia' ? '' : m.tipo === 'entrada' ? '+' : '−'}
+          {formatCantidad(m.cantidad)} {m.producto?.unidad}
+        </span>
+      ),
+    },
+    ...(verCostos
+      ? ([
+          { id: 'costo_unitario', header: 'Costo unit.', cell: ({ row }) => <span className="tabular-nums">{formatCosto(row.original.costo_unitario)}</span> },
+          { id: 'costo_total', header: 'Costo total', cell: ({ row }) => <span className="tabular-nums">{formatCosto(row.original.costo_total)}</span> },
+        ] satisfies DataTableColumn<Movimiento>[])
+      : []),
+  ]
 
   return (
     <Dialog open onOpenChange={(v) => !v && onCerrar()}>
@@ -154,31 +180,7 @@ function DetalleDialog({ operacion: o, almacenes, onCerrar }: { operacion: Opera
           <p className="text-muted-foreground text-sm">El conteo coincidió con el sistema: no hubo diferencias.</p>
         ) : (
           <div className="min-w-0">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Producto</TableHead>
-                  <TableHead>Cantidad</TableHead>
-                  {verCostos && <TableHead>Costo unit.</TableHead>}
-                  {verCostos && <TableHead>Costo total</TableHead>}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {movimientos.map((m) => (
-                  <TableRow key={m.id}>
-                    <TableCell className="whitespace-normal">
-                      {m.producto?.nombre} <span className="text-muted-foreground font-mono text-xs">{m.producto?.sku}</span>
-                    </TableCell>
-                    <TableCell className="tabular-nums">
-                      {o.tipo === 'transferencia' ? '' : m.tipo === 'entrada' ? '+' : '−'}
-                      {formatCantidad(m.cantidad)} {m.producto?.unidad}
-                    </TableCell>
-                    {verCostos && <TableCell className="tabular-nums">{formatCosto(m.costo_unitario)}</TableCell>}
-                    {verCostos && <TableCell className="tabular-nums">{formatCosto(m.costo_total)}</TableCell>}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <DataTable datos={movimientos} columns={columnas} porPagina={false} />
           </div>
         )}
       </DialogContent>

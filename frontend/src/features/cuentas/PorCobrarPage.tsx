@@ -22,7 +22,6 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { mensajeError } from '@/lib/errors'
 import { formatFecha, formatFechaHora, formatMoneda } from '@/lib/format'
 import { NotaDebitoDialog } from '@/features/ventas/NotaDebitoDialog'
@@ -133,7 +132,8 @@ function CuentaDialog({ id, onCerrar }: { id: number; onCerrar: () => void }) {
   const c = q.data
   const notas = c?.notas.filter((n) => n.estado === 'emitido' && n.sunat_estado === 'aceptado') ?? []
   const vencidas = c?.cuotas.filter((x) => x.dias_atraso > 0 && Number(x.saldo) > 0) ?? []
-  const mora = vencidas.length > 0 ? { dias: Math.max(...vencidas.map((x) => x.dias_atraso)), vencido: vencidas.reduce((s, x) => s + Number(x.saldo), 0) } : null
+  const mora =
+    vencidas.length > 0 ? { dias: Math.max(...vencidas.map((x) => x.dias_atraso)), vencido: vencidas.reduce((s, x) => s + Number(x.saldo), 0) } : null
   // La mora se carga con una nota de débito sobre la factura o boleta, no sobre otra nota.
   const conMora = !!c && !!mora && c.estado === 'emitido' && ['01', '03'].includes(c.tipo_comprobante) && puede('ventas.crear')
 
@@ -162,7 +162,8 @@ function CuentaDialog({ id, onCerrar }: { id: number; onCerrar: () => void }) {
             )}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span>
-                Debe <strong className="text-xl tabular-nums">{formatMoneda(Math.max(Number(c.saldo), 0), c.moneda)}</strong> de {formatMoneda(c.total, c.moneda)}
+                Debe <strong className="text-xl tabular-nums">{formatMoneda(Math.max(Number(c.saldo), 0), c.moneda)}</strong> de{' '}
+                {formatMoneda(c.total, c.moneda)}
                 {c.tipo_cambio && <span className="text-muted-foreground"> · tipo de cambio {c.tipo_cambio}</span>}
               </span>
               <div className="flex flex-wrap gap-2">
@@ -190,36 +191,17 @@ function CuentaDialog({ id, onCerrar }: { id: number; onCerrar: () => void }) {
                 )}
               </div>
             </div>
-            {c.detraccion && <p className="text-muted-foreground">No incluye la detracción de {formatMoneda(c.detraccion.monto)}, que el cliente deposita aparte.</p>}
+            {c.detraccion && (
+              <p className="text-muted-foreground">No incluye la detracción de {formatMoneda(c.detraccion.monto)}, que el cliente deposita aparte.</p>
+            )}
             {c.percepcion?.en_cobro && (
               <p className="text-muted-foreground">
-                Sujeta a percepción del {Number(c.percepcion.porcentaje)}%: se cobra completa en un solo pago, el cliente paga además la percepción y se emite un
-                comprobante de percepción.
+                Sujeta a percepción del {Number(c.percepcion.porcentaje)}%: se cobra completa en un solo pago, el cliente paga además la percepción y se emite
+                un comprobante de percepción.
               </p>
             )}
             <div className="min-w-0">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Cuota</TableHead>
-                    <TableHead>Vence</TableHead>
-                    <TableHead className="text-right">Monto</TableHead>
-                    <TableHead className="text-right">Debe</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {c.cuotas.map((x) => (
-                    <TableRow key={x.numero}>
-                      <TableCell>{x.numero}</TableCell>
-                      <TableCell>
-                        {formatFecha(x.fecha_pago)} {x.dias_atraso > 0 && <Badge variant="destructive">{x.dias_atraso} días de atraso</Badge>}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">{formatMoneda(x.monto, c.moneda)}</TableCell>
-                      <TableCell className="text-right tabular-nums">{Number(x.saldo) === 0 ? 'Pagada' : formatMoneda(x.saldo, c.moneda)}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <DataTable datos={c.cuotas} columns={columnasCuotas(c.moneda)} porPagina={false} />
             </div>
             <div className="grid gap-1">
               <p className="font-medium">Pagos</p>
@@ -227,7 +209,9 @@ function CuentaDialog({ id, onCerrar }: { id: number; onCerrar: () => void }) {
               {c.cobros.map((m) => (
                 <p key={m.id} className="text-muted-foreground tabular-nums">
                   {formatFechaHora(m.created_at)} · {METODOS[m.metodo]} · {m.tipo === 'egreso' ? '−' : ''}
-                  {m.importe_documento !== null && c.moneda === 'USD' ? `${formatMoneda(m.importe_documento, 'USD')} (${formatMoneda(m.monto)})` : formatMoneda(m.monto)}
+                  {m.importe_documento !== null && c.moneda === 'USD'
+                    ? `${formatMoneda(m.importe_documento, 'USD')} (${formatMoneda(m.monto)})`
+                    : formatMoneda(m.monto)}
                   {m.referencia && ` · op. ${m.referencia}`}
                   {m.usuario && ` · ${m.usuario.name}`}
                 </p>
@@ -278,6 +262,26 @@ function CuentaDialog({ id, onCerrar }: { id: number; onCerrar: () => void }) {
   )
 }
 
+const columnasCuotas = (moneda: CuentaDetalle['moneda']): DataTableColumn<CuentaDetalle['cuotas'][number]>[] => [
+  { id: 'numero', header: 'Cuota', cell: ({ row }) => row.original.numero },
+  {
+    id: 'vence',
+    header: 'Vence',
+    cell: ({ row: { original: x } }) => (
+      <>
+        {formatFecha(x.fecha_pago)} {x.dias_atraso > 0 && <Badge variant="destructive">{x.dias_atraso} días de atraso</Badge>}
+      </>
+    ),
+  },
+  { id: 'monto', header: 'Monto', alinear: 'derecha', cell: ({ row }) => <span className="tabular-nums">{formatMoneda(row.original.monto, moneda)}</span> },
+  {
+    id: 'saldo',
+    header: 'Debe',
+    alinear: 'derecha',
+    cell: ({ row: { original: x } }) => <span className="tabular-nums">{Number(x.saldo) === 0 ? 'Pagada' : formatMoneda(x.saldo, moneda)}</span>,
+  },
+]
+
 function CobroCuenta({ c, onCerrar }: { c: CuentaDetalle; onCerrar: () => void }) {
   const queryClient = useQueryClient()
   const clave = useRef({ datos: '', valor: '' })
@@ -295,7 +299,10 @@ function CobroCuenta({ c, onCerrar }: { c: CuentaDetalle; onCerrar: () => void }
   // Propone lo vencido o, si está al día, la siguiente cuota.
   const vencido = c.cuotas.filter((x) => x.dias_atraso > 0).reduce((s, x) => s + Number(x.saldo), 0)
   const sugerido = c.percepcion?.en_cobro ? Number(c.saldo) : vencido || Number(c.cuotas.find((x) => Number(x.saldo) > 0)?.saldo ?? c.saldo)
-  const form = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { metodo: 'efectivo', monto: sugerido.toFixed(2), referencia: '' } })
+  const form = useForm<z.infer<typeof schema>>({
+    resolver: zodResolver(schema),
+    defaultValues: { metodo: 'efectivo', monto: sugerido.toFixed(2), referencia: '' },
+  })
   const monto = Number(useWatch({ control: form.control, name: 'monto' })) || 0
   const percepcion = percepcionDelCobro(c, monto)
 
@@ -315,22 +322,29 @@ function CobroCuenta({ c, onCerrar }: { c: CuentaDetalle; onCerrar: () => void }
         queryClient.invalidateQueries({ queryKey: ventasKeys.todo })
       }}
     >
-      <CampoTexto control={form.control} name="monto" label={c.moneda === 'USD' ? 'Monto (US$)' : 'Monto (S/)'} inputMode="decimal" autoComplete="off" autoFocus />
+      <CampoTexto
+        control={form.control}
+        name="monto"
+        label={c.moneda === 'USD' ? 'Monto (US$)' : 'Monto (S/)'}
+        inputMode="decimal"
+        autoComplete="off"
+        autoFocus
+      />
       <CampoSelect control={form.control} name="metodo" label="Medio" opciones={Object.entries(METODOS).map(([value, label]) => ({ value, label }))} />
       <CampoTexto control={form.control} name="referencia" label="N.º de operación (opcional)" maxLength={50} className="sm:col-span-2" />
       {c.tipo_cambio && monto > 0 && (
         <Alert className="sm:col-span-2">
           <AlertDescription>
-            Reciba {formatMoneda(Math.round((Math.round(monto * 100) * Math.round(Number(c.tipo_cambio) * 10000)) / 10000) / 100)} al tipo de cambio {c.tipo_cambio} de
-            la venta: entra a caja en soles.
+            Reciba {formatMoneda(Math.round((Math.round(monto * 100) * Math.round(Number(c.tipo_cambio) * 10000)) / 10000) / 100)} al tipo de cambio{' '}
+            {c.tipo_cambio} de la venta: entra a caja en soles.
           </AlertDescription>
         </Alert>
       )}
       {percepcion > 0 && (
         <Alert className="sm:col-span-2">
           <AlertDescription>
-            Además se percibe {Number(c.percepcion!.porcentaje)}%: {formatMoneda(percepcion)}. Reciba {formatMoneda(monto + percepcion)} y se emitirá un comprobante de
-            percepción.
+            Además se percibe {Number(c.percepcion!.porcentaje)}%: {formatMoneda(percepcion)}. Reciba {formatMoneda(monto + percepcion)} y se emitirá un
+            comprobante de percepción.
           </AlertDescription>
         </Alert>
       )}

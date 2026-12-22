@@ -11,9 +11,28 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { mensajeError } from '@/lib/errors'
 import { formatCantidad, formatFecha } from '@/lib/format'
+
+const columnasItems: DataTableColumn<GuiaDetalle['items'][number]>[] = [
+  {
+    id: 'producto',
+    header: 'Producto',
+    cell: ({ row: { original: i } }) => (
+      <div className="whitespace-normal">
+        {i.descripcion}
+        <span className="text-muted-foreground block font-mono text-xs">{i.codigo}</span>
+      </div>
+    ),
+  },
+  {
+    id: 'cantidad',
+    header: 'Cantidad',
+    alinear: 'derecha',
+    cell: ({ row: { original: i } }) => <span className="tabular-nums">{`${formatCantidad(i.cantidad)} ${i.unidad}`}</span>,
+  },
+]
 
 /** Detalle de una guía: mientras espera a SUNAT se vuelve a consultar (el servidor pregunta por el ticket). */
 export function GuiaDialog({ id, onCerrar }: { id: number; onCerrar: () => void }) {
@@ -110,25 +129,9 @@ export function GuiaDialog({ id, onCerrar }: { id: number; onCerrar: () => void 
               {g.usuario && <Dato titulo="Emitida por">{`${g.usuario.name} · ${formatFecha(g.fecha_emision)}`}</Dato>}
             </dl>
 
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Producto</TableHead>
-                  <TableHead className="text-right">Cantidad</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {g.items.map((i) => (
-                  <TableRow key={i.id}>
-                    <TableCell className="whitespace-normal">
-                      {i.descripcion}
-                      <span className="text-muted-foreground block font-mono text-xs">{i.codigo}</span>
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">{`${formatCantidad(i.cantidad)} ${i.unidad}`}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <div className="min-w-0">
+              <DataTable datos={g.items} columns={columnasItems} porPagina={false} />
+            </div>
 
             <Acciones g={g} bajando={bajando} bajar={bajar} accion={accion.mutate} ocupado={accion.isPending} />
           </div>

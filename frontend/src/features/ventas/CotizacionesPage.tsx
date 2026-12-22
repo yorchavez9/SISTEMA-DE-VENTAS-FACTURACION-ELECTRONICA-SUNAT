@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { PlusIcon, PrinterIcon } from 'lucide-react'
 import { toast } from 'sonner'
-import { cotizacionesApi, SITUACIONES, ventasKeys, type Cotizacion, type Situacion } from './api'
+import { cotizacionesApi, SITUACIONES, ventasKeys, type Cotizacion, type CotizacionDetalle, type Situacion } from './api'
 import { ResumenTotales } from './ResumenTotales'
 import { useSesion } from '@/features/auth/sesion-context'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
@@ -15,11 +15,35 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { mensajeError } from '@/lib/errors'
 import { formatCantidad, formatFecha, formatMoneda } from '@/lib/format'
 
 const EstadoCotizacion = ({ s }: { s: Situacion }) => <Badge variant={SITUACIONES[s].variante}>{SITUACIONES[s].titulo}</Badge>
+
+const columnasItems: DataTableColumn<CotizacionDetalle['items'][number]>[] = [
+  {
+    id: 'producto',
+    header: 'Producto',
+    cell: ({ row: { original: i } }) => (
+      <div className="grid leading-tight">
+        <span>{i.descripcion}</span>
+        <span className="text-muted-foreground font-mono text-xs">{i.codigo}</span>
+      </div>
+    ),
+  },
+  {
+    id: 'cantidad',
+    header: 'Cantidad',
+    alinear: 'derecha',
+    cell: ({ row: { original: i } }) => (
+      <span className="tabular-nums">
+        {formatCantidad(i.cantidad)} {i.unidad}
+      </span>
+    ),
+  },
+  { id: 'precio', header: 'Precio', alinear: 'derecha', cell: ({ row }) => <span className="tabular-nums">{formatMoneda(row.original.precio_unitario)}</span> },
+  { id: 'total', header: 'Total', alinear: 'derecha', cell: ({ row }) => <span className="tabular-nums">{formatMoneda(row.original.total)}</span> },
+]
 
 export function CotizacionesPage() {
   const { puede } = useSesion()
@@ -180,33 +204,7 @@ function CotizacionDialog({ id, onCerrar }: { id: number; onCerrar: () => void }
               )}
             </div>
             <div className="min-w-0">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Producto</TableHead>
-                    <TableHead className="text-right">Cantidad</TableHead>
-                    <TableHead className="text-right">Precio</TableHead>
-                    <TableHead className="text-right">Total</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {c.items.map((i) => (
-                    <TableRow key={i.id}>
-                      <TableCell>
-                        <div className="grid leading-tight">
-                          <span>{i.descripcion}</span>
-                          <span className="text-muted-foreground font-mono text-xs">{i.codigo}</span>
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {formatCantidad(i.cantidad)} {i.unidad}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">{formatMoneda(i.precio_unitario)}</TableCell>
-                      <TableCell className="text-right tabular-nums">{formatMoneda(i.total)}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <DataTable datos={c.items} columns={columnasItems} porPagina={false} />
             </div>
             <div className="sm:w-64 sm:justify-self-end">
               <ResumenTotales t={{ ...c, detraccion: null }} />

@@ -11,6 +11,7 @@ import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { cuentaApi, ESTADOS_CUENTA, saasKeys, type EmpresaCuenta } from './api'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
+import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useSesion } from '@/features/auth/sesion-context'
 import { CampoTexto } from '@/components/shared/Campos'
@@ -22,7 +23,6 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { mensajeError } from '@/lib/errors'
 import { formatFecha, formatLimite, formatMoneda } from '@/lib/format'
 
@@ -32,6 +32,7 @@ export function MiCuentaPage() {
 }
 
 function Contenido() {
+  const { empresa: actual } = useSesion()
   const { data, isPending, error } = useQuery({ queryKey: saasKeys.cuenta, queryFn: cuentaApi.obtener })
   const [nueva, setNueva] = useState(false)
   if (isPending) return <Skeleton className="h-96" />
@@ -43,6 +44,43 @@ function Contenido() {
     )
 
   const s = data.suscripcion
+  const columnas: DataTableColumn<EmpresaCuenta>[] = [
+    { id: 'ruc', header: 'RUC', cell: ({ row }) => <span className="font-mono">{row.original.ruc}</span> },
+    {
+      id: 'razon_social',
+      header: 'Razón social',
+      movil: 'titulo',
+      cell: ({ row: { original: e } }) => (
+        <div className="grid leading-tight">
+          <span className="font-medium">{e.razon_social}</span>
+          {e.nombre_comercial && <span className="text-muted-foreground text-xs">{e.nombre_comercial}</span>}
+        </div>
+      ),
+    },
+    {
+      id: 'integracion',
+      header: 'Facturación electrónica',
+      cell: ({ row: { original: e } }) => (
+        <div className="flex flex-wrap items-center gap-1">
+          <Badge variant={e.integracion === 'verificada' ? 'secondary' : e.integracion === 'error' ? 'destructive' : 'outline'}>
+            {CONEXION[e.integracion]}
+          </Badge>
+          <span className="text-muted-foreground text-xs">{e.entorno === 'production' ? 'Producción' : 'Beta'}</span>
+        </div>
+      ),
+    },
+    {
+      id: 'estado',
+      header: 'Estado',
+      cell: ({ row: { original: e } }) => (
+        <>
+          <Badge variant={e.estado === 'activa' ? 'secondary' : 'outline'}>{e.estado === 'activa' ? 'Activa' : 'Inactiva'}</Badge>
+          {actual?.id === e.id && <span className="text-muted-foreground ml-2 text-xs">en uso</span>}
+        </>
+      ),
+    },
+    { id: 'acciones', header: '', cell: ({ row }) => <AccionesEmpresa e={row.original} /> },
+  ]
   return (
     <>
       <PageHeader titulo="Mi cuenta" descripcion={data.nombre} />
@@ -90,24 +128,7 @@ function Contenido() {
           Nueva empresa
         </Button>
       </div>
-      <div className="overflow-hidden">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>RUC</TableHead>
-              <TableHead>Razón social</TableHead>
-              <TableHead>Facturación electrónica</TableHead>
-              <TableHead>Estado</TableHead>
-              <TableHead className="w-12" />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {data.empresas.map((e) => (
-              <FilaEmpresa key={e.id} e={e} />
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+      <DataTable datos={data.empresas} columns={columnas} porPagina={false} />
       {nueva && <NuevaEmpresa onCerrar={() => setNueva(false)} />}
     </>
   )
@@ -115,7 +136,8 @@ function Contenido() {
 
 const CONEXION: Record<EmpresaCuenta['integracion'], string> = { sin_configurar: 'Sin conectar', verificada: 'Conectada', error: 'Con error' }
 
-function FilaEmpresa({ e }: { e: EmpresaCuenta }) {
+/** Menú de acciones de una empresa, con sus diálogos. */
+function AccionesEmpresa({ e }: { e: EmpresaCuenta }) {
   const { empresa: actual, seleccionarEmpresa } = useSesion()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
@@ -132,70 +154,49 @@ function FilaEmpresa({ e }: { e: EmpresaCuenta }) {
   })
 
   return (
-    <TableRow>
-      <TableCell className="font-mono">{e.ruc}</TableCell>
-      <TableCell>
-        <div className="grid leading-tight">
-          <span className="font-medium">{e.razon_social}</span>
-          {e.nombre_comercial && <span className="text-muted-foreground text-xs">{e.nombre_comercial}</span>}
-        </div>
-      </TableCell>
-      <TableCell>
-        <div className="flex flex-wrap items-center gap-1">
-          <Badge variant={e.integracion === 'verificada' ? 'secondary' : e.integracion === 'error' ? 'destructive' : 'outline'}>
-            {CONEXION[e.integracion]}
-          </Badge>
-          <span className="text-muted-foreground text-xs">{e.entorno === 'production' ? 'Producción' : 'Beta'}</span>
-        </div>
-      </TableCell>
-      <TableCell>
-        <Badge variant={activa ? 'secondary' : 'outline'}>{activa ? 'Activa' : 'Inactiva'}</Badge>
-        {esActual && <span className="text-muted-foreground ml-2 text-xs">en uso</span>}
-      </TableCell>
-      <TableCell>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon-sm" aria-label={`Acciones de ${e.razon_social}`}>
-              <EllipsisIcon />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem disabled={!activa || configurar.isPending} onSelect={() => configurar.mutate()}>
-              Configurar
-            </DropdownMenuItem>
-            <DropdownMenuItem disabled={esActual} onSelect={() => setDialogo('estado')}>
-              {activa ? 'Desactivar' : 'Activar'}
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" disabled={esActual} onSelect={() => setDialogo('eliminar')}>
-              Eliminar
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <ConfirmDialog
-          abierto={dialogo === 'estado'}
-          onAbiertoChange={(v) => !v && setDialogo(null)}
-          titulo={`¿${activa ? 'Desactivar' : 'Activar'} ${e.razon_social}?`}
-          descripcion={
-            activa
-              ? 'Nadie podrá entrar a esta empresa ni emitir con ella. Sus datos y comprobantes se conservan, y puede activarla de nuevo.'
-              : 'Los usuarios con acceso podrán volver a entrar. Requiere cupo de empresas en su plan.'
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon-sm" aria-label={`Acciones de ${e.razon_social}`}>
+            <EllipsisIcon />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem disabled={!activa || configurar.isPending} onSelect={() => configurar.mutate()}>
+            Configurar
+          </DropdownMenuItem>
+          <DropdownMenuItem disabled={esActual} onSelect={() => setDialogo('estado')}>
+            {activa ? 'Desactivar' : 'Activar'}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem variant="destructive" disabled={esActual} onSelect={() => setDialogo('eliminar')}>
+            Eliminar
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <ConfirmDialog
+        abierto={dialogo === 'estado'}
+        onAbiertoChange={(v) => !v && setDialogo(null)}
+        titulo={`¿${activa ? 'Desactivar' : 'Activar'} ${e.razon_social}?`}
+        descripcion={
+          activa
+            ? 'Nadie podrá entrar a esta empresa ni emitir con ella. Sus datos y comprobantes se conservan, y puede activarla de nuevo.'
+            : 'Los usuarios con acceso podrán volver a entrar. Requiere cupo de empresas en su plan.'
+        }
+        textoConfirmar={activa ? 'Desactivar' : 'Activar'}
+        destructivo={activa}
+        onConfirmar={async () => {
+          try {
+            await cuentaApi.estadoEmpresa(e.id, !activa)
+            await refrescar()
+            toast.success(activa ? 'Empresa desactivada.' : 'Empresa activada.')
+          } catch (err) {
+            toast.error(mensajeError(err))
           }
-          textoConfirmar={activa ? 'Desactivar' : 'Activar'}
-          destructivo={activa}
-          onConfirmar={async () => {
-            try {
-              await cuentaApi.estadoEmpresa(e.id, !activa)
-              await refrescar()
-              toast.success(activa ? 'Empresa desactivada.' : 'Empresa activada.')
-            } catch (err) {
-              toast.error(mensajeError(err))
-            }
-          }}
-        />
-        {dialogo === 'eliminar' && <EliminarEmpresa e={e} onCerrar={() => setDialogo(null)} onEliminada={refrescar} />}
-      </TableCell>
-    </TableRow>
+        }}
+      />
+      {dialogo === 'eliminar' && <EliminarEmpresa e={e} onCerrar={() => setDialogo(null)} onEliminada={refrescar} />}
+    </>
   )
 }
 

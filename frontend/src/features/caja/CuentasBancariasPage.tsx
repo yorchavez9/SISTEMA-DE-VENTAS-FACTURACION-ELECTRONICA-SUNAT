@@ -9,6 +9,7 @@ import { cuentasBancariasApi, cuentasBancariasKeys, METODOS, METODOS_BANCO, type
 import { useSesion } from '@/features/auth/sesion-context'
 import { CampoSelect, CampoSwitch, CampoTexto } from '@/components/shared/Campos'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
+import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { FormDialog } from '@/components/shared/FormDialog'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -19,7 +20,6 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { mensajeError } from '@/lib/errors'
 import { formatFechaHora, formatMoneda } from '@/lib/format'
 
@@ -49,6 +49,81 @@ export function CuentasBancariasPage() {
   const [edicion, setEdicion] = useState<CuentaBancaria | null | undefined>(undefined)
   const [estado, setEstado] = useState<CuentaBancaria | null>(null)
 
+  const columnas: DataTableColumn<CuentaBancaria>[] = [
+    {
+      id: 'cuenta',
+      header: 'Cuenta',
+      cell: ({ row: { original: c } }) => (
+        <button type="button" className="text-left" onClick={() => setEstado(c)}>
+          <span className="font-medium underline-offset-4 hover:underline">{c.banco}</span> <span className="font-mono text-sm">{c.numero}</span>
+          <span className="text-muted-foreground block text-xs">
+            {c.moneda === 'USD' ? 'Dólares' : 'Soles'}
+            {c.cci && ` · CCI ${c.cci}`}
+            {!c.activo && ' · Inactiva'}
+          </span>
+        </button>
+      ),
+    },
+    {
+      id: 'recibe',
+      header: 'Recibe',
+      cell: ({ row: { original: c } }) => (
+        <div className="flex flex-wrap gap-1">
+          {c.metodos.length === 0 ? (
+            <span className="text-muted-foreground text-sm">-</span>
+          ) : (
+            c.metodos.map((m) => (
+              <Badge key={m} variant="secondary">
+                {METODOS[m]}
+              </Badge>
+            ))
+          )}
+        </div>
+      ),
+    },
+    { id: 'ingresos', header: 'Ingresos', alinear: 'derecha', cell: ({ row }) => <span className="tabular-nums">{formatMoneda(row.original.ingresos)}</span> },
+    { id: 'egresos', header: 'Egresos', alinear: 'derecha', cell: ({ row }) => <span className="tabular-nums">{formatMoneda(row.original.egresos)}</span> },
+    {
+      id: 'saldo',
+      header: 'Saldo',
+      alinear: 'derecha',
+      cell: ({ row }) => <span className="font-medium tabular-nums">{formatMoneda(row.original.saldo)}</span>,
+    },
+    {
+      id: 'acciones',
+      header: '',
+      alinear: 'derecha',
+      cell: ({ row: { original: c } }) =>
+        gestiona && (
+          <div className="flex justify-end gap-1">
+            <Button variant="ghost" size="icon" aria-label={`Editar ${c.banco} ${c.numero}`} onClick={() => setEdicion(c)}>
+              <PencilIcon />
+            </Button>
+            <ConfirmDialog
+              trigger={
+                <Button variant="ghost" size="icon" aria-label={`Eliminar ${c.banco} ${c.numero}`}>
+                  <Trash2Icon />
+                </Button>
+              }
+              titulo="¿Eliminar la cuenta?"
+              descripcion="Solo se elimina si no tiene movimientos; si los tiene, desactívela."
+              textoConfirmar="Eliminar"
+              destructivo
+              onConfirmar={async () => {
+                try {
+                  await cuentasBancariasApi.eliminar(c.id)
+                  toast.success('Cuenta eliminada.')
+                  void qc.invalidateQueries({ queryKey: cuentasBancariasKeys.todo })
+                } catch (e) {
+                  toast.error(mensajeError(e))
+                }
+              }}
+            />
+          </div>
+        ),
+    },
+  ]
+
   return (
     <>
       <PageHeader
@@ -74,79 +149,7 @@ export function CuentasBancariasPage() {
           <AlertDescription>Aún no hay cuentas. Mientras tanto, los cobros que no son en efectivo quedan solo en la caja.</AlertDescription>
         </Alert>
       ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Cuenta</TableHead>
-              <TableHead>Recibe</TableHead>
-              <TableHead className="text-right">Ingresos</TableHead>
-              <TableHead className="text-right">Egresos</TableHead>
-              <TableHead className="text-right">Saldo</TableHead>
-              <TableHead />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {q.data.map((c) => (
-              <TableRow key={c.id} className={c.activo ? '' : 'opacity-60'}>
-                <TableCell>
-                  <button type="button" className="text-left" onClick={() => setEstado(c)}>
-                    <span className="font-medium underline-offset-4 hover:underline">{c.banco}</span> <span className="font-mono text-sm">{c.numero}</span>
-                    <span className="text-muted-foreground block text-xs">
-                      {c.moneda === 'USD' ? 'Dólares' : 'Soles'}
-                      {c.cci && ` · CCI ${c.cci}`}
-                      {!c.activo && ' · Inactiva'}
-                    </span>
-                  </button>
-                </TableCell>
-                <TableCell>
-                  <div className="flex flex-wrap gap-1">
-                    {c.metodos.length === 0 ? (
-                      <span className="text-muted-foreground text-sm">-</span>
-                    ) : (
-                      c.metodos.map((m) => (
-                        <Badge key={m} variant="secondary">
-                          {METODOS[m]}
-                        </Badge>
-                      ))
-                    )}
-                  </div>
-                </TableCell>
-                <TableCell className="text-right tabular-nums">{formatMoneda(c.ingresos)}</TableCell>
-                <TableCell className="text-right tabular-nums">{formatMoneda(c.egresos)}</TableCell>
-                <TableCell className="text-right font-medium tabular-nums">{formatMoneda(c.saldo)}</TableCell>
-                <TableCell className="text-right">
-                  {gestiona && (
-                    <div className="flex justify-end gap-1">
-                      <Button variant="ghost" size="icon" aria-label={`Editar ${c.banco} ${c.numero}`} onClick={() => setEdicion(c)}>
-                        <PencilIcon />
-                      </Button>
-                      <ConfirmDialog
-                        trigger={
-                          <Button variant="ghost" size="icon" aria-label={`Eliminar ${c.banco} ${c.numero}`}>
-                            <Trash2Icon />
-                          </Button>
-                        }
-                        titulo="¿Eliminar la cuenta?"
-                        descripcion="Solo se elimina si no tiene movimientos; si los tiene, desactívela."
-                        textoConfirmar="Eliminar"
-                        destructivo
-                        onConfirmar={async () => {
-                          try {
-                            await cuentasBancariasApi.eliminar(c.id)
-                            toast.success('Cuenta eliminada.')
-                            void qc.invalidateQueries({ queryKey: cuentasBancariasKeys.todo })
-                          } catch (e) {
-                            toast.error(mensajeError(e))
-                          }
-                        }}
-                      />
-                    </div>
-                  )}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+        <DataTable datos={q.data} columns={columnas} claseFila={(c) => (c.activo ? '' : 'opacity-60')} />
       )}
       <p className="text-muted-foreground text-sm">El saldo es lo registrado en el sistema, no el del banco.</p>
       {edicion !== undefined && <CuentaDialog cuenta={edicion} onCerrar={() => setEdicion(undefined)} />}
@@ -213,6 +216,35 @@ function CuentaDialog({ cuenta, onCerrar }: { cuenta: CuentaBancaria | null; onC
   )
 }
 
+type MovimientoCuenta = Awaited<ReturnType<typeof cuentasBancariasApi.movimientos>>['data'][number]
+
+const columnasMovimientos: DataTableColumn<MovimientoCuenta>[] = [
+  { id: 'fecha', header: 'Fecha', cell: ({ row }) => <span className="whitespace-nowrap">{formatFechaHora(row.original.created_at)}</span> },
+  {
+    id: 'concepto',
+    header: 'Concepto',
+    cell: ({ row: { original: m } }) => (
+      <>
+        {m.concepto}
+        {m.referencia && <span className="text-muted-foreground block text-xs">{m.referencia}</span>}
+      </>
+    ),
+  },
+  { id: 'medio', header: 'Medio', cell: ({ row }) => METODOS[row.original.metodo] },
+  { id: 'caja', header: 'Caja', cell: ({ row }) => row.original.turno?.caja?.nombre ?? '' },
+  {
+    id: 'monto',
+    header: 'Monto',
+    alinear: 'derecha',
+    cell: ({ row: { original: m } }) => (
+      <span className={`tabular-nums ${m.tipo === 'egreso' ? 'text-destructive' : ''}`}>
+        {m.tipo === 'egreso' ? '-' : ''}
+        {formatMoneda(m.monto)}
+      </span>
+    ),
+  },
+]
+
 function EstadoDialog({ cuenta, onCerrar }: { cuenta: CuentaBancaria; onCerrar: () => void }) {
   const [desde, setDesde] = useState('')
   const [hasta, setHasta] = useState('')
@@ -260,34 +292,7 @@ function EstadoDialog({ cuenta, onCerrar }: { cuenta: CuentaBancaria; onCerrar: 
         ) : q.data.data.length === 0 ? (
           <p className="text-muted-foreground py-6 text-center text-sm">Sin movimientos.</p>
         ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Fecha</TableHead>
-                <TableHead>Concepto</TableHead>
-                <TableHead>Medio</TableHead>
-                <TableHead>Caja</TableHead>
-                <TableHead className="text-right">Monto</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {q.data.data.map((m) => (
-                <TableRow key={m.id}>
-                  <TableCell className="whitespace-nowrap">{formatFechaHora(m.created_at)}</TableCell>
-                  <TableCell>
-                    {m.concepto}
-                    {m.referencia && <span className="text-muted-foreground block text-xs">{m.referencia}</span>}
-                  </TableCell>
-                  <TableCell>{METODOS[m.metodo]}</TableCell>
-                  <TableCell>{m.turno?.caja?.nombre ?? ''}</TableCell>
-                  <TableCell className={`text-right tabular-nums ${m.tipo === 'egreso' ? 'text-destructive' : ''}`}>
-                    {m.tipo === 'egreso' ? '-' : ''}
-                    {formatMoneda(m.monto)}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <DataTable datos={q.data.data} columns={columnasMovimientos} porPagina={false} />
         )}
         {q.data && q.data.meta.last_page > 1 && (
           <div className="flex items-center justify-end gap-2 text-sm">

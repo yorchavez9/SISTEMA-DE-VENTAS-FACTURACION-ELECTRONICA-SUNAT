@@ -11,13 +11,13 @@ import { Carga, Estado, Requisito, Seccion } from '@/features/configuracion/ajus
 import { CampoUbigeo } from '@/components/shared/CampoUbigeo'
 import { CampoArchivo, CampoOpciones, CampoSecreto, CampoSelect, CampoTexto } from '@/components/shared/Campos'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
+import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { aplicarErroresValidacion, mensajeError } from '@/lib/errors'
 import { formatFecha, formatFechaHora } from '@/lib/format'
@@ -135,11 +135,7 @@ export function FacturacionPage() {
             <EstadoConexion i={i} onCredenciales={setCredenciales} />
             <Seccion
               titulo={i.estado === 'verificada' ? 'Credenciales' : 'Conectar'}
-              descripcion={
-                i.estado === 'verificada'
-                  ? 'Para reemplazar las actuales.'
-                  : undefined
-              }
+              descripcion={i.estado === 'verificada' ? 'Para reemplazar las actuales.' : undefined}
             >
               {i.estado === 'verificada' ? <Conectar i={i} /> : <Metodos i={i} empresa={e} onCredenciales={setCredenciales} />}
             </Seccion>
@@ -166,8 +162,16 @@ function EstadoConexion({ i, onCredenciales }: { i: Integracion; onCredenciales:
   })
 
   const pasos = [
-    { ok: i.estado === 'verificada', texto: 'API conectada', detalle: i.verificada_at ? `Verificada el ${formatFechaHora(i.verificada_at)}` : 'Aún sin verificar' },
-    { ok: i.certificado_configurado, texto: 'Certificado digital', detalle: i.cert_vence_at ? `Vence el ${i.cert_vence_at}` : 'Se carga en SUNAT y certificado' },
+    {
+      ok: i.estado === 'verificada',
+      texto: 'API conectada',
+      detalle: i.verificada_at ? `Verificada el ${formatFechaHora(i.verificada_at)}` : 'Aún sin verificar',
+    },
+    {
+      ok: i.certificado_configurado,
+      texto: 'Certificado digital',
+      detalle: i.cert_vence_at ? `Vence el ${i.cert_vence_at}` : 'Se carga en SUNAT y certificado',
+    },
     { ok: i.gre_configurado, texto: 'Credenciales de guías de remisión', detalle: 'Opcional, solo si emite guías' },
   ]
 
@@ -199,7 +203,11 @@ function EstadoConexion({ i, onCredenciales }: { i: Integracion; onCredenciales:
         <ul className="grid gap-3">
           {pasos.map((p) => (
             <li key={p.texto} className="flex items-start gap-3">
-              {p.ok ? <CheckCircle2Icon className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" /> : <CircleIcon className="text-muted-foreground mt-0.5 size-4 shrink-0" />}
+              {p.ok ? (
+                <CheckCircle2Icon className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              ) : (
+                <CircleIcon className="text-muted-foreground mt-0.5 size-4 shrink-0" />
+              )}
               <span className="grid">
                 <span className="text-sm font-medium">{p.texto}</span>
                 <span className="text-muted-foreground text-xs">{p.detalle}</span>
@@ -335,9 +343,7 @@ function Registrar({ i, empresa, onCredenciales }: { i: Integracion; empresa: Em
 
   return (
     <form onSubmit={form.handleSubmit((v) => m.mutate(v))} noValidate className="grid gap-7 md:grid-cols-2">
-      <p className="text-muted-foreground text-sm md:col-span-2">
-        La clave SOL y el certificado no se guardan en este sistema.
-      </p>
+      <p className="text-muted-foreground text-sm md:col-span-2">La clave SOL y el certificado no se guardan en este sistema.</p>
       <Grupo titulo="Dirección fiscal">
         <CampoTexto control={control} name="direccion" label="Dirección" className="md:col-span-2" />
         <CampoUbigeo
@@ -550,7 +556,13 @@ function Certificado({ i }: { i: Integracion }) {
         <Estado activo={i.certificado_configurado} si="Cargado" no="Pendiente" />
       </div>
       <form onSubmit={form.handleSubmit((v) => m.mutate(v))} noValidate className="grid gap-4 md:grid-cols-2">
-        <CampoArchivo key={version} control={form.control} name="certificado" label={i.certificado_configurado ? 'Reemplazar por (.pfx o .p12)' : 'Archivo (.pfx o .p12)'} accept=".pfx,.p12" />
+        <CampoArchivo
+          key={version}
+          control={form.control}
+          name="certificado"
+          label={i.certificado_configurado ? 'Reemplazar por (.pfx o .p12)' : 'Archivo (.pfx o .p12)'}
+          accept=".pfx,.p12"
+        />
         <CampoSecreto control={form.control} name="contrasena_certificado" label="Contraseña del certificado" />
         <Enviar pendiente={m.isPending}>Subir certificado</Enviar>
       </form>
@@ -558,7 +570,10 @@ function Certificado({ i }: { i: Integracion }) {
   )
 }
 
-const guiasSchema = z.object(gre).refine(parGre, errorGre).refine((v) => !!v.client_id, { path: ['client_id'], message: 'Ingrese el ID de cliente.' })
+const guiasSchema = z
+  .object(gre)
+  .refine(parGre, errorGre)
+  .refine((v) => !!v.client_id, { path: ['client_id'], message: 'Ingrese el ID de cliente.' })
 
 function Guias({ i }: { i: Integracion }) {
   const aplicar = useAplicar()
@@ -670,13 +685,7 @@ function Regimen({ i }: { i: Integracion }) {
       </Seccion>
       {!esRus && (
         <Seccion titulo="Tasa especial de IGV" descripcion="Vacía: usa la del régimen.">
-          <CampoTexto
-            control={form.control}
-            name="igv_rate_override"
-            label="Tasa de IGV (%)"
-            inputMode="decimal"
-            placeholder="Tasa del régimen"
-          />
+          <CampoTexto control={form.control} name="igv_rate_override" label="Tasa de IGV (%)" inputMode="decimal" placeholder="Tasa del régimen" />
         </Seccion>
       )}
       <div className="flex justify-end pt-2">
@@ -783,28 +792,31 @@ function Pagos({ pagos }: { pagos: SuscripcionApi['pagos'] }) {
   if (pagos === null) return <p className="text-muted-foreground text-sm">La API no respondió el historial. Intente más tarde.</p>
   if (pagos.length === 0) return <p className="text-muted-foreground text-sm">Sin pagos registrados.</p>
   const campo = (p: Record<string, unknown>, ...claves: string[]) => claves.map((k) => p[k]).find((v) => v !== undefined && v !== null)
-  return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Fecha</TableHead>
-          <TableHead>Estado</TableHead>
-          <TableHead className="text-right">Monto</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {pagos.map((p, n) => {
-          const fecha = campo(p, 'fecha', 'pagado_en', 'creado_en', 'created_at')
-          const monto = campo(p, 'monto', 'importe', 'amount', 'total')
-          return (
-            <TableRow key={n}>
-              <TableCell>{typeof fecha === 'string' ? formatFecha(fecha) : '-'}</TableCell>
-              <TableCell>{String(campo(p, 'estado', 'status') ?? '-')}</TableCell>
-              <TableCell className="text-right tabular-nums">{typeof monto === 'number' || typeof monto === 'string' ? `${String(campo(p, 'moneda', 'currency') ?? '')} ${Number(monto).toFixed(2)}`.trim() : '-'}</TableCell>
-            </TableRow>
-          )
-        })}
-      </TableBody>
-    </Table>
-  )
+  const columnas: DataTableColumn<Record<string, unknown>>[] = [
+    {
+      id: 'fecha',
+      header: 'Fecha',
+      cell: ({ row }) => {
+        const fecha = campo(row.original, 'fecha', 'pagado_en', 'creado_en', 'created_at')
+        return typeof fecha === 'string' ? formatFecha(fecha) : '-'
+      },
+    },
+    { id: 'estado', header: 'Estado', cell: ({ row }) => String(campo(row.original, 'estado', 'status') ?? '-') },
+    {
+      id: 'monto',
+      header: 'Monto',
+      alinear: 'derecha',
+      cell: ({ row }) => {
+        const monto = campo(row.original, 'monto', 'importe', 'amount', 'total')
+        return (
+          <span className="tabular-nums">
+            {typeof monto === 'number' || typeof monto === 'string'
+              ? `${String(campo(row.original, 'moneda', 'currency') ?? '')} ${Number(monto).toFixed(2)}`.trim()
+              : '-'}
+          </span>
+        )
+      },
+    },
+  ]
+  return <DataTable datos={pagos} columns={columnas} />
 }

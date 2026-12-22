@@ -13,11 +13,21 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { mensajeError } from '@/lib/errors'
 import { formatFecha, formatFechaHora, formatMoneda } from '@/lib/format'
 
 const boletas = (n: number) => `${n} ${n === 1 ? 'boleta' : 'boletas'}`
+
+const columnasBoletas: DataTableColumn<NonNullable<Resumen['boletas']>[number]>[] = [
+  { id: 'numero', header: 'Boleta', cell: ({ row }) => <span className="font-mono">{row.original.numero}</span> },
+  { id: 'cliente', header: 'Cliente', cell: ({ row }) => <span className="block max-w-56 truncate">{row.original.cliente_nombre}</span> },
+  { id: 'total', header: 'Total', alinear: 'derecha', cell: ({ row }) => <span className="tabular-nums">{formatMoneda(row.original.total)}</span> },
+  {
+    id: 'sunat',
+    header: 'SUNAT',
+    cell: ({ row: { original: b } }) => <Badge variant={ESTADOS_SUNAT[b.sunat_estado].variante}>{ESTADOS_SUNAT[b.sunat_estado].titulo}</Badge>,
+  },
+]
 
 export function ResumenesPage() {
   const queryClient = useQueryClient()
@@ -136,9 +146,7 @@ function DetalleDialog({ id, onCerrar }: { id: number; onCerrar: () => void }) {
           <DialogTitle className="flex flex-wrap items-center gap-2">
             Resumen diario {r && formatFecha(r.fecha_resumen)} {r && <EstadoEnvio estado={r.estado} />}
           </DialogTitle>
-          <DialogDescription>
-            {r ? [r.identificador, boletas(r.cantidad), formatMoneda(r.total)].filter(Boolean).join(' · ') : 'Cargando…'}
-          </DialogDescription>
+          <DialogDescription>{r ? [r.identificador, boletas(r.cantidad), formatMoneda(r.total)].filter(Boolean).join(' · ') : 'Cargando…'}</DialogDescription>
         </DialogHeader>
         {q.error ? (
           <Alert variant="destructive">
@@ -173,28 +181,7 @@ function DetalleDialog({ id, onCerrar }: { id: number; onCerrar: () => void }) {
               </div>
             )}
             <div className="min-w-0">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Boleta</TableHead>
-                    <TableHead>Cliente</TableHead>
-                    <TableHead className="text-right">Total</TableHead>
-                    <TableHead>SUNAT</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {r.boletas?.map((b) => (
-                    <TableRow key={b.id}>
-                      <TableCell className="font-mono">{b.numero}</TableCell>
-                      <TableCell className="max-w-56 truncate">{b.cliente_nombre}</TableCell>
-                      <TableCell className="text-right tabular-nums">{formatMoneda(b.total)}</TableCell>
-                      <TableCell>
-                        <Badge variant={ESTADOS_SUNAT[b.sunat_estado].variante}>{ESTADOS_SUNAT[b.sunat_estado].titulo}</Badge>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <DataTable datos={r.boletas ?? []} columns={columnasBoletas} porPagina={false} />
             </div>
           </div>
         )}
