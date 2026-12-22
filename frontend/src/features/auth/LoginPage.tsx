@@ -3,7 +3,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
-import { LockIcon, MailIcon } from 'lucide-react'
+import { CircleAlertIcon, CircleCheckIcon, LockIcon, MailIcon, ShieldCheckIcon } from 'lucide-react'
 import { SegundoPaso } from './SegundoPaso'
 import { BotonEnviar, PublicShell } from './PublicShell'
 import { useSesion } from './sesion-context'
@@ -53,33 +53,35 @@ export function LoginPage() {
   return (
     <PublicShell
       pestana="login"
-      titulo="Bienvenido de nuevo 👋"
-      descripcion="Ingrese con su correo y contraseña para continuar."
+      titulo="Inicie sesión"
+      descripcion="Ingrese a su cuenta para seguir vendiendo y facturando."
       pie={
         <>
           ¿Aún no tiene cuenta?{' '}
           <Link to="/registro" className="text-primary font-medium underline-offset-4 hover:underline">
-            Pruébelo gratis
+            Cree una gratis
           </Link>
         </>
       }
     >
       <form onSubmit={onSubmit} noValidate>
-        <FieldGroup>
+        <FieldGroup className="gap-5">
           {correoVerificado && (
             <Alert>
-              <AlertDescription>Su correo quedó confirmado.</AlertDescription>
+              <CircleCheckIcon />
+              <AlertDescription>Su correo quedó confirmado. Ya puede ingresar.</AlertDescription>
             </Alert>
           )}
           {error && (
             <Alert variant="destructive">
+              <CircleAlertIcon />
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           )}
           <CampoTexto
             control={form.control}
             name="email"
-            label="Correo"
+            label="Correo electrónico"
             type="email"
             autoComplete="username"
             autoFocus
@@ -92,21 +94,25 @@ export function LoginPage() {
             label="Contraseña"
             type="password"
             autoComplete="current-password"
-            placeholder="Su contraseña"
+            placeholder="Ingrese su contraseña"
             icono={<LockIcon />}
+            extra={
+              <Link to="/olvide" className="text-primary text-sm font-medium underline-offset-4 hover:underline">
+                ¿La olvidó?
+              </Link>
+            }
           />
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <Field orientation="horizontal" className="w-auto">
-              <Checkbox id="remember" checked={form.watch('remember')} onCheckedChange={(v) => form.setValue('remember', v === true)} />
-              <FieldLabel htmlFor="remember" className="font-normal">
-                Mantener la sesión iniciada
-              </FieldLabel>
-            </Field>
-            <Link to="/olvide" className="text-primary text-sm font-medium underline-offset-4 hover:underline">
-              ¿Olvidó su contraseña?
-            </Link>
-          </div>
+          <Field orientation="horizontal">
+            <Checkbox id="remember" checked={form.watch('remember')} onCheckedChange={(v) => form.setValue('remember', v === true)} />
+            <FieldLabel htmlFor="remember" className="font-normal">
+              Mantener la sesión iniciada en este equipo
+            </FieldLabel>
+          </Field>
           <BotonEnviar cargando={form.formState.isSubmitting}>Ingresar</BotonEnviar>
+          <p className="text-muted-foreground flex items-center justify-center gap-1.5 text-xs">
+            <ShieldCheckIcon className="size-3.5" />
+            Conexión cifrada y protegida.
+          </p>
         </FieldGroup>
       </form>
     </PublicShell>

@@ -35,8 +35,12 @@ export function CampoTexto<T extends FieldValues>({
   descripcion,
   className,
   icono,
+  extra,
   ...input
-}: Base<T> & { icono?: ReactNode } & Omit<ComponentProps<typeof Input>, 'name' | 'value' | 'onChange' | 'className'>) {
+}: Base<T> & { icono?: ReactNode; /** Junto a la etiqueta, a la derecha (p. ej. un enlace). */ extra?: ReactNode } & Omit<
+    ComponentProps<typeof Input>,
+    'name' | 'value' | 'onChange' | 'className'
+  >) {
   const [visible, setVisible] = useState(false)
   const clave = input.type === 'password'
   const placeholder = input.placeholder ?? placeholderPara(label, input.type, input.inputMode)
@@ -46,7 +50,14 @@ export function CampoTexto<T extends FieldValues>({
       name={name}
       render={({ field, fieldState }) => (
         <Field data-invalid={fieldState.invalid} className={className}>
-          <FieldLabel htmlFor={name}>{label}</FieldLabel>
+          {extra ? (
+            <div className="flex items-center justify-between gap-2">
+              <FieldLabel htmlFor={name}>{label}</FieldLabel>
+              {extra}
+            </div>
+          ) : (
+            <FieldLabel htmlFor={name}>{label}</FieldLabel>
+          )}
           {icono || clave ? (
             <InputGroup>
               {icono && <InputGroupAddon>{icono}</InputGroupAddon>}

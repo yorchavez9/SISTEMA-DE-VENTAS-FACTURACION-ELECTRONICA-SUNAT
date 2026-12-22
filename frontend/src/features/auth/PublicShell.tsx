@@ -128,39 +128,6 @@ function CambiarTema() {
   )
 }
 
-/** Pestañas Ingresar / Crear cuenta con un indicador que se desliza. */
-function Pestanas({ activa }: { activa: 'login' | 'registro' }) {
-  return (
-    <nav className="bg-muted relative grid grid-cols-2 rounded-full p-1 text-sm font-medium">
-      <span
-        aria-hidden
-        className={cn(
-          'bg-background absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-full shadow-sm transition-transform duration-300 ease-out',
-          activa === 'registro' && 'translate-x-full',
-        )}
-      />
-      {(
-        [
-          ['login', '/login', 'Ingresar'],
-          ['registro', '/registro', 'Crear cuenta'],
-        ] as const
-      ).map(([clave, ruta, texto]) => (
-        <Link
-          key={clave}
-          to={ruta}
-          aria-current={activa === clave ? 'page' : undefined}
-          className={cn(
-            'relative z-10 rounded-full py-2 text-center transition-colors',
-            activa === clave ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
-          )}
-        >
-          {texto}
-        </Link>
-      ))}
-    </nav>
-  )
-}
-
 /** Entrada escalonada de los bloques del formulario. */
 export function Aparecer({ orden = 0, className, children }: { orden?: number; className?: string; children: ReactNode }) {
   return (
@@ -239,21 +206,40 @@ export function PublicShell({
           <div className="lg:invisible">
             <Marca />
           </div>
-          <CambiarTema />
+          <div className="flex items-center gap-4">
+            {pestana === 'login' && (
+              <p className="text-muted-foreground hidden text-sm sm:block">
+                ¿No tiene cuenta?{' '}
+                <Link to="/registro" className="text-foreground font-medium underline-offset-4 hover:underline">
+                  Crear cuenta
+                </Link>
+              </p>
+            )}
+            {pestana === 'registro' && (
+              <p className="text-muted-foreground hidden text-sm sm:block">
+                ¿Ya tiene cuenta?{' '}
+                <Link to="/login" className="text-foreground font-medium underline-offset-4 hover:underline">
+                  Ingresar
+                </Link>
+              </p>
+            )}
+            <CambiarTema />
+          </div>
         </div>
 
         <div className="relative flex flex-1 items-center justify-center py-10">
           <div className={cn('grid w-full gap-7', ancho)}>
-            {pestana && (
-              <Aparecer>
-                <Pestanas activa={pestana} />
-              </Aparecer>
-            )}
             <Aparecer orden={1} className="grid gap-2">
               <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{titulo}</h1>
               {descripcion && <p className="text-muted-foreground">{descripcion}</p>}
             </Aparecer>
-            <Aparecer orden={2}>{children}</Aparecer>
+            {/* Campos más altos que en el resto del sistema: aquí el formulario es el protagonista. */}
+            <Aparecer
+              orden={2}
+              className="[&_[data-slot=input-group]]:h-11 [&_[data-slot=input-group]]:rounded-lg [&_[data-slot=input-group-control]]:h-full [&_input]:text-[15px] [&_input[data-slot=input]]:h-11 [&_input[data-slot=input]]:rounded-lg"
+            >
+              {children}
+            </Aparecer>
             {pie && (
               <Aparecer orden={4}>
                 <p className="text-muted-foreground text-center text-sm">{pie}</p>
@@ -274,7 +260,7 @@ export function BotonEnviar({ cargando, children, className }: { cargando: boole
       type="submit"
       size="lg"
       disabled={cargando}
-      className={cn('group h-11 w-full text-base shadow-md transition-all hover:-translate-y-px hover:shadow-lg active:translate-y-0', className)}
+      className={cn('group h-11 w-full rounded-lg text-[15px] font-medium shadow-sm transition-all hover:shadow-md active:scale-[0.99]', className)}
     >
       {cargando && <Loader2Icon className="animate-spin" />}
       {children}
