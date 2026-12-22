@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { CheckIcon, FileDownIcon, Loader2Icon, PrinterIcon } from 'lucide-react'
 import { useSesion } from '@/features/auth/sesion-context'
-import { abrirPdf, ESTADOS_SUNAT, NOTA_VENTA, TIPOS_COMPROBANTE, ventasApi, ventasKeys, type Comprobante } from '@/features/ventas/api'
+import { abrirPdf, enCurso, ESTADOS_SUNAT, NOTA_VENTA, TIPOS_COMPROBANTE, ventasApi, ventasKeys, type Comprobante } from '@/features/ventas/api'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -23,7 +23,8 @@ export function VentaHecha({ venta, vuelto, onCerrar }: { venta: Comprobante; vu
     queryKey: ventasKeys.detalle(venta.id),
     queryFn: () => ventasApi.ver(venta.id),
     enabled: puede('ventas.ver') && !interna,
-    refetchInterval: ({ state }) => (state.data && (state.data.api_id !== null || state.data.sunat_estado === 'error') ? false : 1500),
+    // Hasta que SUNAT responda (el servidor consulta como mucho cada 5 s), por unos 2 minutos.
+    refetchInterval: ({ state }) => (state.data && !enCurso(state.data)) || state.dataUpdateCount > 40 ? false : state.data?.api_id ? 3000 : 1500,
   })
   const c = q.data
   const listo = c != null && c.api_id !== null
@@ -55,7 +56,7 @@ export function VentaHecha({ venta, vuelto, onCerrar }: { venta: Comprobante; vu
           </div>
           {estado && !interna && (
             <Badge variant={estado.variante} className="gap-1.5">
-              {!listo && c?.sunat_estado !== 'error' && <Loader2Icon className="size-3 animate-spin" />}
+              {c && enCurso(c) && <Loader2Icon className="size-3 animate-spin" />}
               {estado.titulo}
             </Badge>
           )}

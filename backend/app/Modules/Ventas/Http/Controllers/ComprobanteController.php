@@ -31,6 +31,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\Rule;
 
 final class ComprobanteController extends Controller
@@ -60,9 +61,25 @@ final class ComprobanteController extends Controller
             $query, $request, ['numero', 'cliente_nombre', 'cliente_num_doc'], ['id', 'total'], '-id'));
     }
 
-    public function show(int $id): JsonResponse
+    public function show(int $id, EmisorSunat $emisor): JsonResponse
     {
+        $this->seguirEstado($id, $emisor);
+
         return response()->json(['data' => $this->cargar($id)]);
+    }
+
+    /**
+     * Con la cola síncrona nadie vuelve a consultar a SUNAT después de enviar: se consulta al mirar
+     * un comprobante que espera respuesta, como mucho cada 5 segundos. Solo lee su estado en la API.
+     */
+    private function seguirEstado(int $id, EmisorSunat $emisor): void
+    {
+        $c = Comprobante::query()->with(['items', 'cuotas'])->find($id);
+        $espera = $c !== null && $c->api_id !== null && $c->estado !== 'anulado' && ($c->sunat_estado === Comprobante::ENVIADO
+            || ($c->sunat_estado === Comprobante::PENDIENTE && $c->envio_modo === 'individual'));
+        if ($espera && Cache::add("sunat-estado:{$c->id}", true, 5)) {
+            rescue(fn () => $emisor->procesar($c), report: false);
+        }
     }
 
     /** Todo lo que necesita el formulario de venta. */

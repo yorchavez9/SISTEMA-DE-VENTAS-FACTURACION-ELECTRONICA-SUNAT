@@ -27,6 +27,7 @@ use App\Modules\Ventas\Jobs\ProcesarBaja;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -335,6 +336,30 @@ class VentasTest extends TestCase
         $this->assertSame('%PDF-1.4', $this->llamar('GET', "ventas/comprobantes/{$r['id']}/pdf?formato=ticket-80")->assertOk()->getContent());
         $this->llamar('POST', "ventas/comprobantes/{$r['id']}/enviar")->assertUnprocessable();
         $this->llamar('POST', "ventas/comprobantes/{$r['id']}/anular")->assertUnprocessable();
+    }
+
+    public function test_ver_un_enviado_consulta_su_estado_como_mucho_cada_5_segundos(): void
+    {
+        $id = $this->vender()->assertCreated()->assertJsonPath('data.sunat_estado', 'enviado')->json('data.id');
+        $consultas = fn () => count(Http::recorded(fn (Request $r) => $r->method() === 'GET' && str_ends_with(parse_url($r->url(), PHP_URL_PATH), '/'.$this->en(fn () => Comprobante::findOrFail($id))->api_id)));
+        $antes = $consultas();
+
+        $this->llamar('GET', "ventas/comprobantes/{$id}")->assertOk()->assertJsonPath('data.sunat_estado', 'aceptado');
+        $this->assertSame($antes + 1, $consultas());
+
+        // Ya aceptado: no se vuelve a consultar.
+        $this->travel(10)->seconds();
+        $this->llamar('GET', "ventas/comprobantes/{$id}")->assertOk();
+        $this->assertSame($antes + 1, $consultas());
+        $this->assertCount(1, $this->recibidos);
+    }
+
+    public function test_ver_un_enviado_no_consulta_dos_veces_seguidas(): void
+    {
+        $id = $this->vender()->assertCreated()->json('data.id');
+        Cache::add("sunat-estado:{$id}", true, 5); // otra pestaña acaba de consultarlo
+
+        $this->llamar('GET', "ventas/comprobantes/{$id}")->assertOk()->assertJsonPath('data.sunat_estado', 'enviado');
     }
 
     public function test_respuesta_perdida_no_duplica_en_la_api(): void
