@@ -115,7 +115,7 @@ export function PublicShell({
       <main className="relative flex flex-1 items-center justify-center px-4 py-8 sm:px-6">
         <div
           className={cn(
-            'bg-card text-card-foreground animate-in fade-in zoom-in-95 slide-in-from-bottom-4 w-full rounded-2xl p-7 border shadow-xl shadow-black/5 duration-500 sm:p-10 motion-reduce:animate-none dark:shadow-black/40',
+            'bg-popover text-popover-foreground animate-in fade-in zoom-in-95 slide-in-from-bottom-4 w-full rounded-2xl p-7 shadow-[0_12px_48px_-16px_rgb(0_0_0/0.18)] duration-500 sm:p-10 motion-reduce:animate-none dark:shadow-black/40',
             ancho,
           )}
         >
@@ -133,7 +133,7 @@ export function PublicShell({
             </Aparecer>
             {pie && (
               <Aparecer orden={4}>
-                <p className="text-muted-foreground border-t pt-6 text-center text-sm">{pie}</p>
+                <p className="text-muted-foreground text-center text-sm">{pie}</p>
               </Aparecer>
             )}
           </div>
