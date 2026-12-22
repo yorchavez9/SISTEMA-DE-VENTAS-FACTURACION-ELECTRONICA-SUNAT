@@ -56,13 +56,13 @@ export function PorCobrarPage() {
     },
     { id: 'emision', header: 'Emisión', sortKey: 'fecha_emision', cell: ({ row }) => formatFecha(row.original.fecha_emision) },
     { id: 'vence', header: 'Última cuota', sortKey: 'fecha_vencimiento', cell: ({ row }) => formatFecha(row.original.fecha_vencimiento) },
-    { header: 'Total', cell: ({ row }) => <span className="tabular-nums">{formatMoneda(row.original.total)}</span> },
+    { header: 'Total', cell: ({ row }) => <span className="tabular-nums">{formatMoneda(row.original.total, row.original.moneda)}</span> },
     {
       header: 'Debe',
       cell: ({ row: { original: c } }) => (
         <div className="grid leading-tight tabular-nums">
-          <span className="font-medium">{formatMoneda(c.saldo)}</span>
-          {Number(c.vencido) > 0 && <span className="text-destructive text-xs">Vencido {formatMoneda(c.vencido)}</span>}
+          <span className="font-medium">{formatMoneda(c.saldo, c.moneda)}</span>
+          {Number(c.vencido) > 0 && <span className="text-destructive text-xs">Vencido {formatMoneda(c.vencido, c.moneda)}</span>}
         </div>
       ),
     },
@@ -162,7 +162,8 @@ function CuentaDialog({ id, onCerrar }: { id: number; onCerrar: () => void }) {
             )}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span>
-                Debe <strong className="text-xl tabular-nums">{formatMoneda(Math.max(Number(c.saldo), 0))}</strong> de {formatMoneda(c.total)}
+                Debe <strong className="text-xl tabular-nums">{formatMoneda(Math.max(Number(c.saldo), 0), c.moneda)}</strong> de {formatMoneda(c.total, c.moneda)}
+                {c.tipo_cambio && <span className="text-muted-foreground"> · tipo de cambio {c.tipo_cambio}</span>}
               </span>
               <div className="flex flex-wrap gap-2">
                 {c.tercero_id && (
@@ -213,8 +214,8 @@ function CuentaDialog({ id, onCerrar }: { id: number; onCerrar: () => void }) {
                       <TableCell>
                         {formatFecha(x.fecha_pago)} {x.dias_atraso > 0 && <Badge variant="destructive">{x.dias_atraso} días de atraso</Badge>}
                       </TableCell>
-                      <TableCell className="text-right tabular-nums">{formatMoneda(x.monto)}</TableCell>
-                      <TableCell className="text-right tabular-nums">{Number(x.saldo) === 0 ? 'Pagada' : formatMoneda(x.saldo)}</TableCell>
+                      <TableCell className="text-right tabular-nums">{formatMoneda(x.monto, c.moneda)}</TableCell>
+                      <TableCell className="text-right tabular-nums">{Number(x.saldo) === 0 ? 'Pagada' : formatMoneda(x.saldo, c.moneda)}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -226,14 +227,14 @@ function CuentaDialog({ id, onCerrar }: { id: number; onCerrar: () => void }) {
               {c.cobros.map((m) => (
                 <p key={m.id} className="text-muted-foreground tabular-nums">
                   {formatFechaHora(m.created_at)} · {METODOS[m.metodo]} · {m.tipo === 'egreso' ? '−' : ''}
-                  {formatMoneda(m.monto)}
+                  {m.importe_documento !== null && c.moneda === 'USD' ? `${formatMoneda(m.importe_documento, 'USD')} (${formatMoneda(m.monto)})` : formatMoneda(m.monto)}
                   {m.referencia && ` · op. ${m.referencia}`}
                   {m.usuario && ` · ${m.usuario.name}`}
                 </p>
               ))}
               {notas.map((n) => (
                 <p key={n.id} className="text-muted-foreground tabular-nums">
-                  Nota de crédito {n.numero} · {formatMoneda(n.total)}
+                  Nota de crédito {n.numero} · {formatMoneda(n.total, c.moneda)}
                 </p>
               ))}
             </div>
@@ -287,7 +288,7 @@ function CobroCuenta({ c, onCerrar }: { c: CuentaDetalle; onCerrar: () => void }
       .trim()
       .regex(/^\d{1,9}(\.\d{1,2})?$/, 'Use hasta 2 decimales.')
       .refine((v) => Number(v) > 0, 'Debe ser mayor que cero.')
-      .refine((v) => Number(v) <= Number(c.saldo), `Debe ${formatMoneda(c.saldo)}.`)
+      .refine((v) => Number(v) <= Number(c.saldo), `Debe ${formatMoneda(c.saldo, c.moneda)}.`)
       .refine((v) => !c.percepcion?.en_cobro || Number(v) === Number(c.saldo), `Lleva percepción: se cobra completa, ${formatMoneda(c.saldo)}.`),
     referencia: z.string().trim().max(50),
   })
@@ -303,7 +304,7 @@ function CobroCuenta({ c, onCerrar }: { c: CuentaDetalle; onCerrar: () => void }
       form={form}
       queryKey={cuentasKeys.todo}
       titulo={`Cobrar ${c.numero}`}
-      descripcion={`${c.cliente_nombre} debe ${formatMoneda(c.saldo)}. El cobro entra en su turno de caja y cubre primero la cuota más antigua.`}
+      descripcion={`${c.cliente_nombre} debe ${formatMoneda(c.saldo, c.moneda)}. El cobro entra en su turno de caja y cubre primero la cuota más antigua.`}
       onCerrar={onCerrar}
       guardar={async (v) => {
         // Reintentar lo mismo conserva la clave: no se cobra dos veces.
@@ -314,9 +315,17 @@ function CobroCuenta({ c, onCerrar }: { c: CuentaDetalle; onCerrar: () => void }
         queryClient.invalidateQueries({ queryKey: ventasKeys.todo })
       }}
     >
-      <CampoTexto control={form.control} name="monto" label="Monto (S/)" inputMode="decimal" autoComplete="off" autoFocus />
+      <CampoTexto control={form.control} name="monto" label={c.moneda === 'USD' ? 'Monto (US$)' : 'Monto (S/)'} inputMode="decimal" autoComplete="off" autoFocus />
       <CampoSelect control={form.control} name="metodo" label="Medio" opciones={Object.entries(METODOS).map(([value, label]) => ({ value, label }))} />
       <CampoTexto control={form.control} name="referencia" label="N.º de operación (opcional)" maxLength={50} className="sm:col-span-2" />
+      {c.tipo_cambio && monto > 0 && (
+        <Alert className="sm:col-span-2">
+          <AlertDescription>
+            Reciba {formatMoneda(Math.round((Math.round(monto * 100) * Math.round(Number(c.tipo_cambio) * 10000)) / 10000) / 100)} al tipo de cambio {c.tipo_cambio} de
+            la venta: entra a caja en soles.
+          </AlertDescription>
+        </Alert>
+      )}
       {percepcion > 0 && (
         <Alert className="sm:col-span-2">
           <AlertDescription>

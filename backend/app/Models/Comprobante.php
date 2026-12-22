@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Core\Tenancy\BelongsToEmpresa;
+use Brick\Math\BigDecimal;
+use Brick\Math\RoundingMode;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -21,6 +23,32 @@ class Comprobante extends Model
     public const NOTA_CREDITO = '07';
 
     public const NOTA_DEBITO = '08';
+
+    public const SOLES = 'PEN';
+
+    public const DOLARES = 'USD';
+
+    /** Símbolo para mensajes: S/ o US$. */
+    public static function simbolo(?string $moneda): string
+    {
+        return $moneda === self::DOLARES ? 'US$' : 'S/';
+    }
+
+    /** Un importe de este comprobante convertido a soles al tipo de cambio con que se emitió. */
+    public function aSoles(string|BigDecimal $importe): BigDecimal
+    {
+        $n = BigDecimal::of((string) $importe);
+
+        return ($this->tipo_cambio === null ? $n : $n->multipliedBy($this->tipo_cambio))->toScale(2, RoundingMode::HalfUp);
+    }
+
+    /** Soles recibidos o devueltos, en la moneda de este comprobante. */
+    public function enMoneda(string|BigDecimal $soles): BigDecimal
+    {
+        $n = BigDecimal::of((string) $soles);
+
+        return $this->tipo_cambio === null ? $n->toScale(2) : $n->dividedBy($this->tipo_cambio, 2, RoundingMode::HalfUp);
+    }
 
     /** Venta interna: no es un comprobante de pago ni va a SUNAT. Al convertirla, esta misma fila pasa a ser la boleta o factura. */
     public const NOTA_VENTA = 'NV';
@@ -48,7 +76,7 @@ class Comprobante extends Model
 
     protected $fillable = [
         'sucursal_id', 'almacen_id', 'serie_id', 'cotizacion_id', 'afectado_id', 'cod_motivo', 'des_motivo', 'tipo_comprobante', 'serie', 'correlativo', 'numero', 'nota_venta', 'es_anticipo', 'fecha_emision',
-        'fecha_vencimiento', 'moneda', 'forma_pago', 'tercero_id', 'cliente_tipo_doc', 'cliente_num_doc', 'cliente_nombre',
+        'fecha_vencimiento', 'moneda', 'tipo_cambio', 'forma_pago', 'tercero_id', 'cliente_tipo_doc', 'cliente_num_doc', 'cliente_nombre',
         'cliente_direccion', 'gravadas', 'exoneradas', 'inafectas', 'exportacion', 'descuentos', 'isc', 'igv', 'icbper', 'anticipos', 'total', 'tasa_igv',
         'detraccion', 'percepcion', 'observacion', 'estado', 'envio_modo', 'sunat_estado', 'sunat_codigo', 'sunat_mensaje', 'sunat_notas',
         'hash_cpe', 'api_id', 'api_total', 'envio_error', 'user_id', 'resumen_id',
@@ -59,7 +87,7 @@ class Comprobante extends Model
         return [
             ...array_fill_keys(['gravadas', 'exoneradas', 'inafectas', 'exportacion', 'descuentos', 'isc', 'igv', 'icbper', 'anticipos', 'total', 'api_total'], 'decimal:2'),
             'es_anticipo' => 'boolean',
-            'tasa_igv' => 'decimal:4', 'fecha_emision' => 'date:Y-m-d', 'fecha_vencimiento' => 'date:Y-m-d',
+            'tasa_igv' => 'decimal:4', 'tipo_cambio' => 'decimal:4', 'fecha_emision' => 'date:Y-m-d', 'fecha_vencimiento' => 'date:Y-m-d',
             'detraccion' => 'array', 'percepcion' => 'array', 'sunat_notas' => 'array',
         ];
     }

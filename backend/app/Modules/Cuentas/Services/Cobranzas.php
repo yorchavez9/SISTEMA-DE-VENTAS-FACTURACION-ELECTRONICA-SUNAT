@@ -24,12 +24,15 @@ use Illuminate\Validation\ValidationException;
  */
 final class Cobranzas
 {
-    /** Neto en caja de la venta y de sus notas de crédito (devoluciones). */
-    private const COBRADO = "(select coalesce(sum(case when m.tipo = 'ingreso' then m.monto else -m.monto end), 0) from caja_movimientos m
+    /** Neto en caja de la venta y de sus notas de crédito (devoluciones), en la moneda del comprobante. */
+    private const COBRADO = "(select coalesce(sum(case when m.tipo = 'ingreso' then coalesce(m.importe_documento, m.monto) else -coalesce(m.importe_documento, m.monto) end), 0) from caja_movimientos m
         where m.comprobante_id = comprobantes.id or m.comprobante_id in (select n.id from comprobantes n where n.afectado_id = comprobantes.id and n.tipo_comprobante = '07'))";
 
     private const ACREDITADO = "(select coalesce(sum(n.total), 0) from comprobantes n
         where n.afectado_id = comprobantes.id and n.tipo_comprobante = '07' and n.estado = 'emitido' and n.sunat_estado = 'aceptado')";
+
+    /** Factor a soles de cada comprobante. */
+    private const TC = 'coalesce(tipo_cambio, 1)';
 
     private const EXIGIBLE = '(select coalesce(sum(q.monto), 0) from comprobante_cuotas q where q.comprobante_id = comprobantes.id and q.fecha_pago < ?)';
 
@@ -54,12 +57,13 @@ final class Cobranzas
         return Comprobante::query()->fromSub($ventas, 'comprobantes')->whereRaw('por_cobrar - abonado > 0.005');
     }
 
-    /** @return array{total: string, vencido: string, documentos: int, clientes: int, tramos: array<string, string>} */
+    /** @return array{total: string, vencido: string, documentos: int, clientes: int, tramos: array<string, string>} en soles */
     public function resumen(?int $terceroId = null): array
     {
-        $vencido = fn (int $dias) => "coalesce(sum(case when exigible_{$dias} > abonado then exigible_{$dias} - abonado else 0 end), 0)";
+        // Lo que está en dólares se suma en soles, al tipo de cambio de cada comprobante.
+        $vencido = fn (int $dias) => "coalesce(sum(case when exigible_{$dias} > abonado then (exigible_{$dias} - abonado) * ".self::TC.' else 0 end), 0)';
         $f = $this->pendientes()->when($terceroId, fn ($q) => $q->where('tercero_id', $terceroId))->toBase()
-            ->selectRaw('count(*) as documentos, count(distinct tercero_id) as clientes, coalesce(sum(por_cobrar - abonado), 0) as total')
+            ->selectRaw('count(*) as documentos, count(distinct tercero_id) as clientes, coalesce(sum((por_cobrar - abonado) * '.self::TC.'), 0) as total')
             ->selectRaw("{$vencido(0)} as v0, {$vencido(30)} as v30, {$vencido(60)} as v60")->first();
         $n = fn (string $campo) => self::soles($f->{$campo});
 
@@ -112,11 +116,11 @@ final class Cobranzas
                 'Este comprobante no tiene cuotas por cobrar.');
             $saldo = $this->saldo($c);
             if ($saldo->isLessThan($monto)) {
-                throw ValidationException::withMessages(['monto' => 'El cliente debe S/ '.BigDecimal::max($saldo, 0)->toScale(2).'.']);
+                throw ValidationException::withMessages(['monto' => 'El cliente debe '.Comprobante::simbolo($c->moneda).' '.BigDecimal::max($saldo, 0)->toScale(2).'.']);
             }
 
             if (($c->percepcion['en_cobro'] ?? false) && ! $saldo->isEqualTo($monto)) {
-                throw ValidationException::withMessages(['monto' => 'Esta factura lleva percepción: se cobra completa en un solo pago de S/ '.$saldo->toScale(2).'.']);
+                throw ValidationException::withMessages(['monto' => 'Esta factura lleva percepción: se cobra completa en un solo pago de '.Comprobante::simbolo($c->moneda).' '.$saldo->toScale(2).'.']);
             }
             $movimiento = $this->tesoreria->registrarCobranza($c, $metodo, BigDecimal::of($monto), $referencia, $user);
             $percepcion = $this->percibir($c, $metodo, BigDecimal::of($monto), $referencia, $user);
@@ -165,7 +169,7 @@ final class Cobranzas
             return;
         }
         $debe = self::soles($this->pendientes()->where('tercero_id', $terceroId)->when($exceptoId, fn ($q) => $q->where('id', '!=', $exceptoId))
-            ->toBase()->selectRaw('coalesce(sum(por_cobrar - abonado), 0) as debe')->value('debe'));
+            ->toBase()->selectRaw('coalesce(sum((por_cobrar - abonado) * '.self::TC.'), 0) as debe')->value('debe'));
         if ($debe->plus($nueva)->isGreaterThan($t->limite_credito)) {
             throw ValidationException::withMessages(['tercero_id' => "Supera su límite de crédito de S/ {$t->limite_credito}: ya debe S/ {$debe}."]);
         }

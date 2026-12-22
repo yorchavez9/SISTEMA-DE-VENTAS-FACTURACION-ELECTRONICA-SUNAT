@@ -106,6 +106,9 @@ export interface AnticipoDisponible {
 
 export interface Comprobante extends Totales {
   id: number
+  moneda: 'PEN' | 'USD'
+  /** Soles por dólar con que se emitió; null en soles. */
+  tipo_cambio: string | null
   /** Factura o boleta por un pago adelantado. */
   es_anticipo?: boolean
   anticipos_aplicados?: { id: number; monto: string; anticipo: { id: number; numero: string } }[]
@@ -172,6 +175,8 @@ export interface OpcionesVenta {
   /** Turno de caja abierto por el usuario. */
   turno: { id: number; caja: { id: number; nombre: string; sucursal_id: number } } | null
   boleta_envio: 'individual' | 'resumen'
+  /** Tipo de cambio venta de hoy; null si no se registró (no se puede vender en dólares). */
+  tipo_cambio: string | null
   series: { id: number; sucursal_id: number; tipo_comprobante: string; serie: string; sucursal: { id: number; nombre: string } }[]
   almacenes: { id: number; sucursal_id: number; nombre: string }[]
   listas_precio: { id: number; nombre: string }[]

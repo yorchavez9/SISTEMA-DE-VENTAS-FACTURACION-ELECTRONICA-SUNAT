@@ -18,9 +18,11 @@ export function hoyLima(): string {
 }
 
 const soles = new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN' })
+const dolares = new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'USD' })
 
-export function formatMoneda(valor: string | number): string {
-  return soles.format(Number(valor))
+/** En soles salvo que se indique 'USD'. */
+export function formatMoneda(valor: string | number, moneda?: string | null): string {
+  return (moneda === 'USD' ? dolares : soles).format(Number(valor))
 }
 
 const cantidades = new Intl.NumberFormat('es-PE', { maximumFractionDigits: 6 })

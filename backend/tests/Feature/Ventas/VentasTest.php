@@ -1572,4 +1572,46 @@ class VentasTest extends TestCase
             $this->llamar('DELETE', $ruta)->assertUnprocessable();
         }
     }
+
+    public function test_venta_en_dolares_al_tipo_de_cambio_del_dia(): void
+    {
+        $usd = fn (array $extra = []) => ['moneda' => 'USD', 'items' => [['producto_id' => $this->producto->id, 'cantidad' => 2, 'precio_unitario' => 4]], ...$extra];
+        $this->vender($usd())->assertJsonValidationErrors(['moneda' => 'tipo de cambio']);
+        $this->llamar('POST', 'empresa/tipos-cambio', ['fecha' => today()->addDay()->toDateString(), 'venta' => 3.75])->assertJsonValidationErrors('fecha');
+        $this->llamar('POST', 'empresa/tipos-cambio', ['fecha' => today()->toDateString(), 'venta' => 3.7])->assertCreated();
+        $this->llamar('POST', 'empresa/tipos-cambio', ['fecha' => today()->toDateString(), 'venta' => 3.75])->assertOk()->assertJsonPath('data.venta', '3.7500');
+        $this->llamar('GET', 'ventas/opciones')->assertJsonPath('data.tipo_cambio', '3.7500');
+
+        // El precio mínimo (S/ 11.80) se compara convertido; la nota de venta no se emite en dólares.
+        $this->vender($usd(['items' => [['producto_id' => $this->producto->id, 'cantidad' => 2, 'precio_unitario' => 3]]]), $this->crearUsuarioConRol($this->empresa, 'Vendedor'))
+            ->assertJsonValidationErrors(['items.0.precio_unitario' => 'US$ 3.15']);
+        $this->llamar('POST', 'ventas/notas-venta', ['almacen_id' => $this->almacen, 'forma_pago' => 'contado', ...$usd()])->assertJsonValidationErrors('moneda');
+        $bolsa = $this->producto('BOLSA', ['afecto_icbper' => true, 'precio_venta' => 0.1]);
+        $this->stock($bolsa, 5);
+        $this->vender($usd(['items' => [['producto_id' => $bolsa->id, 'cantidad' => 1, 'precio_unitario' => 1]]]))->assertJsonValidationErrors(['moneda' => 'ICBPER']);
+
+        $this->vender($usd(['serie_id' => $this->boleta->id, 'envio_modo' => 'resumen']))->assertJsonValidationErrors(['envio_modo' => 'dólares']);
+
+        // Al contado: US$ 8.00 se cobran en soles al tipo de cambio de la venta (S/ 30.00).
+        $this->abrirCaja();
+        $this->vender($usd(self::pagos(['yape' => 29])))->assertJsonValidationErrors(['pagos' => '30.00']);
+        $contado = $this->vender($usd(self::pagos(['yape' => 10.01, 'efectivo' => 19.99])))->assertCreated()
+            ->assertJsonPath('data.moneda', 'USD')->assertJsonPath('data.tipo_cambio', '3.7500')->assertJsonPath('data.total', '8.00')->json('data.id');
+        $this->procesar($contado);
+        $this->assertSame('USD', end($this->recibidos)['tipo_moneda']);
+        $cobros = $this->en(fn () => Comprobante::findOrFail($contado)->cobros()->get());
+        $this->assertSame(['10.01', '19.99'], $cobros->pluck('monto')->all());
+        $this->assertEquals('8.00', $cobros->reduce(fn ($s, $m) => bcadd($s, $m->importe_documento, 2), '0'));
+
+        // Al crédito: la deuda queda en dólares y cada cobro entra a caja en soles.
+        $credito = $this->aceptada($usd([...$this->alCredito([[3, 10], [5, 40]]), 'moneda' => 'USD', 'items' => [['producto_id' => $this->producto->id, 'cantidad' => 2, 'precio_unitario' => 4]]]));
+        $this->cobrar($credito, 3)->assertCreated()->assertJsonPath('data.monto', '11.25')->assertJsonPath('data.importe_documento', '3.00');
+        $this->cobrar($credito, 5.01)->assertJsonValidationErrors(['monto' => 'US$ 5.00']);
+        $this->llamar('GET', "cuentas/cobrar/{$credito}")->assertJsonPath('data.saldo', '5.00');
+        $this->assertSame('18.75', $this->llamar('GET', 'cuentas/cobrar/resumen')->json('data.total'), 'en soles');
+
+        // Los reportes suman en soles: dos ventas de US$ 8.00 a 3.75.
+        $q = 'desde='.today()->toDateString().'&hasta='.today()->toDateString();
+        $this->llamar('GET', "reportes/ventas?{$q}&agrupar=dia")->assertJsonPath('data.totales.total', '60.00');
+    }
 }

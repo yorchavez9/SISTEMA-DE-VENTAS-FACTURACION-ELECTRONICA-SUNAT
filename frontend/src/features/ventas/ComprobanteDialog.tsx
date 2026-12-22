@@ -162,7 +162,7 @@ function Detalle({ c }: { c: Comprobante }) {
         <Alert variant="destructive">
           <AlertTitle>El total no coincide con la API</AlertTitle>
           <AlertDescription>
-            Aquí es {formatMoneda(c.total)} y en la API {formatMoneda(c.api_total ?? 0)}. Avise al soporte del sistema antes de seguir emitiendo.
+            Aquí es {formatMoneda(c.total, c.moneda)} y en la API {formatMoneda(c.api_total ?? 0, c.moneda)}. Avise al soporte del sistema antes de seguir emitiendo.
           </AlertDescription>
         </Alert>
       )}
@@ -230,7 +230,7 @@ function Detalle({ c }: { c: Comprobante }) {
         {abierto === 'debito' && <NotaDebitoDialog c={c} onCerrar={() => setAbierto(null)} />}
         {Number(c.por_devolver ?? 0) > 0 && puede('ventas.anular') && (
           <Button size="sm" onClick={() => setAbierto('devolucion')}>
-            Devolver {formatMoneda(c.por_devolver ?? 0)}
+            Devolver {formatMoneda(c.por_devolver ?? 0, c.moneda)}
           </Button>
         )}
         {abierto === 'devolucion' && (
@@ -306,7 +306,7 @@ function Detalle({ c }: { c: Comprobante }) {
             {c.aplicaciones?.map((a) => (
               <span key={a.id}>
                 {' '}
-                Descontado {formatMoneda(a.monto)} en{' '}
+                Descontado {formatMoneda(a.monto, c.moneda)} en{' '}
                 <Link to={`/ventas/comprobantes?ver=${a.comprobante.id}`} className="font-medium underline">
                   {a.comprobante.numero}
                 </Link>
@@ -321,7 +321,7 @@ function Detalle({ c }: { c: Comprobante }) {
             <Link to={`/ventas/comprobantes?ver=${a.anticipo.id}`} className="font-medium underline">
               {a.anticipo.numero}
             </Link>{' '}
-            por {formatMoneda(a.monto)}.
+            por {formatMoneda(a.monto, c.moneda)}.
           </p>
         ))}
         {notas.map((n) => (
@@ -330,7 +330,7 @@ function Detalle({ c }: { c: Comprobante }) {
             <Link to={`/ventas/comprobantes?ver=${n.id}`} className="font-medium underline">
               {n.numero}
             </Link>{' '}
-            por {formatMoneda(n.total)} · {ESTADOS_SUNAT[n.sunat_estado].titulo}
+            por {formatMoneda(n.total, c.moneda)} · {ESTADOS_SUNAT[n.sunat_estado].titulo}
           </p>
         ))}
         {c.nota_venta && c.tipo_comprobante !== NOTA_VENTA && <p className="mt-1">Antes fue la nota de venta NV-{c.nota_venta}.</p>}
@@ -352,13 +352,13 @@ function Detalle({ c }: { c: Comprobante }) {
               <TableRow key={i.id}>
                 <TableCell className="whitespace-normal">
                   {i.descripcion} <span className="text-muted-foreground font-mono text-xs">{i.codigo}</span>
-                  {Number(i.descuento) > 0 && <span className="text-muted-foreground block text-xs">Descuento {formatMoneda(i.descuento)} sin IGV</span>}
+                  {Number(i.descuento) > 0 && <span className="text-muted-foreground block text-xs">Descuento {formatMoneda(i.descuento, c.moneda)} sin IGV</span>}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">
                   {formatCantidad(i.cantidad)} {i.unidad}
                 </TableCell>
-                <TableCell className="text-right tabular-nums">{formatMoneda(i.precio_unitario)}</TableCell>
-                <TableCell className="text-right tabular-nums">{formatMoneda(i.total)}</TableCell>
+                <TableCell className="text-right tabular-nums">{formatMoneda(i.precio_unitario, c.moneda)}</TableCell>
+                <TableCell className="text-right tabular-nums">{formatMoneda(i.total, c.moneda)}</TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -369,6 +369,7 @@ function Detalle({ c }: { c: Comprobante }) {
         <div>
           <p className="font-medium">
             {c.forma_pago === 'credito' ? 'Al crédito' : 'Al contado'}
+            {c.moneda === 'USD' && <span className="text-muted-foreground font-normal"> · en dólares, tipo de cambio {c.tipo_cambio}</span>}
             {c.forma_pago === 'credito' && c.tipo_comprobante !== NOTA_CREDITO && puede('cuentas.ver') && (
               <Link to={`/cuentas/cobrar?ver=${c.id}`} className="ml-2 font-normal underline">
                 Ver cuenta
@@ -383,11 +384,11 @@ function Detalle({ c }: { c: Comprobante }) {
           ))}
           {c.cuotas?.map((q) => (
             <p key={q.id} className="text-muted-foreground tabular-nums">
-              Cuota {q.numero}: {formatMoneda(q.monto)} · vence {formatFecha(q.fecha_pago)}
+              Cuota {q.numero}: {formatMoneda(q.monto, c.moneda)} · vence {formatFecha(q.fecha_pago)}
             </p>
           ))}
         </div>
-        <ResumenTotales t={c} />
+        <ResumenTotales t={c} moneda={c.moneda} />
       </div>
     </div>
   )

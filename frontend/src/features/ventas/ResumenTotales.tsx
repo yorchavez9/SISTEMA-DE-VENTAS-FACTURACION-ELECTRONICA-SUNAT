@@ -1,7 +1,8 @@
 import type { Totales } from './api'
 import { formatMoneda } from '@/lib/format'
 
-export function ResumenTotales({ t }: { t: Totales }) {
+/** moneda: la del comprobante (en soles si no se indica). */
+export function ResumenTotales({ t, moneda }: { t: Totales; moneda?: string | null }) {
   const filas: [string, string][] = [
     ['Op. gravadas', t.gravadas],
     ['Op. exoneradas', t.exoneradas],
@@ -19,17 +20,17 @@ export function ResumenTotales({ t }: { t: Totales }) {
         .map(([titulo, v]) => (
           <div key={titulo} className="contents">
             <dt className="text-muted-foreground">{titulo}</dt>
-            <dd className="text-right">{formatMoneda(v)}</dd>
+            <dd className="text-right">{formatMoneda(v, moneda)}</dd>
           </div>
         ))}
       {Number(t.anticipos ?? 0) > 0 && (
         <>
           <dt className="text-muted-foreground">Anticipos aplicados</dt>
-          <dd className="text-right">−{formatMoneda(t.anticipos ?? 0)}</dd>
+          <dd className="text-right">−{formatMoneda(t.anticipos ?? 0, moneda)}</dd>
         </>
       )}
       <dt className="border-t pt-2 text-base font-semibold">Total</dt>
-      <dd className="border-t pt-2 text-right text-base font-semibold">{formatMoneda(t.total)}</dd>
+      <dd className="border-t pt-2 text-right text-base font-semibold">{formatMoneda(t.total, moneda)}</dd>
       {t.percepcion &&
         (t.percepcion.en_cobro ? (
           <p className="text-muted-foreground col-span-2 text-xs">

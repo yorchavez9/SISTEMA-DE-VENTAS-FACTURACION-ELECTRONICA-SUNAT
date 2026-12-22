@@ -22,7 +22,7 @@ export interface Mora {
   vencido: number
 }
 
-type Origen = Pick<Comprobante, 'id' | 'numero'>
+type Origen = Pick<Comprobante, 'id' | 'numero'> & { moneda?: Comprobante['moneda'] }
 
 export function NotaDebitoDialog({ c, mora, onCerrar }: { c: Origen; mora?: Mora; onCerrar: () => void }) {
   const q = useQuery({ queryKey: [...ventasKeys.detalle(c.id), 'nota-debito'], queryFn: () => ventasApi.opcionesNotaDebito(c.id), staleTime: 0, gcTime: 0 })
@@ -74,7 +74,7 @@ function Formulario({ c, o, mora, onCerrar }: { c: Origen; o: OpcionesNotaDebito
     defaultValues: {
       cod_motivo: motivo,
       des_motivo: o.motivos[motivo],
-      descripcion: mora ? `Interés por ${mora.dias} días de atraso sobre ${formatMoneda(mora.vencido)} vencidos de ${c.numero}`.slice(0, 250) : '',
+      descripcion: mora ? `Interés por ${mora.dias} días de atraso sobre ${formatMoneda(mora.vencido, c.moneda)} vencidos de ${c.numero}`.slice(0, 250) : '',
       monto: '',
       tip_afe_igv: o.afectaciones[0] ?? '10',
       fecha_vencimiento: hoyLima(),
@@ -106,7 +106,7 @@ function Formulario({ c, o, mora, onCerrar }: { c: Origen; o: OpcionesNotaDebito
       />
       <CampoTexto control={form.control} name="des_motivo" label="Detalle del motivo (se envía a SUNAT)" maxLength={100} />
       <CampoTexto control={form.control} name="descripcion" label="Concepto" maxLength={250} placeholder="Interés por pago fuera de plazo" className="sm:col-span-2" />
-      <CampoTexto control={form.control} name="monto" label="Importe con impuestos (S/)" inputMode="decimal" autoComplete="off" />
+      <CampoTexto control={form.control} name="monto" label={c.moneda === 'USD' ? 'Importe con impuestos (US$)' : 'Importe con impuestos (S/)'} inputMode="decimal" autoComplete="off" />
       {o.afectaciones.length > 1 && (
         <CampoSelect control={form.control} name="tip_afe_igv" label="Afectación" opciones={o.afectaciones.map((a) => ({ value: a, label: AFECTACIONES[a] }))} />
       )}

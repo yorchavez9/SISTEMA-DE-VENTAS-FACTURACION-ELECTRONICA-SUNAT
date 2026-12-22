@@ -12,6 +12,7 @@ use App\Models\Producto;
 use App\Models\Serie;
 use App\Models\TasaTributaria;
 use App\Models\Tercero;
+use App\Models\TipoCambio;
 use App\Models\User;
 use App\Modules\Ventas\Support\CalculadoraComprobante;
 use App\Modules\Ventas\Support\RepartidorDescuento;
@@ -44,7 +45,8 @@ final class PreparadorVenta
      * @param  int|null  $exceptoVenta  al corregir: la propia venta, cuyos anticipos aplicados no cuentan como usados
      * @return array{serie: Serie|null, cabecera: array<string, mixed>, items: list<array<string, mixed>>, cuotas: list<array<string, mixed>>, pagos: list<array{metodo: string, monto: string, referencia: string|null}>|null, controla_stock: list<bool>, anticipos: list<array{anticipo_id: int, monto: string}>}
      */
-    public function preparar(array $entrada, User $user, bool $completa = true, bool $interna = false, ?int $exceptoVenta = null): array
+    /** @param  string|null  $tipoCambio  el de una venta que se corrige: conserva el de su emisión */
+    public function preparar(array $entrada, User $user, bool $completa = true, bool $interna = false, ?int $exceptoVenta = null, ?string $tipoCambio = null): array
     {
         $d = $this->validar($entrada, $interna);
         $serie = $interna ? null : Serie::query()->findOrFail($d['serie_id']);
@@ -63,11 +65,13 @@ final class PreparadorVenta
             $this->error('cotizacion_id', $impedimento);
         }
 
-        [$productos, $items, $t, $tasa] = $this->lineas($d, $user, $cotizacion);
+        $tc = $this->tipoCambio($d, $tipoCambio);
+        [$productos, $items, $t, $tasa] = $this->lineas($d, $user, $cotizacion, $tc);
+        $enSoles = fn (string|BigDecimal $n) => $tc === null ? BigDecimal::of((string) $n) : BigDecimal::of((string) $n)->multipliedBy($tc)->toScale(2, RoundingMode::HalfUp);
 
         $exportacion = $this->exportacion($productos, $factura);
         // Detracción y percepción son del IGV de operaciones internas: no alcanzan a la exportación.
-        $detraccion = $factura && ! $exportacion ? $this->detraccion($productos, BigDecimal::of($t['total']), $completa) : null;
+        $detraccion = $factura && ! $exportacion ? $this->detraccion($productos, $enSoles($t['total']), $completa) : null;
         $percepcion = $factura && ! $exportacion ? $this->percepcion($productos, $items, $d['tercero_id'] ?? null, $detraccion) : null;
         if (! $factura && $this->context->require()->es_agente_percepcion && $productos->contains('sujeto_percepcion', true)) {
             // La percepción se emite con la factura o, al crédito, con el comprobante 40 de cada cobro de una factura.
@@ -85,6 +89,9 @@ final class PreparadorVenta
             $percepcion['en_cobro'] = true;
         }
         $esAnticipo = (bool) ($d['es_anticipo'] ?? false);
+        if ($tc !== null) {
+            $this->exigirSoloSoles($d, $productos, $detraccion, $percepcion, $esAnticipo, $cotizacion);
+        }
         if ($esAnticipo) {
             if ($productos->contains(fn (Producto $p) => $p->tipo !== 'servicio' || $p->tip_afe_igv !== '10' || $p->tip_sis_isc !== null)) {
                 $this->error('items', 'Un comprobante de anticipo lleva el servicio o concepto del pago adelantado, gravado con IGV: no productos que muevan stock.');
@@ -119,19 +126,21 @@ final class PreparadorVenta
         $cabecera = [
             ...$this->importes($t), 'anticipos' => $t['anticipos'] ?? '0.00', 'es_anticipo' => $esAnticipo,
             'tasa_igv' => $tasa, 'detraccion' => $detraccion, 'percepcion' => $percepcion,
+            'moneda' => $tc === null ? Comprobante::SOLES : Comprobante::DOLARES, 'tipo_cambio' => $tc,
         ];
         $cuotas = [];
         $pagos = null;
         if ($completa) {
             $porPagar = BigDecimal::of($t['total'])->minus($detraccion['monto'] ?? 0)->plus(($percepcion['en_cobro'] ?? false) ? 0 : ($percepcion['monto'] ?? 0));
             $cuotas = $this->cuotas($d, $porPagar);
-            $pagos = $this->pagos($d, $porPagar);
+            // Se cobra en soles al tipo de cambio de la venta.
+            $pagos = $this->pagos($d, $enSoles($porPagar));
             $cabecera += [
                 ...($interna
                     ? $this->datosCliente(isset($d['tercero_id']) ? Tercero::query()->findOrFail($d['tercero_id']) : null)
-                    : $this->cliente($d['tercero_id'] ?? null, $factura, BigDecimal::of($t['total']), $exportacion)),
+                    : $this->cliente($d['tercero_id'] ?? null, $factura, $enSoles($t['total']), $exportacion)),
                 'almacen_id' => $d['almacen_id'], 'sucursal_id' => $sucursalId, 'tipo_comprobante' => $tipo,
-                'envio_modo' => $interna ? 'interno' : $this->envioModo($d['envio_modo'] ?? null, $factura), 'forma_pago' => $d['forma_pago'], 'observacion' => $d['observacion'] ?? null,
+                'envio_modo' => $interna ? 'interno' : $this->envioModo($d['envio_modo'] ?? null, $factura, $tc !== null), 'forma_pago' => $d['forma_pago'], 'observacion' => $d['observacion'] ?? null,
                 ...($cotizacion ? ['cotizacion_id' => $cotizacion->id] : []),
                 'fecha_vencimiento' => $cuotas === [] ? null : max(array_column($cuotas, 'fecha_pago')),
             ];
@@ -179,7 +188,7 @@ final class PreparadorVenta
             'valida_hasta' => [$completa ? 'required' : 'nullable', 'date_format:Y-m-d', 'after_or_equal:today'],
             'condiciones' => ['nullable', 'string', 'max:500'],
         ], [], ['valida_hasta' => 'vigencia', 'condiciones' => 'condiciones'])->validate();
-        [$productos, $items, $t, $tasa] = $this->lineas($d, $user, null);
+        [$productos, $items, $t, $tasa] = $this->lineas($d, $user, null, null);
         if ($productos->contains('tip_afe_igv', '40')) {
             $this->error('items', 'Las exportaciones todavía no se cotizan: emita la factura directamente.');
         }
@@ -196,10 +205,10 @@ final class PreparadorVenta
      * @param  array<string, mixed>  $d
      * @return array{0: Collection<int, Producto>, 1: list<array<string, mixed>>, 2: array<string, string>, 3: string} productos, líneas, totales y tasa de IGV
      */
-    private function lineas(array $d, User $user, ?Cotizacion $cotizacion): array
+    private function lineas(array $d, User $user, ?Cotizacion $cotizacion, ?string $tc): array
     {
         $productos = Producto::query()->with('precios')->findMany(array_column($d['items'], 'producto_id'))->keyBy('id');
-        $items = $this->items($d, $productos, $user, $cotizacion);
+        $items = $this->items($d, $productos, $user, $cotizacion, $tc);
         $tasa = $this->tasaIgv();
         $calculo = $this->calcular($items, $tasa);
         if ($global = $d['descuento_global'] ?? null) {
@@ -312,6 +321,7 @@ final class PreparadorVenta
             'almacen_id' => ['required', 'integer', $this->propio('almacenes')->where('activo', true)],
             'forma_pago' => ['required', Rule::in($interna ? ['contado'] : ['contado', 'credito'])],
             'envio_modo' => ['nullable', Rule::in(['individual', 'resumen'])],
+            'moneda' => ['nullable', Rule::in($interna ? [Comprobante::SOLES] : [Comprobante::SOLES, Comprobante::DOLARES])],
             'es_anticipo' => [$interna ? 'prohibited' : 'nullable', 'boolean'],
             'anticipos' => [$interna ? 'prohibited' : 'nullable', 'array', 'list', 'max:10'],
             'anticipos.*.comprobante_id' => ['required', 'integer', 'distinct'],
@@ -332,7 +342,7 @@ final class PreparadorVenta
      * @param  Collection<int, Producto>  $productos
      * @return list<array<string, mixed>>
      */
-    private function items(array $d, Collection $productos, User $user, ?Cotizacion $cotizacion): array
+    private function items(array $d, Collection $productos, User $user, ?Cotizacion $cotizacion, ?string $tc = null): array
     {
         $cotizados = $cotizacion?->items->keyBy('producto_id');
         $rebaja = $user->can('ventas.descuento_extra');
@@ -355,8 +365,12 @@ final class PreparadorVenta
                 $pactado = $cotizados?->get($p->id);
                 $pactado = $pactado !== null && $cantidad->isGreaterThanOrEqualTo($pactado->cantidad) ? $pactado : null;
                 $minimo = $pactado === null ? $minimo : BigDecimal::min($minimo, $pactado->precio_unitario);
-                if (BigDecimal::of((string) $x['precio_unitario'])->isLessThan($minimo)) {
-                    $errores["items.{$i}.precio_unitario"] = 'No puede vender por debajo de '.$minimo->toScale(2, RoundingMode::HalfUp).'.';
+                // Los precios del catálogo están en soles: en dólares se comparan convertidos.
+                $precio = BigDecimal::of((string) $x['precio_unitario']);
+                if (($tc === null ? $precio : $precio->multipliedBy($tc))->isLessThan($minimo)) {
+                    $errores["items.{$i}.precio_unitario"] = 'No puede vender por debajo de '.($tc === null
+                        ? $minimo->toScale(2, RoundingMode::HalfUp)
+                        : 'US$ '.$minimo->dividedBy($tc, 2, RoundingMode::Up).' (S/ '.$minimo->toScale(2, RoundingMode::HalfUp).')').'.';
                 }
                 if (BigDecimal::of($descuento)->isGreaterThan($pactado->descuento ?? 0)) {
                     $errores["items.{$i}.descuento"] = 'No tiene permiso para dar descuentos.';
@@ -405,13 +419,17 @@ final class PreparadorVenta
     }
 
     /** El resumen diario es solo para boletas. */
-    private function envioModo(?string $elegido, bool $factura): string
+    /** Las boletas en dólares van una por una: no se ha comprobado con la API que el resumen diario acepte otra moneda. */
+    private function envioModo(?string $elegido, bool $factura, bool $dolares = false): string
     {
         $empresa = $this->context->require();
         if ($factura && $elegido === 'resumen') {
             $this->error('envio_modo', 'Solo las boletas pueden enviarse en el resumen diario.');
         }
-        if (! $factura && ($elegido ?? $empresa->boleta_envio_default) === 'resumen') {
+        if ($dolares && $elegido === 'resumen') {
+            $this->error('envio_modo', 'Las boletas en dólares se envían una por una, no en el resumen diario.');
+        }
+        if (! $factura && ! $dolares && ($elegido ?? $empresa->boleta_envio_default) === 'resumen') {
             return 'resumen';
         }
 
@@ -552,7 +570,8 @@ final class PreparadorVenta
         $cuotas = $d['cuotas'] ?? [];
         $suma = array_reduce($cuotas, fn (BigDecimal $s, array $c) => $s->plus((string) $c['monto']), BigDecimal::zero());
         if ($cuotas === [] || ! $suma->isEqualTo($porPagar)) {
-            $this->error('cuotas', "Las cuotas deben sumar S/ {$porPagar->toScale(2)}; suman S/ {$suma->toScale(2)}.");
+            $m = Comprobante::simbolo($d['moneda'] ?? null);
+            $this->error('cuotas', "Las cuotas deben sumar {$m} {$porPagar->toScale(2)}; suman {$m} {$suma->toScale(2)}.");
         }
         usort($cuotas, fn ($a, $b) => $a['fecha_pago'] <=> $b['fecha_pago']);
 
@@ -580,6 +599,37 @@ final class PreparadorVenta
         }
 
         return array_map(fn (array $p) => ['metodo' => $p['metodo'], 'monto' => (string) $p['monto'], 'referencia' => $p['referencia'] ?? null], $pagos);
+    }
+
+    /** Tipo de cambio de hoy si la venta es en dólares; null en soles. */
+    private function tipoCambio(array $d, ?string $previo): ?string
+    {
+        if (($d['moneda'] ?? Comprobante::SOLES) !== Comprobante::DOLARES) {
+            return null;
+        }
+
+        return $previo ?? TipoCambio::hoy() ?? $this->error('moneda', 'Para vender en dólares registre el tipo de cambio de hoy en Configuración > Empresa.');
+    }
+
+    /**
+     * Lo que por ahora solo se emite en soles: detracción y percepción (se depositan y declaran en soles), anticipos,
+     * bolsas (el ICBPER es un monto fijo en soles) y ventas que vienen de una cotización (cotizada en soles).
+     *
+     * @param  Collection<int, Producto>  $productos
+     */
+    private function exigirSoloSoles(array $d, Collection $productos, ?array $detraccion, ?array $percepcion, bool $esAnticipo, ?Cotizacion $cotizacion): void
+    {
+        $motivo = match (true) {
+            $detraccion !== null => 'la venta lleva detracción',
+            $percepcion !== null || ($this->context->require()->es_agente_percepcion && $productos->contains('sujeto_percepcion', true)) => 'hay productos sujetos a percepción',
+            $esAnticipo || ($d['anticipos'] ?? []) !== [] => 'lleva anticipos',
+            $productos->contains('afecto_icbper', true) => 'lleva bolsas plásticas (ICBPER)',
+            $cotizacion !== null => 'viene de una cotización en soles',
+            default => null,
+        };
+        if ($motivo !== null) {
+            $this->error('moneda', "Por ahora no se puede emitir en dólares: {$motivo}.");
+        }
     }
 
     private function error(string $campo, string $mensaje): never

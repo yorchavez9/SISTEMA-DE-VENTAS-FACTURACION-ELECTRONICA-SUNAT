@@ -98,7 +98,7 @@ final class NotasCredito
             $serie->saveQuietly();
 
             $nota = Comprobante::create([
-                ...$c->only(['sucursal_id', 'almacen_id', 'moneda', 'forma_pago', 'tercero_id', 'cliente_tipo_doc', 'cliente_num_doc', 'cliente_nombre', 'cliente_direccion', 'tasa_igv']),
+                ...$c->only(['sucursal_id', 'almacen_id', 'moneda', 'tipo_cambio', 'forma_pago', 'tercero_id', 'cliente_tipo_doc', 'cliente_num_doc', 'cliente_nombre', 'cliente_direccion', 'tasa_igv']),
                 ...array_intersect_key($calculo['totales'], array_flip(['gravadas', 'exoneradas', 'inafectas', 'exportacion', 'descuentos', 'isc', 'igv', 'icbper', 'total'])),
                 'tipo_comprobante' => Comprobante::NOTA_CREDITO, 'afectado_id' => $c->id, 'cod_motivo' => $d['cod_motivo'], 'des_motivo' => $d['des_motivo'],
                 'serie_id' => $serie->id, 'serie' => $serie->serie, 'correlativo' => $serie->correlativo_actual,

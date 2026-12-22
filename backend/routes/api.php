@@ -15,6 +15,7 @@ use App\Modules\Cuentas\Http\Controllers\ReversionController;
 use App\Modules\Empresas\Http\Controllers\ConsultaTokenController;
 use App\Modules\Empresas\Http\Controllers\EmpresaController;
 use App\Modules\Empresas\Http\Controllers\IntegracionController;
+use App\Modules\Empresas\Http\Controllers\TipoCambioController;
 use App\Modules\Importacion\Http\Controllers\ImportacionController;
 use App\Modules\Inventario\Http\Controllers\InventarioController;
 use App\Modules\Inventario\Http\Controllers\OperacionController;
@@ -111,6 +112,8 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
     // Empresa y facturación electrónica
     Route::get('empresa', [EmpresaController::class, 'show'])->middleware('can:empresa.ver');
     Route::put('empresa', [EmpresaController::class, 'update'])->middleware('can:empresa.editar');
+    Route::get('empresa/tipos-cambio', [TipoCambioController::class, 'index'])->middleware('can:empresa.ver');
+    Route::post('empresa/tipos-cambio', [TipoCambioController::class, 'store'])->middleware('can:empresa.editar');
     Route::get('empresa/logo', [EmpresaController::class, 'logo']);
     Route::post('empresa/logo', [EmpresaController::class, 'subirLogo'])->middleware('can:empresa.editar');
 

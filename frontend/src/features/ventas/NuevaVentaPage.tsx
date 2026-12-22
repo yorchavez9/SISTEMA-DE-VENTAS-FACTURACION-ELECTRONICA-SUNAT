@@ -39,6 +39,7 @@ const schema = z.object({
   lista_precio_id: z.string(),
   tercero_id: z.number().nullable(),
   envio_modo: z.enum(['individual', 'resumen']),
+  moneda: z.enum(['PEN', 'USD']),
   descuento_global: z.object({ tipo: z.enum(['porcentaje', 'monto']), valor: z.union([z.literal(''), importe]) }),
   forma_pago: z.enum(['contado', 'credito']),
   observacion: z.string().trim().max(250),
@@ -67,9 +68,16 @@ const schema = z.object({
 })
 type FormValues = z.infer<typeof schema>
 
-function aEntrada(v: FormValues) {
+/** Los precios del catálogo están en soles: en dólares se proponen convertidos, redondeados hacia arriba. */
+function enMoneda(soles: string, tc: string | null): string {
+  return tc ? (Math.ceil((Number(soles) / Number(tc)) * 10000) / 10000).toFixed(4) : soles
+}
+
+/** tc: tipo de cambio si la venta es en dólares. */
+function aEntrada(v: FormValues, tc: string | null) {
   const lista = v.lista_precio_id === SIN_LISTA ? null : Number(v.lista_precio_id)
   return {
+    moneda: v.serie_id === NOTA_VENTA ? 'PEN' : v.moneda,
     serie_id: v.serie_id === NOTA_VENTA ? null : Number(v.serie_id),
     nota_venta: v.serie_id === NOTA_VENTA,
     almacen_id: Number(v.almacen_id),
@@ -81,13 +89,14 @@ function aEntrada(v: FormValues) {
     items: v.items.map((i) => ({
       producto_id: i.producto_id,
       cantidad: i.cantidad,
-      precio_unitario: i.precio_unitario || precioDe(i, lista, i.cantidad),
+      precio_unitario: i.precio_unitario || enMoneda(precioDe(i, lista, i.cantidad), tc),
       descuento: i.descuento || null,
     })),
     cuotas: v.forma_pago === 'credito' ? v.cuotas : [],
     ...(v.serie_id !== NOTA_VENTA && {
-      es_anticipo: v.es_anticipo,
-      anticipos: v.es_anticipo ? [] : v.anticipos.filter((a) => Number(a.monto) > 0).map(({ comprobante_id, monto }) => ({ comprobante_id, monto })),
+      // Los anticipos por ahora solo en soles.
+      es_anticipo: v.es_anticipo && v.moneda === 'PEN',
+      anticipos: v.es_anticipo || v.moneda === 'USD' ? [] : v.anticipos.filter((a) => Number(a.monto) > 0).map(({ comprobante_id, monto }) => ({ comprobante_id, monto })),
     }),
   }
 }
@@ -218,6 +227,7 @@ function Formulario({ opciones: o, correccion: c, cotizacion, conNota = false, n
       lista_precio_id: SIN_LISTA,
       tercero_id: base?.tercero_id ?? null,
       envio_modo: o.boleta_envio,
+      moneda: c?.moneda ?? 'PEN',
       descuento_global: { tipo: 'porcentaje', valor: '' },
       forma_pago: c?.forma_pago ?? 'contado',
       observacion: c?.observacion ?? '',
@@ -240,7 +250,9 @@ function Formulario({ opciones: o, correccion: c, cotizacion, conNota = false, n
     },
   })
   const { control, setValue } = form
-  const entradaDe = (x: FormValues) => ({ ...aEntrada(x), ...(cotizacion && { cotizacion_id: cotizacion.id }) })
+  // Al corregir se conserva el tipo de cambio de la emisión.
+  const tcDe = (x: FormValues) => (x.moneda === 'USD' && x.serie_id !== NOTA_VENTA ? (c?.tipo_cambio ?? o.tipo_cambio) : null)
+  const entradaDe = (x: FormValues) => ({ ...aEntrada(x, tcDe(x)), ...(cotizacion && { cotizacion_id: cotizacion.id }) })
   const items = useFieldArray({ control, name: 'items' })
   const cuotas = useFieldArray({ control, name: 'cuotas' })
   const v = useWatch({ control }) as FormValues
@@ -248,6 +260,8 @@ function Formulario({ opciones: o, correccion: c, cotizacion, conNota = false, n
   const factura = (c ?? o.series.find((s) => String(s.id) === v.serie_id))?.tipo_comprobante === FACTURA
   const interna = !c && v.serie_id === NOTA_VENTA
   const documento = interna ? 'nota de venta' : factura ? 'factura' : 'boleta'
+  const tc = tcDe(v)
+  const moneda = tc ? 'USD' : 'PEN'
   const lista = v.lista_precio_id === SIN_LISTA ? null : Number(v.lista_precio_id)
   const almacenId = Number(v.almacen_id)
 
@@ -257,6 +271,8 @@ function Formulario({ opciones: o, correccion: c, cotizacion, conNota = false, n
     calculable ? { ...entradaDe(v), observacion: null, forma_pago: 'contado', cuotas: [] } : null,
   )
   // Con turno de caja abierto se indica cómo se cobró. Al corregir, solo si ya se había cobrado en caja o antes era al crédito.
+  // En dólares el cobro entra a caja en soles, al tipo de cambio de la venta (en céntimos enteros, como el servidor).
+  const aCobrar = tc ? Math.round((Math.round(porPagar * 100) * Math.round(Number(tc) * 10000)) / 10000) / 100 : porPagar
   const cobrosPrevios = c ? cobradoPorMetodo(c) : []
   const seCobra = v.forma_pago === 'contado' && (c ? cobrosPrevios.length > 0 || (c.forma_pago === 'credito' && o.turno !== null) : o.turno !== null)
   const sumaCuotas = v.cuotas.reduce((s, c) => s + (Number(c.monto) || 0), 0)
@@ -284,7 +300,7 @@ function Formulario({ opciones: o, correccion: c, cotizacion, conNota = false, n
   const revisar = (datos: FormValues) => {
     if (factura && cliente?.tipo_doc !== '6') return form.setError('tercero_id', { message: 'La factura necesita un cliente con RUC.' })
     if (datos.forma_pago === 'credito' && Math.abs(sumaCuotas - porPagar) >= 0.005)
-      return form.setError('cuotas', { message: `Las cuotas deben sumar ${formatMoneda(porPagar)}.` })
+      return form.setError('cuotas', { message: `Las cuotas deben sumar ${formatMoneda(porPagar, moneda)}.` })
     setPorConfirmar(datos)
   }
 
@@ -292,10 +308,10 @@ function Formulario({ opciones: o, correccion: c, cotizacion, conNota = false, n
     if (!porConfirmar) return
     try {
       const guardado = c
-        ? await ventasApi.corregir(c.id, { ...aEntrada(porConfirmar), pagos })
+        ? await ventasApi.corregir(c.id, { ...aEntrada(porConfirmar, tcDe(porConfirmar)), pagos })
         : interna
           ? await ventasApi.notaVenta({ ...entradaDe(porConfirmar), pagos }, clave.current)
-          : await ventasApi.emitir({ ...entradaDe(porConfirmar), pagos, envio_modo: factura ? null : porConfirmar.envio_modo }, clave.current)
+          : await ventasApi.emitir({ ...entradaDe(porConfirmar), pagos, envio_modo: factura || porConfirmar.moneda === 'USD' ? null : porConfirmar.envio_modo }, clave.current)
       queryClient.invalidateQueries({ queryKey: ventasKeys.todo })
       queryClient.invalidateQueries({ queryKey: inventarioKeys.todo })
       queryClient.invalidateQueries({ queryKey: cajaKeys.todo })
@@ -337,7 +353,10 @@ function Formulario({ opciones: o, correccion: c, cotizacion, conNota = false, n
                     alCambiar={(id) => {
                       const disponibles = almacenesDe(id)
                       if (!disponibles.some((a) => String(a.id) === form.getValues('almacen_id'))) setValue('almacen_id', String(disponibles[0]?.id ?? ''))
-                      if (id === NOTA_VENTA) setValue('forma_pago', 'contado')
+                      if (id === NOTA_VENTA) {
+                        setValue('forma_pago', 'contado')
+                        setValue('moneda', 'PEN')
+                      }
                       form.clearErrors('tercero_id')
                     }}
                   />
@@ -406,7 +425,7 @@ function Formulario({ opciones: o, correccion: c, cotizacion, conNota = false, n
                       label="Precio"
                       inputMode="decimal"
                       autoComplete="off"
-                      placeholder={fila ? String(Number(precioDe(fila, lista, fila.cantidad))) : undefined}
+                      placeholder={fila ? String(Number(enMoneda(precioDe(fila, lista, fila.cantidad), tc))) : undefined}
                     />
                     <Button
                       type="button"
@@ -432,7 +451,7 @@ function Formulario({ opciones: o, correccion: c, cotizacion, conNota = false, n
                     )}
                     <div className="grid gap-2 text-right text-sm">
                       <span className="text-muted-foreground">Total</span>
-                      <span className="font-medium tabular-nums">{alDia && totales?.lineas[i] ? formatMoneda(totales.lineas[i]) : '…'}</span>
+                      <span className="font-medium tabular-nums">{alDia && totales?.lineas[i] ? formatMoneda(totales.lineas[i], moneda) : '…'}</span>
                     </div>
                   </div>
                 )
@@ -477,6 +496,25 @@ function Formulario({ opciones: o, correccion: c, cotizacion, conNota = false, n
                 ]}
               />
               {!interna && !c && (
+                <CampoSelect
+                  control={control}
+                  name="moneda"
+                  label="Moneda"
+                  opciones={[
+                    { value: 'PEN', label: 'Soles (S/)' },
+                    ...(o.tipo_cambio && !v.es_anticipo ? [{ value: 'USD', label: 'Dólares (US$)' }] : []),
+                  ]}
+                  descripcion={
+                    o.tipo_cambio
+                      ? v.moneda === 'USD'
+                        ? `Tipo de cambio de hoy: ${o.tipo_cambio}. Los precios se escriben en dólares; el cobro entra a caja en soles.`
+                        : undefined
+                      : 'Para vender en dólares registre el tipo de cambio de hoy en Configuración > Empresa.'
+                  }
+                />
+              )}
+              {c?.moneda === 'USD' && <p className="text-muted-foreground text-sm sm:col-span-2">En dólares, al tipo de cambio {c.tipo_cambio} de su emisión.</p>}
+              {!interna && !c && v.moneda === 'PEN' && (
                 <CampoCheck
                   control={control}
                   name="es_anticipo"
@@ -485,7 +523,7 @@ function Formulario({ opciones: o, correccion: c, cotizacion, conNota = false, n
                   className="sm:col-span-2"
                 />
               )}
-              {!interna && !v.es_anticipo && v.tercero_id !== null && (
+              {!interna && !v.es_anticipo && v.moneda === 'PEN' && v.tercero_id !== null && (
                 <AnticiposCliente
                   terceroId={v.tercero_id}
                   tipo={factura ? FACTURA : BOLETA}
@@ -494,7 +532,7 @@ function Formulario({ opciones: o, correccion: c, cotizacion, conNota = false, n
                   onChange={(a) => setValue('anticipos', a)}
                 />
               )}
-              {!factura && !interna && !c && (
+              {!factura && !interna && !c && v.moneda === 'PEN' && (
                 <CampoSelect
                   control={control}
                   name="envio_modo"
@@ -528,7 +566,7 @@ function Formulario({ opciones: o, correccion: c, cotizacion, conNota = false, n
                   ))}
                   {v.cuotas.length > 0 && totales && (
                     <p className="text-muted-foreground text-xs">
-                      Suman {formatMoneda(sumaCuotas)} de {formatMoneda(porPagar)}
+                      Suman {formatMoneda(sumaCuotas, moneda)} de {formatMoneda(porPagar, moneda)}
                       {totales.detraccion && ' (total menos detracción)'}
                       {totales.percepcion && !totales.percepcion.en_cobro && ' (total más percepción)'}.
                     </p>
@@ -550,7 +588,7 @@ function Formulario({ opciones: o, correccion: c, cotizacion, conNota = false, n
                 <AlertDescription>{mensajeError(errorCalculo)}</AlertDescription>
               </Alert>
             ) : totales ? (
-              <ResumenTotales t={totales} />
+              <ResumenTotales t={totales} moneda={moneda} />
             ) : (
               <p className="text-muted-foreground text-sm">Agregue productos para ver el total.</p>
             )}
@@ -571,7 +609,7 @@ function Formulario({ opciones: o, correccion: c, cotizacion, conNota = false, n
                   label="En"
                   opciones={[
                     { value: 'porcentaje', label: '%' },
-                    { value: 'monto', label: 'S/' },
+                    { value: 'monto', label: moneda === 'USD' ? 'US$' : 'S/' },
                   ]}
                 />
               </div>
@@ -586,8 +624,8 @@ function Formulario({ opciones: o, correccion: c, cotizacion, conNota = false, n
       {porConfirmar && seCobra && (
         <CobroDialog
           titulo={`${c ? 'Corregir' : 'Cobrar'} ${documento}`}
-          descripcion={`Cliente: ${cliente?.razon_social ?? 'Consumidor final'}.${cobrosPrevios.length > 0 ? ' En su caja solo se registrará la diferencia con lo ya cobrado.' : ''}`}
-          total={porPagar}
+          descripcion={`Cliente: ${cliente?.razon_social ?? 'Consumidor final'}.${tc ? ` ${formatMoneda(porPagar, 'USD')} al tipo de cambio ${tc}: se cobra en soles.` : ''}${cobrosPrevios.length > 0 ? ' En su caja solo se registrará la diferencia con lo ya cobrado.' : ''}`}
+          total={aCobrar}
           iniciales={cobrosPrevios}
           textoConfirmar={c ? 'Corregir y reenviar' : interna ? 'Cobrar' : 'Cobrar y emitir'}
           onConfirmar={(pagos) => emitir(pagos)}
@@ -597,8 +635,8 @@ function Formulario({ opciones: o, correccion: c, cotizacion, conNota = false, n
       <ConfirmDialog
         abierto={porConfirmar !== null && !seCobra}
         onAbiertoChange={(x) => !x && setPorConfirmar(null)}
-        titulo={`¿${c ? 'Corregir' : interna ? 'Registrar' : 'Emitir'} ${documento} por ${formatMoneda(totales?.total ?? 0)}?`}
-        descripcion={`Cliente: ${cliente?.razon_social ?? 'Consumidor final'}. ${c ? 'Se ajustará el stock' : 'Se descontará el stock'} ${interna ? 'y no se enviará a SUNAT' : !factura && !c && v.envio_modo === 'resumen' ? 'e irá en el resumen diario' : 'y se enviará a SUNAT'}; después no se puede editar.${v.forma_pago === 'contado' && !c ? ' No tiene un turno de caja abierto: el cobro no se registrará en caja.' : ''}`}
+        titulo={`¿${c ? 'Corregir' : interna ? 'Registrar' : 'Emitir'} ${documento} por ${formatMoneda(totales?.total ?? 0, moneda)}?`}
+        descripcion={`Cliente: ${cliente?.razon_social ?? 'Consumidor final'}. ${c ? 'Se ajustará el stock' : 'Se descontará el stock'} ${interna ? 'y no se enviará a SUNAT' : !factura && !c && v.moneda === 'PEN' && v.envio_modo === 'resumen' ? 'e irá en el resumen diario' : 'y se enviará a SUNAT'}; después no se puede editar.${v.forma_pago === 'contado' && !c ? ' No tiene un turno de caja abierto: el cobro no se registrará en caja.' : ''}`}
         textoConfirmar={c ? 'Corregir' : interna ? 'Registrar' : 'Emitir'}
         onConfirmar={() => emitir()}
       />

@@ -13,6 +13,9 @@ export interface PorCobrar {
   fecha_emision: string
   fecha_vencimiento: string | null
   total: string
+  /** Montos, saldo y cobros en la moneda del comprobante; el cobro entra a caja en soles al tipo de cambio. */
+  moneda: 'PEN' | 'USD'
+  tipo_cambio: string | null
   saldo: string
   vencido: string
 }
@@ -25,7 +28,7 @@ export interface CuentaDetalle extends Omit<PorCobrar, 'fecha_vencimiento' | 've
   /** Comprobantes de percepción (40) emitidos con cada cobro. */
   percepciones: Percepcion[]
   cuotas: { numero: number; monto: string; fecha_pago: string; saldo: string; dias_atraso: number }[]
-  cobros: Movimiento[]
+  cobros: (Movimiento & { importe_documento: string | null })[]
   /** En una nota de débito: el comprobante que modifica y el motivo. */
   afectado: string | null
   des_motivo: string | null
@@ -71,7 +74,7 @@ export interface EstadoCuenta {
   empresa: { ruc: string; razon_social: string; nombre_comercial: string | null; direccion: string | null; telefono: string | null; email: string | null }
   cliente: { id: number; tipo_doc: string; num_doc: string; razon_social: string; direccion: string | null; limite_credito: string | null }
   resumen: ResumenCuentas
-  documentos: (Pick<PorCobrar, 'id' | 'numero' | 'tipo_comprobante' | 'fecha_emision' | 'total' | 'saldo'> & { abonado: string; cuotas: CuentaDetalle['cuotas'] })[]
+  documentos: (Pick<PorCobrar, 'id' | 'numero' | 'tipo_comprobante' | 'fecha_emision' | 'total' | 'saldo' | 'moneda'> & { abonado: string; cuotas: CuentaDetalle['cuotas'] })[]
 }
 
 export const cobrarApi = {

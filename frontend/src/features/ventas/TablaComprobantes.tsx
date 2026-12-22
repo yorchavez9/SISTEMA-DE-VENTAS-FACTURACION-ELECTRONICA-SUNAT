@@ -44,7 +44,7 @@ export function TablaComprobantes({ filtros, toolbar, vacio }: Props) {
         ),
       },
       { id: 'pago', header: 'Pago', cell: ({ row }) => (row.original.forma_pago === 'credito' ? 'Crédito' : 'Contado') },
-      { id: 'total', header: 'Total', sortKey: 'total', cell: ({ row }) => <span className="tabular-nums">{formatMoneda(row.original.total)}</span> },
+      { id: 'total', header: 'Total', sortKey: 'total', cell: ({ row }) => <span className="tabular-nums">{formatMoneda(row.original.total, row.original.moneda)}</span> },
       { id: 'estado', header: 'SUNAT', cell: ({ row }) => <Badge variant={ESTADOS_SUNAT[row.original.sunat_estado].variante}>{ESTADOS_SUNAT[row.original.sunat_estado].titulo}</Badge> },
       {
         id: 'acciones',

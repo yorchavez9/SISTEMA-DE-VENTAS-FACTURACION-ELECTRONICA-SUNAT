@@ -35,7 +35,7 @@ final class CobrarController extends Controller
         $pagina = ListQuery::paginate($query, $request, ['numero', 'cliente_nombre', 'cliente_num_doc'], ['fecha_vencimiento', 'fecha_emision'], 'fecha_vencimiento');
 
         return JsonResource::collection($pagina->through(fn (Comprobante $c) => [
-            ...$c->only(['id', 'numero', 'tipo_comprobante', 'cliente_nombre', 'cliente_num_doc', 'total']),
+            ...$c->only(['id', 'numero', 'tipo_comprobante', 'cliente_nombre', 'cliente_num_doc', 'total', 'moneda', 'tipo_cambio']),
             'fecha_emision' => $c->fecha_emision->toDateString(), 'fecha_vencimiento' => $c->fecha_vencimiento?->toDateString(),
             'saldo' => (string) Cobranzas::soles($c->getAttribute('por_cobrar'))->minus(Cobranzas::soles($c->getAttribute('abonado'))),
             'vencido' => (string) BigDecimal::max(
@@ -57,7 +57,7 @@ final class CobrarController extends Controller
                 'notas' => fn ($q) => $q->where('tipo_comprobante', Comprobante::NOTA_CREDITO)->select(['id', 'afectado_id', 'numero', 'total', 'estado', 'sunat_estado'])])->findOrFail($id);
 
         return response()->json(['data' => [
-            ...$c->only(['id', 'numero', 'tipo_comprobante', 'tercero_id', 'cliente_nombre', 'cliente_num_doc', 'total', 'estado', 'detraccion', 'percepcion', 'cobros', 'notas', 'percepciones', 'des_motivo']),
+            ...$c->only(['id', 'numero', 'tipo_comprobante', 'tercero_id', 'cliente_nombre', 'cliente_num_doc', 'total', 'moneda', 'tipo_cambio', 'estado', 'detraccion', 'percepcion', 'cobros', 'notas', 'percepciones', 'des_motivo']),
             'afectado' => $c->afectado?->numero,
             'fecha_emision' => $c->fecha_emision->toDateString(),
             'saldo' => (string) $this->cobranzas->saldo($c)->toScale(2),
@@ -71,7 +71,7 @@ final class CobrarController extends Controller
         $cliente = Tercero::query()->findOrFail($terceroId);
         $documentos = $this->cobranzas->pendientes()->where('tercero_id', $terceroId)->orderBy('fecha_emision')->orderBy('id')->get()
             ->map(fn (Comprobante $c) => [
-                ...$c->only(['id', 'numero', 'tipo_comprobante', 'total']),
+                ...$c->only(['id', 'numero', 'tipo_comprobante', 'total', 'moneda']),
                 'fecha_emision' => $c->fecha_emision->toDateString(),
                 'abonado' => (string) Cobranzas::soles($c->getAttribute('abonado')),
                 'saldo' => (string) Cobranzas::soles($c->getAttribute('por_cobrar'))->minus(Cobranzas::soles($c->getAttribute('abonado'))),

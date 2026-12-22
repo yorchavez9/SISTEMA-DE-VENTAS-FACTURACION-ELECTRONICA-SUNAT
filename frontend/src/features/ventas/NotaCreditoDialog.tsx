@@ -94,7 +94,7 @@ function Formulario({ c, o, onCerrar }: { c: Comprobante; o: OpcionesNota; onCer
       form={form}
       queryKey={ventasKeys.todo}
       titulo={`Nota de crédito sobre ${c.numero}`}
-      descripcion={`Se emitirá en la serie ${o.serie} y se enviará a SUNAT. Quedan ${formatMoneda(o.saldo)} por acreditar.`}
+      descripcion={`Se emitirá en la serie ${o.serie} y se enviará a SUNAT. Quedan ${formatMoneda(o.saldo, c.moneda)} por acreditar.`}
       onCerrar={onCerrar}
       className="sm:max-w-2xl"
       guardar={async (d) => {
@@ -131,7 +131,7 @@ function Formulario({ c, o, onCerrar }: { c: Comprobante; o: OpcionesNota; onCer
                   <div className="grid text-sm leading-tight">
                     <span className="font-medium">{i.descripcion}</span>
                     <span className="text-muted-foreground text-xs">
-                      {formatMoneda(i.precio_unitario)} · hasta {formatCantidad(i.disponible)} {i.unidad}
+                      {formatMoneda(i.precio_unitario, c.moneda)} · hasta {formatCantidad(i.disponible)} {i.unidad}
                     </span>
                   </div>
                   <CampoTexto control={form.control} name={`items.${n}.cantidad`} label="Devuelve" inputMode="decimal" autoComplete="off" placeholder="0" />
@@ -141,7 +141,7 @@ function Formulario({ c, o, onCerrar }: { c: Comprobante; o: OpcionesNota; onCer
         </div>
       )}
       <p className="text-sm sm:col-span-2" role="status">
-        Importe de la nota: <strong className="tabular-nums">{formatMoneda(importe)}</strong>
+        Importe de la nota: <strong className="tabular-nums">{formatMoneda(importe, c.moneda)}</strong>
         {v.cod_motivo !== DESCUENTO && '. El stock vuelve cuando SUNAT la acepte.'}
       </p>
     </FormDialog>
@@ -156,7 +156,7 @@ export function DevolucionDialog({ c, onCerrar }: { c: Comprobante; onCerrar: ()
     <FormDialog
       form={form}
       queryKey={['ventas']}
-      titulo={`Devolver ${formatMoneda(c.por_devolver ?? 0)}`}
+      titulo={`Devolver ${formatMoneda(c.por_devolver ?? 0, c.moneda)}`}
       descripcion={`Por la nota de crédito ${c.numero}. Saldrá de su turno de caja.`}
       onCerrar={onCerrar}
       guardar={(v) => ventasApi.devolver(c.id, { metodo: v.metodo, referencia: v.referencia || null })}

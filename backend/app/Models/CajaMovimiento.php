@@ -17,11 +17,11 @@ class CajaMovimiento extends Model
 
     protected $table = 'caja_movimientos';
 
-    protected $fillable = ['caja_turno_id', 'tipo', 'origen', 'metodo', 'monto', 'concepto', 'referencia', 'comprobante_id', 'compra_id', 'user_id'];
+    protected $fillable = ['caja_turno_id', 'tipo', 'origen', 'metodo', 'monto', 'importe_documento', 'concepto', 'referencia', 'comprobante_id', 'compra_id', 'user_id'];
 
     protected function casts(): array
     {
-        return ['monto' => 'decimal:2'];
+        return ['monto' => 'decimal:2', 'importe_documento' => 'decimal:2'];
     }
 
     public function turno(): BelongsTo

@@ -69,6 +69,7 @@ export interface ConsultaToken {
 export const empresaKeys = {
   consultaToken: ['consulta-token'] as const,
   empresa: ['empresa'] as const,
+  tiposCambio: ['tipos-cambio'] as const,
   integracion: ['integracion'] as const,
   suscripcion: ['integracion', 'suscripcion'] as const,
 }
@@ -105,7 +106,16 @@ function formData(campos: Record<string, unknown>): FormData {
 
 const BASE = '/empresa/integracion'
 
+export interface TipoCambio {
+  id: number
+  fecha: string
+  venta: string
+  usuario: { id: number; name: string } | null
+}
+
 export const empresaApi = {
+  tiposCambio: async () => (await http.get<{ data: TipoCambio[] }>('/empresa/tipos-cambio')).data.data,
+  guardarTipoCambio: async (input: { fecha: string; venta: string }) => (await http.post<{ data: TipoCambio }>('/empresa/tipos-cambio', input)).data.data,
   obtener: async () => (await http.get<EmpresaRespuesta>('/empresa')).data.data,
   actualizar: async (input: unknown) => (await http.put<EmpresaRespuesta>('/empresa', input)).data,
   subirLogo: async (logo: File) => (await http.post<EmpresaRespuesta>('/empresa/logo', formData({ logo }))).data,

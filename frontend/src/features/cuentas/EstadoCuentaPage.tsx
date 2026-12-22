@@ -74,8 +74,8 @@ export function EstadoCuentaPage() {
                     <td>{i === 0 && formatFecha(d.fecha_emision)}</td>
                     <td>{c.numero}</td>
                     <td>{formatFecha(c.fecha_pago)}</td>
-                    <td className="text-right tabular-nums">{formatMoneda(c.monto)}</td>
-                    <td className="text-right tabular-nums">{formatMoneda(c.saldo)}</td>
+                    <td className="text-right tabular-nums">{formatMoneda(c.monto, d.moneda)}</td>
+                    <td className="text-right tabular-nums">{formatMoneda(c.saldo, d.moneda)}</td>
                     <td className="text-right tabular-nums">{c.dias_atraso > 0 ? `${c.dias_atraso} días` : ''}</td>
                   </tr>
                 )),

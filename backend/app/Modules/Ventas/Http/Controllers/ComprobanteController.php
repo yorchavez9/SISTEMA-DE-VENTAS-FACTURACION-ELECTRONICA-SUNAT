@@ -14,6 +14,7 @@ use App\Models\ListaPrecio;
 use App\Models\Producto;
 use App\Models\Serie;
 use App\Models\Stock;
+use App\Models\TipoCambio;
 use App\Modules\Caja\Services\Tesoreria;
 use App\Modules\Ventas\Jobs\EmitirComprobante;
 use App\Modules\Ventas\Services\Anticipos;
@@ -79,6 +80,8 @@ final class ComprobanteController extends Controller
             // Con turno abierto, la venta al contado se cobra en esa caja.
             'turno' => $tesoreria->turnoAbierto($request->user())?->load('caja:id,nombre,sucursal_id')->only(['id', 'caja']),
             'boleta_envio' => $context->require()->boleta_envio_default,
+            // Para vender en dólares hace falta el de hoy.
+            'tipo_cambio' => TipoCambio::hoy(),
             'series' => Serie::query()->with('sucursal:id,nombre')->whereIn('tipo_comprobante', self::TIPOS)
                 ->where('activo', true)->whereNotNull('api_serie_id')->orderBy('tipo_comprobante')->orderBy('serie')
                 ->get(['id', 'sucursal_id', 'tipo_comprobante', 'serie']),

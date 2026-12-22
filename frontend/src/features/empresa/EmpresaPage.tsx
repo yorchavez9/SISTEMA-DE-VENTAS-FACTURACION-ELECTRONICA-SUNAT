@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Loader2Icon } from 'lucide-react'
 import { empresaApi, empresaKeys, type Empresa, type EmpresaRespuesta } from './api'
+import { TipoCambioCard } from './TipoCambioCard'
 import { useSesion } from '@/features/auth/sesion-context'
 import { CampoCheck, CampoSelect, CampoTexto } from '@/components/shared/Campos'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -77,6 +78,11 @@ export function EmpresaPage() {
       )}
       {isPending && <Skeleton className="h-96" />}
       {data && <Formulario empresa={data} />}
+      {data && (
+        <div className="mt-6">
+          <TipoCambioCard />
+        </div>
+      )}
     </>
   )
 }

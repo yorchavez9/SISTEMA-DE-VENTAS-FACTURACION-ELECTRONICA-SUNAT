@@ -86,12 +86,36 @@ final class Tesoreria
     {
         [$turno, $diferencias] = $this->planear($c, $pagos, $user, true);
         $referencias = array_column($pagos, 'referencia', 'metodo');
+        $nuevos = [];
         foreach ($diferencias as $metodo => $monto) {
-            $turno->movimientos()->create([
+            $nuevos[] = $turno->movimientos()->create([
                 'tipo' => $monto->isPositive() ? 'ingreso' : 'egreso', 'origen' => $origen, 'metodo' => $metodo, 'monto' => (string) $monto->abs(),
                 'concepto' => ['venta' => 'Venta', 'correccion' => 'Corrección de', 'anulacion' => 'Anulación de'][$origen]." {$c->numero}",
                 'referencia' => $referencias[$metodo] ?? null, 'comprobante_id' => $c->id, 'user_id' => $user->id,
+                'importe_documento' => $c->tipo_cambio === null ? null : (string) $c->enMoneda($monto->abs()),
             ]);
+        }
+        $this->cuadrarMoneda($c, $nuevos, $pagos);
+    }
+
+    /**
+     * En otra moneda, convertir cada movimiento por separado puede dejar un céntimo de diferencia: el último lo absorbe,
+     * para que lo cobrado en la moneda del comprobante sea exactamente lo que valen los pagos (o cero si se devolvió todo).
+     *
+     * @param  list<CajaMovimiento>  $nuevos
+     * @param  list<array{monto: string}>  $pagos
+     */
+    private function cuadrarMoneda(Comprobante $c, array $nuevos, array $pagos): void
+    {
+        if ($c->tipo_cambio === null || $nuevos === []) {
+            return;
+        }
+        $soles = array_reduce($pagos, fn (BigDecimal $s, array $p) => $s->plus($p['monto']), BigDecimal::zero());
+        $diferencia = $c->enMoneda($soles)->minus($this->totalCobrado($c));
+        if (! $diferencia->isZero()) {
+            $ultimo = end($nuevos);
+            $importe = BigDecimal::of($ultimo->importe_documento)->plus($ultimo->tipo === 'ingreso' ? $diferencia : $diferencia->negated());
+            $ultimo->update(['importe_documento' => (string) $importe]);
         }
     }
 
@@ -101,11 +125,15 @@ final class Tesoreria
         $this->planear($c, [], $user, false);
     }
 
-    /** Cobro de una venta al crédito. Debe llamarse dentro de una transacción. */
+    /**
+     * Cobro de una venta al crédito, por $monto en la moneda del comprobante. En dólares entra a caja en soles al tipo
+     * de cambio de la venta. Debe llamarse dentro de una transacción.
+     */
     public function registrarCobranza(Comprobante $c, string $metodo, BigDecimal $monto, ?string $referencia, User $user): CajaMovimiento
     {
         return $this->exigirTurno($user, true)->movimientos()->create([
-            'tipo' => 'ingreso', 'origen' => 'cobranza', 'metodo' => $metodo, 'monto' => (string) $monto, 'concepto' => "Cobranza de {$c->numero}",
+            'tipo' => 'ingreso', 'origen' => 'cobranza', 'metodo' => $metodo, 'monto' => (string) $c->aSoles($monto), 'concepto' => "Cobranza de {$c->numero}",
+            'importe_documento' => $c->tipo_cambio === null ? null : (string) $monto->toScale(2),
             'referencia' => $referencia, 'comprobante_id' => $c->id, 'user_id' => $user->id,
         ]);
     }
@@ -169,23 +197,27 @@ final class Tesoreria
         return array_map(fn (BigDecimal $m) => $m->negated(), $this->neto($c->pagos()->get()));
     }
 
-    /** Devuelve dinero al cliente por una nota de crédito. Debe llamarse dentro de una transacción. */
+    /** Devuelve dinero al cliente por una nota de crédito, $monto en la moneda de la nota. Debe llamarse dentro de una transacción. */
     public function registrarDevolucion(Comprobante $nota, string $metodo, BigDecimal $monto, ?string $referencia, User $user): void
     {
         $turno = $this->exigirTurno($user, true);
+        $soles = $nota->aSoles($monto);
         if ($metodo === CajaMovimiento::EFECTIVO) {
-            $this->exigirEfectivo($turno, $monto, 'metodo');
+            $this->exigirEfectivo($turno, $soles, 'metodo');
         }
         $turno->movimientos()->create([
-            'tipo' => 'egreso', 'origen' => 'nota', 'metodo' => $metodo, 'monto' => (string) $monto, 'concepto' => "Devolución por {$nota->numero}",
+            'tipo' => 'egreso', 'origen' => 'nota', 'metodo' => $metodo, 'monto' => (string) $soles, 'concepto' => "Devolución por {$nota->numero}",
+            'importe_documento' => $nota->tipo_cambio === null ? null : (string) $monto->toScale(2),
             'referencia' => $referencia, 'comprobante_id' => $nota->id, 'user_id' => $user->id,
         ]);
     }
 
-    /** Neto de todos los medios; negativo si se devolvió. */
+    /** Neto cobrado en la moneda del comprobante; negativo si se devolvió. */
     public function totalCobrado(Comprobante $c): BigDecimal
     {
-        return array_reduce($this->cobrado($c), fn (BigDecimal $s, BigDecimal $m) => $s->plus($m), BigDecimal::zero());
+        return $c->cobros()->get()->reduce(fn (BigDecimal $s, CajaMovimiento $m) => $s->plus(
+            ($m->tipo === 'ingreso' ? '' : '-').($m->importe_documento ?? $m->monto)
+        ), BigDecimal::zero()->toScale(2));
     }
 
     public function tieneCobros(Comprobante $c): bool

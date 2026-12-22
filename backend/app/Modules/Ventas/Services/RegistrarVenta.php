@@ -164,7 +164,9 @@ final class RegistrarVenta
     {
         $previo = Comprobante::findOrFail($id);
         $this->exigirCorregible($previo);
-        $venta = $this->preparador->preparar([...$entrada, 'serie_id' => $previo->serie_id, 'almacen_id' => $previo->almacen_id, 'envio_modo' => null, 'cotizacion_id' => null], $user, exceptoVenta: $previo->id);
+        // La moneda no cambia al corregir, y el tipo de cambio es el de la emisión: lo ya cobrado conserva su valor.
+        $venta = $this->preparador->preparar([...$entrada, 'serie_id' => $previo->serie_id, 'almacen_id' => $previo->almacen_id, 'envio_modo' => null, 'cotizacion_id' => null,
+            'moneda' => $previo->moneda], $user, exceptoVenta: $previo->id, tipoCambio: $previo->tipo_cambio);
 
         $porCobrar = $this->tesoreria->tieneCobros($previo) || ($previo->forma_pago === 'credito' && $this->tesoreria->turnoAbierto($user) !== null);
         if ($venta['pagos'] === null && $porCobrar) {
@@ -257,7 +259,10 @@ final class RegistrarVenta
     private function exigirCredito(array $venta, ?int $comprobanteId, User $user): void
     {
         if ($venta['cabecera']['forma_pago'] === 'credito') {
-            $this->cobranzas->exigirCredito($venta['cabecera']['tercero_id'], (string) $this->porCobrar($venta), $comprobanteId, $user);
+            // El límite de crédito está en soles.
+            $tc = $venta['cabecera']['tipo_cambio'] ?? null;
+            $nueva = $tc === null ? $this->porCobrar($venta) : $this->porCobrar($venta)->multipliedBy($tc)->toScale(2, RoundingMode::HalfUp);
+            $this->cobranzas->exigirCredito($venta['cabecera']['tercero_id'], (string) $nueva, $comprobanteId, $user);
         }
     }
 
