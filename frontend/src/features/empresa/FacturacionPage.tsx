@@ -716,7 +716,7 @@ function PlanApi() {
         return (
           <>
             <Seccion
-              titulo={`Plan ${s?.plan?.nombre ?? '—'}`}
+              titulo={`Plan ${s?.plan?.nombre ?? '-'}`}
               descripcion={[
                 s?.ciclo_facturacion === 'yearly' ? 'Anual' : 'Mensual',
                 s?.fin_periodo_actual && `periodo hasta el ${formatFecha(s.fin_periodo_actual)}`,
@@ -736,7 +736,7 @@ function PlanApi() {
                       <span className="text-muted-foreground text-xs">{CONTADORES[k]}</span>
                       <span className={excedido ? 'text-destructive text-lg font-semibold tabular-nums' : 'text-lg font-semibold tabular-nums'}>
                         {c.current !== undefined ? `${c.current} de ` : c.unlimited ? '' : 'hasta '}
-                        {c.unlimited ? 'ilimitado' : (c.limit ?? '—')}
+                        {c.unlimited ? 'ilimitado' : (c.limit ?? '-')}
                       </span>
                       {pct !== null && (
                         <div className="bg-muted h-1.5 overflow-hidden rounded-full">
@@ -788,9 +788,9 @@ function Pagos({ pagos }: { pagos: SuscripcionApi['pagos'] }) {
           const monto = campo(p, 'monto', 'importe', 'amount', 'total')
           return (
             <TableRow key={n}>
-              <TableCell>{typeof fecha === 'string' ? formatFecha(fecha) : '—'}</TableCell>
-              <TableCell>{String(campo(p, 'estado', 'status') ?? '—')}</TableCell>
-              <TableCell className="text-right tabular-nums">{typeof monto === 'number' || typeof monto === 'string' ? `${String(campo(p, 'moneda', 'currency') ?? '')} ${Number(monto).toFixed(2)}`.trim() : '—'}</TableCell>
+              <TableCell>{typeof fecha === 'string' ? formatFecha(fecha) : '-'}</TableCell>
+              <TableCell>{String(campo(p, 'estado', 'status') ?? '-')}</TableCell>
+              <TableCell className="text-right tabular-nums">{typeof monto === 'number' || typeof monto === 'string' ? `${String(campo(p, 'moneda', 'currency') ?? '')} ${Number(monto).toFixed(2)}`.trim() : '-'}</TableCell>
             </TableRow>
           )
         })}

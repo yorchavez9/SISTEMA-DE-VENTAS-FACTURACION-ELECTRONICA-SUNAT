@@ -125,7 +125,7 @@ function Resultado({ tipo, datos }: { tipo: 'CPE' | 'CDR'; datos: ConsultaCpe })
             {filas.map(([k, v]) => (
               <div key={k} className="contents">
                 <dt className="text-muted-foreground font-mono">{k}</dt>
-                <dd className="break-all">{typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v ?? '—')}</dd>
+                <dd className="break-all">{typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v ?? '-')}</dd>
               </div>
             ))}
           </dl>

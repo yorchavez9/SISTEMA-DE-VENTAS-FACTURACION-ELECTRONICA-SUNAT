@@ -39,7 +39,7 @@ export function UsuariosPage() {
           </div>
         ),
       },
-      { id: 'rol', header: 'Rol', cell: ({ row }) => row.original.rol?.name ?? '—' },
+      { id: 'rol', header: 'Rol', cell: ({ row }) => row.original.rol?.name ?? '-' },
       {
         id: 'estado',
         header: 'Estado',

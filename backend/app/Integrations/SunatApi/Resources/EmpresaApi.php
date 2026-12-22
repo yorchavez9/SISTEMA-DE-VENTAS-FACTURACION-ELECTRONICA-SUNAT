@@ -12,14 +12,14 @@ final class EmpresaApi
 {
     public function __construct(private readonly SunatApiClient $client) {}
 
-    /** GET /empresa — régimen, plan, contadores, certificado. */
+    /** GET /empresa - régimen, plan, contadores, certificado. */
     public function perfil(): SunatApiResponse
     {
         return $this->client->get('/empresa');
     }
 
     /**
-     * PUT /empresa — datos comerciales, régimen, entorno y client_id/client_secret.
+     * PUT /empresa - datos comerciales, régimen, entorno y client_id/client_secret.
      * La colección NO documenta el cambio de usuario/clave SOL por esta vía.
      *
      * @param  array<string, mixed>  $datos
@@ -82,19 +82,19 @@ final class EmpresaApi
         return is_array($sunat) ? $sunat : null;
     }
 
-    /** GET /suscripcion — plan contratado con la API y su uso (carpeta 03). */
+    /** GET /suscripcion - plan contratado con la API y su uso (carpeta 03). */
     public function suscripcion(): SunatApiResponse
     {
         return $this->client->get('/suscripcion');
     }
 
-    /** GET /suscripcion/pagos — historial de pagos a la API. */
+    /** GET /suscripcion/pagos - historial de pagos a la API. */
     public function pagosSuscripcion(): SunatApiResponse
     {
         return $this->client->get('/suscripcion/pagos');
     }
 
-    /** GET /suscripcion/uso — documentos emitidos vs límite del plan. */
+    /** GET /suscripcion/uso - documentos emitidos vs límite del plan. */
     public function uso(): SunatApiResponse
     {
         return $this->client->get('/suscripcion/uso');

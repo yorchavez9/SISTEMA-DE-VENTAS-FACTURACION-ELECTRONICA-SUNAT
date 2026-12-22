@@ -43,7 +43,7 @@ export function ComprasPage() {
       header: 'Total',
       cell: ({ row: { original: c } }) => (
         <span className="flex items-center gap-2 tabular-nums">
-          {c.total === undefined ? '—' : formatMoneda(c.total)}
+          {c.total === undefined ? '-' : formatMoneda(c.total)}
           {c.estado === 'anulada' && <Badge variant="destructive">Anulada</Badge>}
         </span>
       ),

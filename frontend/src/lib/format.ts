@@ -1,7 +1,7 @@
 const fechaHora = new Intl.DateTimeFormat('es-PE', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Lima' })
 
 export function formatFechaHora(valor: string | null | undefined): string {
-  return valor ? fechaHora.format(new Date(valor)) : '—'
+  return valor ? fechaHora.format(new Date(valor)) : '-'
 }
 
 export function iniciales(nombre: string): string {
@@ -10,7 +10,7 @@ export function iniciales(nombre: string): string {
 
 /** Fecha sin hora (AAAA-MM-DD), sin conversión de zona horaria. */
 export function formatFecha(valor: string | null | undefined): string {
-  return valor ? valor.slice(0, 10).split('-').reverse().join('/') : '—'
+  return valor ? valor.slice(0, 10).split('-').reverse().join('/') : '-'
 }
 
 export function hoyLima(): string {
@@ -34,9 +34,9 @@ export function formatCantidad(valor: string | number): string {
 
 const costos = new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN', maximumFractionDigits: 6 })
 
-/** Con los decimales que tenga; "—" si aún no hay costo. */
+/** Con los decimales que tenga; "-" si aún no hay costo. */
 export function formatCosto(valor: string | null | undefined): string {
-  return valor == null ? '—' : costos.format(Number(valor))
+  return valor == null ? '-' : costos.format(Number(valor))
 }
 
 export function formatLimite(valor: number | null): string {

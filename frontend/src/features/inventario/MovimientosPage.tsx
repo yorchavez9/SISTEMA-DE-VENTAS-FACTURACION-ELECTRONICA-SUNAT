@@ -41,9 +41,9 @@ export function MovimientosPage() {
       {
         id: 'observacion',
         header: 'Motivo',
-        cell: ({ row }) => <span className="block max-w-64 truncate">{row.original.observacion ?? '—'}</span>,
+        cell: ({ row }) => <span className="block max-w-64 truncate">{row.original.observacion ?? '-'}</span>,
       },
-      { id: 'usuario', header: 'Usuario', cell: ({ row }) => row.original.usuario?.name ?? '—' },
+      { id: 'usuario', header: 'Usuario', cell: ({ row }) => row.original.usuario?.name ?? '-' },
       {
         id: 'acciones',
         header: '',

@@ -36,15 +36,15 @@ const logsApi = async (params: ListParams) => (await http.get<Paginated<Integrac
 
 const columnasActividad: DataTableColumn<Actividad>[] = [
   { id: 'created_at', header: 'Fecha', sortKey: 'created_at', cell: ({ row }) => formatFechaHora(row.original.created_at) },
-  { id: 'log', header: 'Módulo', cell: ({ row }) => <Badge variant="outline">{row.original.log_name ?? '—'}</Badge> },
+  { id: 'log', header: 'Módulo', cell: ({ row }) => <Badge variant="outline">{row.original.log_name ?? '-'}</Badge> },
   { id: 'description', header: 'Acción', cell: ({ row }) => row.original.description },
   {
     id: 'subject',
     header: 'Registro',
-    cell: ({ row: { original: a } }) => (a.subject_type ? `${a.subject_type} #${a.subject_id}` : '—'),
+    cell: ({ row: { original: a } }) => (a.subject_type ? `${a.subject_type} #${a.subject_id}` : '-'),
   },
   { id: 'causer', header: 'Usuario', cell: ({ row }) => row.original.causer?.name ?? 'Sistema' },
-  { id: 'ip', header: 'IP', cell: ({ row }) => row.original.ip ?? '—' },
+  { id: 'ip', header: 'IP', cell: ({ row }) => row.original.ip ?? '-' },
 ]
 
 const columnasLogs: DataTableColumn<IntegracionLog>[] = [
@@ -58,7 +58,7 @@ const columnasLogs: DataTableColumn<IntegracionLog>[] = [
       </span>
     ),
   },
-  { id: 'http_status', header: 'HTTP', cell: ({ row }) => row.original.http_status ?? '—' },
+  { id: 'http_status', header: 'HTTP', cell: ({ row }) => row.original.http_status ?? '-' },
   {
     id: 'resultado',
     header: 'Resultado',

@@ -51,7 +51,7 @@ export function CotizacionImprimirPage() {
         </header>
         <section className="grid grid-cols-[1fr_auto] gap-x-6 gap-y-0.5">
           <p>
-            <strong>Cliente:</strong> {c.tercero_id ? c.cliente_nombre : '—'}
+            <strong>Cliente:</strong> {c.tercero_id ? c.cliente_nombre : '-'}
           </p>
           <p>
             <strong>Fecha:</strong> {formatFecha(c.fecha)}

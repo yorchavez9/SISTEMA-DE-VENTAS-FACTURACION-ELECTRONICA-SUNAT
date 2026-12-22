@@ -70,7 +70,7 @@ function Metricas() {
         <Card key={titulo}>
           <CardHeader>
             <CardDescription>{titulo}</CardDescription>
-            <CardTitle className="text-2xl tabular-nums">{valor ?? '—'}</CardTitle>
+            <CardTitle className="text-2xl tabular-nums">{valor ?? '-'}</CardTitle>
           </CardHeader>
         </Card>
       ))}
@@ -338,7 +338,7 @@ function Tasas() {
       { id: 'codigo', header: 'Código', sortKey: 'codigo', cell: ({ row }) => <span className="font-mono">{row.original.codigo}</span> },
       { id: 'descripcion', header: 'Descripción', sortKey: 'descripcion', cell: ({ row }) => row.original.descripcion },
       { id: 'porcentaje', header: 'Tasa', cell: ({ row }) => `${Number(row.original.porcentaje)}%` },
-      { id: 'umbral', header: 'Desde', cell: ({ row }) => (row.original.umbral ? `Más de ${formatMoneda(row.original.umbral)}` : '—') },
+      { id: 'umbral', header: 'Desde', cell: ({ row }) => (row.original.umbral ? `Más de ${formatMoneda(row.original.umbral)}` : '-') },
       { id: 'activo', header: 'Estado', cell: ({ row }) => <Badge variant={row.original.activo ? 'default' : 'outline'}>{row.original.activo ? 'Activa' : 'Inactiva'}</Badge> },
       {
         id: 'acciones',

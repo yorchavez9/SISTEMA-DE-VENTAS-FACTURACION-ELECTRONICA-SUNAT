@@ -24,7 +24,7 @@ export function BotonExcel({ className, disabled, descargando, onClick }: { clas
 }
 
 function valor(c: Columna, v: Fila[string]): ReactNode {
-  if (v === null || v === undefined || v === '') return c.tipo === 'costo' ? '—' : ''
+  if (v === null || v === undefined || v === '') return c.tipo === 'costo' ? '-' : ''
   switch (c.tipo) {
     case 'moneda':
       return formatMoneda(String(v))

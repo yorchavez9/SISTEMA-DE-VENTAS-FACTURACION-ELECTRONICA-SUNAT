@@ -49,7 +49,7 @@ export function TercerosPage() {
           </div>
         ),
       },
-      { id: 'contacto', header: 'Contacto', cell: ({ row: { original: t } }) => [t.telefono, t.email].filter(Boolean).join(' · ') || '—' },
+      { id: 'contacto', header: 'Contacto', cell: ({ row: { original: t } }) => [t.telefono, t.email].filter(Boolean).join(' · ') || '-' },
       {
         id: 'estado',
         header: 'Estado',

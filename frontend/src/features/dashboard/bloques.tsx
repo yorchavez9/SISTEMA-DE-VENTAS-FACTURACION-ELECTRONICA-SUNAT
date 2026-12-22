@@ -285,7 +285,7 @@ const enteros = (v: number) => v.toLocaleString('es-PE')
 export function Sunat({ s }: { s: NonNullable<Dashboard['sunat']> }) {
   const total = s.aceptados + s.en_proceso + s.observados + s.anulados
   const validos = total - s.anulados
-  const tasa = validos > 0 ? `${((s.aceptados / validos) * 100).toLocaleString('es-PE', { maximumFractionDigits: 1 })} %` : '—'
+  const tasa = validos > 0 ? `${((s.aceptados / validos) * 100).toLocaleString('es-PE', { maximumFractionDigits: 1 })} %` : '-'
 
   return (
     <Bloque titulo="Comprobantes electrónicos" descripcion={`Estado ante SUNAT · ${enteros(total)} emitidos`} enlace="/facturacion/monitor" className="xl:col-span-4">

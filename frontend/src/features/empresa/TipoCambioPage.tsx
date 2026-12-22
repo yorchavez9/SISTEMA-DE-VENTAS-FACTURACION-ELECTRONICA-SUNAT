@@ -53,7 +53,7 @@ export function TipoCambioPage() {
               <div className="panel flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3.5">
                 <div className="grid gap-0.5">
                   <span className="text-muted-foreground text-xs">Tipo de cambio venta de hoy</span>
-                  <span className="text-2xl font-semibold tracking-tight tabular-nums">{deHoy ? `S/ ${deHoy.venta}` : '—'}</span>
+                  <span className="text-2xl font-semibold tracking-tight tabular-nums">{deHoy ? `S/ ${deHoy.venta}` : '-'}</span>
                 </div>
                 <Estado activo={!!deHoy} si="Registrado" no="Sin registrar" />
               </div>
@@ -86,7 +86,7 @@ export function TipoCambioPage() {
                       <TableRow key={t.id}>
                         <TableCell>{formatFecha(t.fecha)}</TableCell>
                         <TableCell className="text-right tabular-nums">{t.venta}</TableCell>
-                        <TableCell className="text-muted-foreground">{t.usuario?.name ?? '—'}</TableCell>
+                        <TableCell className="text-muted-foreground">{t.usuario?.name ?? '-'}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>

@@ -34,10 +34,10 @@ export function CajaPage() {
 
   const columnas: DataTableColumn<Turno>[] = [
     { header: 'Caja', cell: ({ row: { original: t } }) => <span className="font-medium">{t.caja.nombre}</span> },
-    { header: 'Cajero', cell: ({ row: { original: t } }) => t.usuario?.name ?? '—' },
+    { header: 'Cajero', cell: ({ row: { original: t } }) => t.usuario?.name ?? '-' },
     { id: 'abierto', header: 'Apertura', sortKey: 'id', cell: ({ row: { original: t } }) => formatFechaHora(t.abierto_at) },
     { header: 'Cierre', cell: ({ row: { original: t } }) => (t.cerrado_at ? formatFechaHora(t.cerrado_at) : <Badge variant="secondary">Abierto</Badge>) },
-    { header: 'Contado', cell: ({ row: { original: t } }) => <span className="tabular-nums">{t.monto_declarado ? formatMoneda(t.monto_declarado) : '—'}</span> },
+    { header: 'Contado', cell: ({ row: { original: t } }) => <span className="tabular-nums">{t.monto_declarado ? formatMoneda(t.monto_declarado) : '-'}</span> },
     { header: 'Diferencia', cell: ({ row: { original: t } }) => <Diferencia valor={t.diferencia} /> },
     {
       id: 'acciones',
@@ -116,7 +116,7 @@ function useCajero() {
 }
 
 function Diferencia({ valor }: { valor: string | null }) {
-  if (valor === null) return '—'
+  if (valor === null) return '-'
   const n = Number(valor)
   return <span className={n === 0 ? 'tabular-nums' : 'text-destructive font-medium tabular-nums'}>{n > 0 ? '+' : ''}{formatMoneda(n)}</span>
 }
@@ -184,7 +184,7 @@ function TurnoDialog({ id, onCerrar, puedeCerrar, onCerrarTurno }: TurnoDialogPr
         <DialogHeader>
           <DialogTitle>{t ? `${t.caja.nombre} · ${t.usuario?.name ?? ''}` : 'Turno'}</DialogTitle>
           <DialogDescription>
-            {t ? `${formatFechaHora(t.abierto_at)} — ${t.cerrado_at ? formatFechaHora(t.cerrado_at) : 'abierto'}` : 'Cargando…'}
+            {t ? `${formatFechaHora(t.abierto_at)} - ${t.cerrado_at ? formatFechaHora(t.cerrado_at) : 'abierto'}` : 'Cargando…'}
           </DialogDescription>
         </DialogHeader>
         {q.error && (

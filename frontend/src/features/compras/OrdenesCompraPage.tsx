@@ -56,7 +56,7 @@ export function OrdenesCompraPage() {
       ),
     },
     { id: 'fecha_emision', header: 'Emisión', sortKey: 'fecha_emision', cell: ({ row }) => formatFecha(row.original.fecha_emision) },
-    { id: 'entrega', header: 'Entrega', cell: ({ row }) => (row.original.fecha_entrega ? formatFecha(row.original.fecha_entrega) : '—') },
+    { id: 'entrega', header: 'Entrega', cell: ({ row }) => (row.original.fecha_entrega ? formatFecha(row.original.fecha_entrega) : '-') },
     {
       id: 'total',
       header: 'Total',
