@@ -123,6 +123,10 @@ final class PreparadorVenta
             $anticipos = $this->anticipos->validar($d['anticipos'], $tipo, (int) $d['tercero_id'], $exceptoVenta);
             $t = $this->descontarAnticipos($t, $anticipos, $tasa);
         }
+        $guias = array_values(array_map('intval', $d['guias'] ?? []));
+        if ($guias !== [] && ! $factura) {
+            $this->error('guias', 'Solo una factura declara guías de remisión.');
+        }
         $cabecera = [
             ...$this->importes($t), 'anticipos' => $t['anticipos'] ?? '0.00', 'es_anticipo' => $esAnticipo,
             'tasa_igv' => $tasa, 'detraccion' => $detraccion, 'percepcion' => $percepcion,
@@ -150,6 +154,7 @@ final class PreparadorVenta
             'serie' => $serie, 'cabecera' => $cabecera, 'items' => $items, 'cuotas' => $cuotas, 'pagos' => $pagos,
             'controla_stock' => array_map(fn (array $i) => $productos[$i['producto_id']]->tipo === 'bien', $items),
             'anticipos' => array_map(fn (array $a) => ['anticipo_id' => $a['anticipo_id'], 'monto' => $a['monto']], $anticipos),
+            'guias' => $guias,
         ];
     }
 
@@ -326,6 +331,8 @@ final class PreparadorVenta
             'anticipos' => [$interna ? 'prohibited' : 'nullable', 'array', 'list', 'max:10'],
             'anticipos.*.comprobante_id' => ['required', 'integer', 'distinct'],
             'anticipos.*.monto' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:999999999'],
+            'guias' => [$interna ? 'prohibited' : 'nullable', 'array', 'list', 'max:10'],
+            'guias.*' => ['integer', 'distinct'],
             'observacion' => ['nullable', 'string', 'max:250'],
             'cuotas' => ['nullable', 'array', 'list', 'max:60'],
             'cuotas.*.monto' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:999999999'],

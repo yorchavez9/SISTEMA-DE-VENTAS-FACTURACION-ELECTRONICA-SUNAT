@@ -262,6 +262,11 @@ final class EmisorSunat
                 'tipo_doc' => Anticipos::tipoDocumento($x->anticipo), 'serie' => $x->anticipo->serie, 'correlativo' => (string) $x->anticipo->correlativo, 'monto' => (float) $x->monto,
             ])->all();
         }
+        // Como el ejemplo «Factura + Guía de Remisión».
+        $guias = $c->tipo_comprobante === Comprobante::FACTURA ? $c->guias()->where('en_factura', true)->get() : collect();
+        if ($guias->isNotEmpty()) {
+            $payload['guias'] = $guias->map(fn ($g) => ['tipo_doc' => '09', 'nro_doc' => $g->numero])->all();
+        }
         if ($c->envio_modo === 'resumen') {
             $payload['solo_registro'] = true;
         }

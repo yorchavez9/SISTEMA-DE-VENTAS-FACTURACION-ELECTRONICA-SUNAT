@@ -42,7 +42,7 @@ class Guia extends Model
 
     protected $fillable = [
         'serie_id', 'serie', 'correlativo', 'fecha_emision', 'fecha_traslado', 'cod_traslado', 'mod_traslado', 'vehiculo_m1l',
-        'comprobante_id', 'operacion_id', 'tercero_id', 'destinatario_tipo_doc', 'destinatario_num_doc', 'destinatario_nombre',
+        'comprobante_id', 'en_factura', 'operacion_id', 'tercero_id', 'destinatario_tipo_doc', 'destinatario_num_doc', 'destinatario_nombre',
         'almacen_id', 'llegada_almacen_id', 'partida_ubigeo', 'partida_direccion', 'partida_cod_local',
         'llegada_ubigeo', 'llegada_direccion', 'llegada_cod_local', 'peso_total', 'und_peso_total', 'num_bultos',
         'transportista', 'fecha_entrega_transportista', 'vehiculo', 'conductores',
@@ -54,7 +54,7 @@ class Guia extends Model
     protected function casts(): array
     {
         return [
-            'fecha_emision' => 'date', 'fecha_traslado' => 'date', 'fecha_entrega_transportista' => 'date', 'vehiculo_m1l' => 'boolean',
+            'fecha_emision' => 'date', 'fecha_traslado' => 'date', 'fecha_entrega_transportista' => 'date', 'vehiculo_m1l' => 'boolean', 'en_factura' => 'boolean',
             'peso_total' => 'decimal:3', 'num_bultos' => 'integer', 'transportista' => 'array', 'vehiculo' => 'array', 'conductores' => 'array',
             'correlativo' => 'integer', 'api_id' => 'integer', 'enviado_at' => 'datetime',
         ];

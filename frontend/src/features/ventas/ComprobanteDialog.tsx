@@ -332,6 +332,26 @@ function Detalle({ c }: { c: Comprobante }) {
             por {formatMoneda(a.monto, c.moneda)}.
           </p>
         ))}
+        {(c.guias ?? []).filter((g) => g.sunat_estado !== 'descartado').length > 0 && (
+          <p className="mt-1">
+            {c.guias!.some((g) => g.en_factura) ? 'Guías de remisión: ' : 'Despachada con las guías '}
+            {c.guias!
+              .filter((g) => g.sunat_estado !== 'descartado')
+              .map((g, i) => (
+                <span key={g.id}>
+                  {i > 0 && ', '}
+                  {puede('guias.ver') ? (
+                    <Link to={`/ventas/guias?ver=${g.id}`} className="font-medium underline">
+                      {g.numero}
+                    </Link>
+                  ) : (
+                    g.numero
+                  )}
+                </span>
+              ))}
+            .
+          </p>
+        )}
         {notas.map((n) => (
           <p key={n.id} className="mt-1">
             {TIPOS_COMPROBANTE[n.tipo_comprobante]}{' '}

@@ -231,7 +231,7 @@ final class ComprobanteController extends Controller
 
     private function cargar(int $id): Comprobante
     {
-        $c = Comprobante::query()->with(['items', 'cuotas', 'baja', 'cotizacion:id,numero', 'afectado:id,numero,tipo_comprobante', 'notas:id,afectado_id,tipo_comprobante,numero,total,estado,sunat_estado', 'cobros:id,comprobante_id,tipo,metodo,monto,referencia', 'usuario:id,name', 'sucursal:id,nombre', 'almacen:id,nombre', 'resumen:id,fecha_resumen,estado', 'anticiposAplicados.anticipo:id,numero',
+        $c = Comprobante::query()->with(['items', 'cuotas', 'baja', 'cotizacion:id,numero', 'afectado:id,numero,tipo_comprobante', 'notas:id,afectado_id,tipo_comprobante,numero,total,estado,sunat_estado', 'cobros:id,comprobante_id,tipo,metodo,monto,referencia', 'usuario:id,name', 'sucursal:id,nombre', 'almacen:id,nombre', 'resumen:id,fecha_resumen,estado', 'anticiposAplicados.anticipo:id,numero', 'guias:id,comprobante_id,en_factura,serie,correlativo,sunat_estado',
             'aplicaciones' => fn ($q) => $q->whereHas('comprobante', fn ($w) => $w->where('estado', 'emitido'))->with('comprobante:id,numero')])->findOrFail($id);
         if ($c->tipo_comprobante === Comprobante::NOTA_CREDITO) {
             $c->setAttribute('por_devolver', (string) $this->notas->porDevolver($c));

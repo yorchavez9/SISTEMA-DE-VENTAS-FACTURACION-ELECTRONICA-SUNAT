@@ -149,6 +149,12 @@ class Comprobante extends Model
         return $this->notas()->where('tipo_comprobante', self::NOTA_CREDITO);
     }
 
+    /** Guías de remisión: las que declara la factura (en_factura) y las que despachan esta venta. */
+    public function guias(): HasMany
+    {
+        return $this->hasMany(Guia::class)->orderBy('id');
+    }
+
     /** Anticipos que esta venta aplica. */
     public function anticiposAplicados(): HasMany
     {

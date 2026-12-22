@@ -112,6 +112,8 @@ export interface Comprobante extends Totales {
   /** Factura o boleta por un pago adelantado. */
   es_anticipo?: boolean
   anticipos_aplicados?: { id: number; monto: string; anticipo: { id: number; numero: string } }[]
+  /** Guías de remisión: las que declara la factura (en_factura) y las que despachan la venta. */
+  guias?: { id: number; numero: string; en_factura: boolean; sunat_estado: string }[]
   /** En un anticipo: las ventas vigentes donde se descontó. */
   aplicaciones?: { id: number; monto: string; comprobante: { id: number; numero: string } }[]
   serie_id: number | null
@@ -254,6 +256,9 @@ export const ventasApi = {
   opcionesNota: async (id: number) => (await http.get<{ data: OpcionesNota }>(`/ventas/comprobantes/${id}/nota-credito`)).data.data,
   emitirNota: async (id: number, input: unknown, clave: string) =>
     (await http.post<{ data: Comprobante }>(`/ventas/comprobantes/${id}/nota-credito`, input, { headers: { 'Idempotency-Key': clave } })).data.data,
+  /** Guías del cliente que una factura nueva puede declarar. */
+  guiasDisponibles: async (terceroId: number) =>
+    (await http.get<{ data: { id: number; numero: string; fecha_traslado: string; sunat_estado: string }[] }>('/ventas/guias', { params: { tercero_id: terceroId } })).data.data,
   anticipos: async (terceroId: number, tipo: string) =>
     (await http.get<{ data: AnticipoDisponible[] }>('/ventas/anticipos', { params: { tercero_id: terceroId, tipo } })).data.data,
   opcionesNotaDebito: async (id: number) => (await http.get<{ data: OpcionesNotaDebito }>(`/ventas/comprobantes/${id}/nota-debito`)).data.data,

@@ -256,6 +256,7 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
 
     // Cotizaciones
     // Guías de remisión remitente (tipo 09)
+    Route::get('ventas/guias', [GuiaController::class, 'disponibles'])->middleware('can:ventas.crear'); // para declararlas en la factura
     Route::controller(GuiaController::class)->prefix('guias')->group(function () {
         Route::middleware('can:guias.ver')->group(function () {
             Route::get('/', 'index');

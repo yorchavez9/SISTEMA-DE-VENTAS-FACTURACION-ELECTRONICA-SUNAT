@@ -26,7 +26,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
 import { Skeleton } from '@/components/ui/skeleton'
 import { aplicarErroresValidacion, mensajeError } from '@/lib/errors'
-import { formatCantidad, formatMoneda, hoyLima } from '@/lib/format'
+import { formatCantidad, formatFecha, formatMoneda, hoyLima } from '@/lib/format'
 import { nuevaIdempotencyKey } from '@/lib/http'
 
 const SIN_LISTA = 'normal'
@@ -65,6 +65,8 @@ const schema = z.object({
   es_anticipo: z.boolean(),
   /** Anticipos del cliente que se descuentan; monto vacío = no se aplica. */
   anticipos: z.array(z.object({ comprobante_id: z.number(), monto: z.string() })),
+  /** Guías de remisión emitidas antes, que la factura declara. */
+  guias: z.array(z.number()),
 })
 type FormValues = z.infer<typeof schema>
 
@@ -244,12 +246,19 @@ function Formulario({ opciones: o, correccion: c, cotizacion, conNota = false, n
       cuotas: (c?.cuotas ?? []).map((q) => ({ monto: q.monto, fecha_pago: q.fecha_pago })),
       es_anticipo: c?.es_anticipo ?? false,
       anticipos: (c?.anticipos_aplicados ?? []).map((a) => ({ comprobante_id: a.anticipo.id, monto: a.monto })),
+      guias: [],
     },
   })
   const { control, setValue } = form
   // Al corregir se conserva el tipo de cambio de la emisión.
   const tcDe = (x: FormValues) => (x.moneda === 'USD' && x.serie_id !== NOTA_VENTA ? (c?.tipo_cambio ?? o.tipo_cambio) : null)
-  const entradaDe = (x: FormValues) => ({ ...aEntrada(x, tcDe(x)), ...(cotizacion && { cotizacion_id: cotizacion.id }) })
+  // Solo una factura nueva declara guías.
+  const esFactura = (x: FormValues) => o.series.find((s) => String(s.id) === x.serie_id)?.tipo_comprobante === FACTURA
+  const entradaDe = (x: FormValues) => ({
+    ...aEntrada(x, tcDe(x)),
+    ...(cotizacion && { cotizacion_id: cotizacion.id }),
+    ...(!c && esFactura(x) && x.guias.length > 0 && { guias: x.guias }),
+  })
   const items = useFieldArray({ control, name: 'items' })
   const cuotas = useFieldArray({ control, name: 'cuotas' })
   const v = useWatch({ control }) as FormValues
@@ -277,6 +286,7 @@ function Formulario({ opciones: o, correccion: c, cotizacion, conNota = false, n
   const elegirCliente = (t: ClienteVenta | null) => {
     setCliente(t)
     setValue('tercero_id', t?.id ?? null)
+    setValue('guias', [])
     form.clearErrors('tercero_id')
   }
 
@@ -529,6 +539,9 @@ function Formulario({ opciones: o, correccion: c, cotizacion, conNota = false, n
                   onChange={(a) => setValue('anticipos', a)}
                 />
               )}
+              {factura && !c && v.tercero_id !== null && (
+                <GuiasCliente terceroId={v.tercero_id} valores={v.guias} onChange={(g) => setValue('guias', g)} />
+              )}
               {!factura && !interna && !c && v.moneda === 'PEN' && (
                 <CampoSelect
                   control={control}
@@ -638,6 +651,36 @@ function Formulario({ opciones: o, correccion: c, cotizacion, conNota = false, n
         onConfirmar={() => emitir()}
       />
     </>
+  )
+}
+
+/** Guías de remisión ya emitidas para el cliente, sin venta: la factura las declara (guias[] en la API). */
+function GuiasCliente(p: { terceroId: number; valores: number[]; onChange: (g: number[]) => void }) {
+  const q = useQuery({ queryKey: [...ventasKeys.todo, 'guias', p.terceroId], queryFn: () => ventasApi.guiasDisponibles(p.terceroId) })
+  if (!q.data?.length) return null
+  return (
+    <Field className="sm:col-span-2">
+      <FieldLabel>Guías de remisión ya emitidas</FieldLabel>
+      <div className="flex flex-wrap gap-2">
+        {q.data.map((g) => {
+          const activa = p.valores.includes(g.id)
+          return (
+            <Button
+              key={g.id}
+              type="button"
+              size="sm"
+              variant={activa ? 'default' : 'outline'}
+              aria-pressed={activa}
+              onClick={() => p.onChange(activa ? p.valores.filter((x) => x !== g.id) : [...p.valores, g.id])}
+            >
+              <span className="font-mono">{g.numero}</span>
+              <span className="opacity-70">{formatFecha(g.fecha_traslado)}</span>
+            </Button>
+          )
+        })}
+      </div>
+      <FieldDescription>Las elegidas se declaran en la factura.</FieldDescription>
+    </Field>
   )
 }
 

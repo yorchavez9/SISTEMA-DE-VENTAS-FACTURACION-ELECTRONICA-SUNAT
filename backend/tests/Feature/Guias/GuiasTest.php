@@ -46,6 +46,9 @@ class GuiasTest extends TestCase
     /** Falla del próximo POST de guía: null, 'rechaza' o 'pierde' (la crea, pero la respuesta no llega). */
     private ?string $falla = null;
 
+    /** @var list<array<string, mixed>> facturas recibidas por la API */
+    private array $facturas = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -80,13 +83,18 @@ class GuiasTest extends TestCase
             [...$this->headersEmpresa($this->empresa), 'Idempotency-Key' => (string) Str::uuid()]);
     }
 
-    private function vender(int $cantidad): int
+    private function vender(int $cantidad, array $extra = []): int
+    {
+        return $this->venta($cantidad, $extra)->assertCreated()->json('data.id');
+    }
+
+    private function venta(int $cantidad, array $extra = [])
     {
         return $this->llamar('POST', 'ventas/comprobantes', [
             'serie_id' => $this->en(fn () => Serie::query()->where('serie', 'F001')->value('id')), 'almacen_id' => $this->almacen->id,
             'tercero_id' => $this->cliente->id, 'forma_pago' => 'contado',
-            'items' => [['producto_id' => $this->producto->id, 'cantidad' => $cantidad, 'precio_unitario' => 11.80]],
-        ])->assertCreated()->json('data.id');
+            'items' => [['producto_id' => $this->producto->id, 'cantidad' => $cantidad, 'precio_unitario' => 11.80]], ...$extra,
+        ]);
     }
 
     /** Por venta, con vehículo y conductor propios («GRR - Transporte privado»). */
@@ -108,8 +116,13 @@ class GuiasTest extends TestCase
         Http::fake(function (Request $r) {
             $ruta = Str::after(parse_url($r->url(), PHP_URL_PATH), '/api/v1');
             if ($r->method() === 'POST' && $ruta === '/facturas') {
+                $this->facturas[] = $r->data();
+
                 return Http::response(['estado' => 'exito', 'datos' => ['id' => 500, 'serie' => 'F001', 'correlativo' => $r['correlativo'],
                     'cliente' => $r['cliente'], 'totales' => ['total' => 0], 'sunat' => ['estado' => 'aceptado', 'codigo' => '0']]], 201);
+            }
+            if ($r->method() === 'GET' && $ruta === '/facturas') {
+                return Http::response(['estado' => 'exito', 'datos' => ['datos' => []]]);
             }
             if ($r->method() === 'POST' && $ruta === '/guias-remision') {
                 $this->recibidas[] = $r->data();
@@ -221,6 +234,23 @@ class GuiasTest extends TestCase
             'llegada_direccion' => 'AV LIMA 456', 'llegada_almacen_id' => null, 'comprobante_id' => null])->assertCreated();
         $this->guia([...$base, 'cod_traslado' => '01', 'tercero_id' => $this->cliente->id, 'llegada_ubigeo' => '150101', 'llegada_direccion' => 'AV LIMA'])
             ->assertUnprocessable()->assertJsonValidationErrors('operacion_id');
+    }
+
+    public function test_la_factura_declara_una_guia_emitida_antes(): void
+    {
+        $id = $this->guia()->assertCreated()->json('data.id');
+        $this->llamar('GET', "guias/{$id}")->assertJsonPath('data.sunat_estado', 'aceptado');
+        $this->llamar('GET', "ventas/guias?tercero_id={$this->cliente->id}")->assertOk()->assertJsonPath('data.0.numero', 'T001-1');
+
+        $venta = $this->vender(2, ['guias' => [$id]]);
+        $this->assertSame([['tipo_doc' => '09', 'nro_doc' => 'T001-1']], $this->facturas[0]['guias']);
+        $this->llamar('GET', "ventas/comprobantes/{$venta}")->assertOk()->assertJsonPath('data.guias.0.numero', 'T001-1')->assertJsonPath('data.guias.0.en_factura', true);
+        $this->llamar('GET', "ventas/guias?tercero_id={$this->cliente->id}")->assertOk()->assertJsonCount(0, 'data');
+
+        // Ya declarada: otra factura no la puede usar.
+        $this->venta(1, ['guias' => [$id]])->assertUnprocessable()->assertJsonValidationErrors('guias.0');
+        $this->assertArrayNotHasKey('guias', $this->facturas[1] ?? []);
+        $this->assertCount(1, $this->facturas);
     }
 
     public function test_reglas_de_emision(): void

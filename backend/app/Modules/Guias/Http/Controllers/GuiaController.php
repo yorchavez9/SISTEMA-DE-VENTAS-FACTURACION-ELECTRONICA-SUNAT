@@ -86,6 +86,16 @@ final class GuiaController extends Controller
         ]]);
     }
 
+    /** Guías de un cliente que una factura nueva puede declarar: por venta, sin venta y ya enviadas. */
+    public function disponibles(Request $request): JsonResponse
+    {
+        $terceroId = $request->validate(['tercero_id' => ['required', 'integer']])['tercero_id'];
+
+        return response()->json(['data' => Guia::query()->where('tercero_id', $terceroId)->whereNull('comprobante_id')
+            ->where('cod_traslado', Guia::VENTA)->whereIn('sunat_estado', [Guia::ENVIADO, Guia::ACEPTADO])->whereNotNull('correlativo')
+            ->orderByDesc('id')->limit(30)->get(['id', 'serie', 'correlativo', 'fecha_traslado', 'sunat_estado'])]);
+    }
+
     public function store(Request $request, RegistrarGuia $guias): JsonResponse
     {
         return response()->json(['data' => $guias->crear($this->validar($request), $request->user())->load('items')], 201);

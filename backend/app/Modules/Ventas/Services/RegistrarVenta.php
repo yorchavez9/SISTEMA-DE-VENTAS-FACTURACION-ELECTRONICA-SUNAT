@@ -7,6 +7,7 @@ use App\Models\Comprobante;
 use App\Models\Cotizacion;
 use App\Models\Empresa;
 use App\Models\EmpresaIntegracion;
+use App\Models\Guia;
 use App\Models\MovimientoInventario;
 use App\Models\Serie;
 use App\Models\User;
@@ -75,6 +76,7 @@ final class RegistrarVenta
             $c->items()->createMany($venta['items']);
             $c->cuotas()->createMany($venta['cuotas']);
             $this->aplicarAnticipos($c, $venta);
+            $this->declararGuias($c, $venta['guias'] ?? []);
             $this->ajustarStock($c, $venta, 'venta', $user->id);
             $this->tesoreria->ajustarCobro($c, $venta['pagos'] ?? [], 'venta', $user);
 
@@ -225,6 +227,7 @@ final class RegistrarVenta
             $this->ajustarStock($c, ['items' => [], 'controla_stock' => []], 'anulacion_venta', $user->id);
             $this->tesoreria->ajustarCobro($c, [], 'anulacion', $user);
             $c->update(['estado' => 'anulado', 'sunat_estado' => Comprobante::ANULADO, 'resumen_id' => null]);
+            $this->liberarGuias($c);
             activity('ventas')->performedOn($c)->log("Anulación de {$c->numero}".($c->tipo_comprobante === Comprobante::NOTA_VENTA ? '' : ' (no aceptado por SUNAT)'));
 
             return $c;
@@ -241,6 +244,7 @@ final class RegistrarVenta
             }
             $this->ajustarStock($c, ['items' => [], 'controla_stock' => []], 'anulacion_venta', $userId);
             $c->update(['estado' => 'anulado', 'sunat_estado' => Comprobante::ANULADO]);
+            $this->liberarGuias($c);
             activity('ventas')->performedOn($c)->log("Baja de {$c->numero} aceptada por SUNAT");
         }, 3);
     }
@@ -275,6 +279,31 @@ final class RegistrarVenta
     /**
      * Vuelve a comprobar el saldo con los anticipos bloqueados: dos ventas no aplican el mismo saldo.
      *
+     * @param  array<string, mixed>  $venta
+     */
+    private function declararGuias(Comprobante $c, array $ids): void
+    {
+        if ($ids === []) {
+            return;
+        }
+        $guias = Guia::query()->lockForUpdate()->whereIn('id', $ids)->get()->keyBy('id');
+        foreach ($ids as $n => $id) {
+            $g = $guias[$id] ?? null;
+            if ($g === null || $g->comprobante_id !== null || $g->cod_traslado !== Guia::VENTA || $g->tercero_id !== $c->tercero_id
+                || ! in_array($g->sunat_estado, [Guia::ENVIADO, Guia::ACEPTADO], true) || $g->correlativo === null) {
+                throw ValidationException::withMessages(["guias.{$n}" => 'La guía '.($g?->numero ?? $id).' no se puede declarar: debe ser de este cliente, por venta, sin otra venta y ya enviada a SUNAT.']);
+            }
+        }
+        Guia::query()->whereIn('id', $ids)->update(['comprobante_id' => $c->id, 'en_factura' => true]);
+    }
+
+    /** Las guías que declaraba una factura anulada quedan libres para otra. */
+    private function liberarGuias(Comprobante $c): void
+    {
+        Guia::query()->where('comprobante_id', $c->id)->where('en_factura', true)->update(['comprobante_id' => null, 'en_factura' => false]);
+    }
+
+    /**
      * @param  array<string, mixed>  $venta
      */
     private function aplicarAnticipos(Comprobante $c, array $venta): void
