@@ -29,6 +29,12 @@ const sireApi = {
 }
 
 type Credenciales = { sol_user: string; sol_pass: string; client_id: string; client_secret: string }
+const EJEMPLOS: Credenciales = {
+  sol_user: 'Ej.: USUARIO01',
+  sol_pass: 'Su clave SOL',
+  client_id: 'Ej.: 1a2b3c4d-…',
+  client_secret: 'Clave de la aplicación SIRE',
+}
 const VACIAS: Credenciales = { sol_user: '', sol_pass: '', client_id: '', client_secret: '' }
 
 /** SIRE, Registro de Compras Electrónico: trabaja contra SUNAT real con las credenciales de la empresa. */
@@ -116,7 +122,7 @@ function Activar({ onListo }: { onListo: () => void }) {
   const campo = (k: keyof Credenciales, label: string, tipo: 'text' | 'password', ayuda?: string) => (
     <Field data-invalid={!!errores[k]}>
       <FieldLabel htmlFor={`sire-${k}`}>{label}</FieldLabel>
-      <Input id={`sire-${k}`} type={tipo} autoComplete="off" value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} />
+      <Input placeholder={EJEMPLOS[k]} id={`sire-${k}`} type={tipo} autoComplete="off" value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} />
       {errores[k] ? <FieldDescription className="text-destructive">{errores[k]}</FieldDescription> : ayuda && <FieldDescription>{ayuda}</FieldDescription>}
     </Field>
   )

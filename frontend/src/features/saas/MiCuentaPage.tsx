@@ -142,7 +142,9 @@ function FilaEmpresa({ e }: { e: EmpresaCuenta }) {
       </TableCell>
       <TableCell>
         <div className="flex flex-wrap items-center gap-1">
-          <Badge variant={e.integracion === 'verificada' ? 'secondary' : e.integracion === 'error' ? 'destructive' : 'outline'}>{CONEXION[e.integracion]}</Badge>
+          <Badge variant={e.integracion === 'verificada' ? 'secondary' : e.integracion === 'error' ? 'destructive' : 'outline'}>
+            {CONEXION[e.integracion]}
+          </Badge>
           <span className="text-muted-foreground text-xs">{e.entorno === 'production' ? 'Producción' : 'Beta'}</span>
         </div>
       </TableCell>
@@ -224,7 +226,15 @@ function EliminarEmpresa({ e, onCerrar, onEliminada }: { e: EmpresaCuenta; onCer
         {!bloqueada && (
           <Field>
             <FieldLabel htmlFor="confirmar-ruc">Escriba {e.ruc} para confirmar</FieldLabel>
-            <Input id="confirmar-ruc" value={ruc} onChange={(v) => setRuc(v.target.value)} inputMode="numeric" autoComplete="off" autoFocus />
+            <Input
+              placeholder="Escriba el RUC para confirmar"
+              id="confirmar-ruc"
+              value={ruc}
+              onChange={(v) => setRuc(v.target.value)}
+              inputMode="numeric"
+              autoComplete="off"
+              autoFocus
+            />
           </Field>
         )}
         <DialogFooter>

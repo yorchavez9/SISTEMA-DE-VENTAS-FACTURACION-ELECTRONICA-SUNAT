@@ -102,17 +102,17 @@ export function UsuarioFormDialog({ abierto, onAbiertoChange, usuario }: Props) 
           <FieldGroup>
             <Field data-invalid={!!errores.name}>
               <FieldLabel htmlFor="name">Nombre</FieldLabel>
-              <Input id="name" {...form.register('name')} />
+              <Input placeholder="Nombres y apellidos" id="name" {...form.register('name')} />
               <FieldError errors={[errores.name]} />
             </Field>
             <Field data-invalid={!!errores.email}>
               <FieldLabel htmlFor="email">Correo</FieldLabel>
-              <Input id="email" type="email" autoComplete="off" {...form.register('email')} />
+              <Input placeholder="nombre@empresa.com" id="email" type="email" autoComplete="off" {...form.register('email')} />
               <FieldError errors={[errores.email]} />
             </Field>
             <Field data-invalid={!!errores.password}>
               <FieldLabel htmlFor="password">Contraseña</FieldLabel>
-              <Input id="password" type="password" autoComplete="new-password" {...form.register('password')} />
+              <Input placeholder="Mínimo 8 caracteres" id="password" type="password" autoComplete="new-password" {...form.register('password')} />
               {editando && <FieldDescription>Déjela vacía para no cambiarla.</FieldDescription>}
               <FieldError errors={[errores.password]} />
             </Field>

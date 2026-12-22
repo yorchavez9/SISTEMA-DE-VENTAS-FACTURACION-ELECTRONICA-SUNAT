@@ -84,7 +84,7 @@ export function RolFormPage() {
 
       <Field data-invalid={!!form.formState.errors.name} className="max-w-sm">
         <FieldLabel htmlFor="name">Nombre del rol</FieldLabel>
-        <Input id="name" {...form.register('name')} />
+        <Input placeholder="Ej.: Cajero" id="name" {...form.register('name')} />
         <FieldError errors={[form.formState.errors.name]} />
       </Field>
 

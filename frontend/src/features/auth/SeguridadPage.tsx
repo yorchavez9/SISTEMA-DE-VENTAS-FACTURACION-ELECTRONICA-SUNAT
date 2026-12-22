@@ -133,6 +133,7 @@ function ContrasenaDialog({ accion, onCerrar, onListo }: { accion: Accion; onCer
           <Field>
             <FieldLabel htmlFor="password-dos-pasos">Contraseña</FieldLabel>
             <Input
+              placeholder="Su contraseña actual"
               id="password-dos-pasos"
               type="password"
               autoComplete="current-password"
@@ -185,6 +186,7 @@ function ConfirmarDialog({ qr, onCerrar, onListo }: { qr: { qr: string; secreto:
           <Field>
             <FieldLabel htmlFor="confirmar-dos-pasos">Código</FieldLabel>
             <Input
+              placeholder="123456"
               id="confirmar-dos-pasos"
               inputMode="numeric"
               autoComplete="one-time-code"

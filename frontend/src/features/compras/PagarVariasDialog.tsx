@@ -40,7 +40,9 @@ export function PagarVariasDialog({ proveedor, inicial, onCerrar }: { proveedor:
   const filas = q.data?.data ?? []
   const valores: Record<number, string> = elegidas ?? Object.fromEntries(filas.filter((f) => f.id === inicial).map((f) => [f.id, f.saldo]))
   const items = Object.entries(valores).map(([id, imp]) => ({ id: Number(id), importe: imp.trim() }))
-  const invalidas = items.filter((i) => !importe.test(i.importe) || Number(i.importe) <= 0 || Number(i.importe) > Number(filas.find((f) => f.id === i.id)?.saldo ?? 0))
+  const invalidas = items.filter(
+    (i) => !importe.test(i.importe) || Number(i.importe) <= 0 || Number(i.importe) > Number(filas.find((f) => f.id === i.id)?.saldo ?? 0),
+  )
   const total = items.reduce((s, i) => s + (Number(i.importe) || 0), 0)
 
   const m = useMutation({
@@ -99,6 +101,7 @@ export function PagarVariasDialog({ proveedor, inicial, onCerrar }: { proveedor:
                     <Input
                       inputMode="decimal"
                       autoComplete="off"
+                      placeholder="0.00"
                       aria-label={`Importe a cancelar de ${f.numero}`}
                       disabled={!marcada}
                       value={valores[f.id] ?? ''}
@@ -127,7 +130,13 @@ export function PagarVariasDialog({ proveedor, inicial, onCerrar }: { proveedor:
               </div>
               <div className="grid gap-1.5">
                 <Label htmlFor="referencia">N.º de operación (opcional)</Label>
-                <Input id="referencia" maxLength={50} value={referencia} onChange={(e) => setReferencia(e.target.value)} />
+                <Input
+                  placeholder="Ej.: N.° de operación o cheque"
+                  id="referencia"
+                  maxLength={50}
+                  value={referencia}
+                  onChange={(e) => setReferencia(e.target.value)}
+                />
               </div>
               <div className="grid gap-1.5 sm:col-span-2">
                 <Label>Retención</Label>
@@ -147,7 +156,8 @@ export function PagarVariasDialog({ proveedor, inicial, onCerrar }: { proveedor:
               </div>
             </div>
             <p className="tabular-nums">
-              Se cancelan <strong>{formatMoneda(total)}</strong> de {items.length} {items.length === 1 ? 'factura' : 'facturas'}. Lo retenido se descuenta de lo que se entrega.
+              Se cancelan <strong>{formatMoneda(total)}</strong> de {items.length} {items.length === 1 ? 'factura' : 'facturas'}. Lo retenido se descuenta de lo
+              que se entrega.
             </p>
           </div>
         )}

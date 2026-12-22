@@ -72,7 +72,14 @@ export function PagarLiquidacionDialog({ l, onCerrar }: { l: LiquidacionDetalle;
           {metodo !== 'efectivo' && (
             <Field>
               <FieldLabel htmlFor="referencia-liquidacion">Referencia (opcional)</FieldLabel>
-              <Input id="referencia-liquidacion" maxLength={60} autoComplete="off" value={referencia} onChange={(e) => setReferencia(e.target.value)} />
+              <Input
+                placeholder="Ej.: N.° de operación o cheque"
+                id="referencia-liquidacion"
+                maxLength={60}
+                autoComplete="off"
+                value={referencia}
+                onChange={(e) => setReferencia(e.target.value)}
+              />
             </Field>
           )}
           <DialogFooter>
@@ -135,7 +142,13 @@ export function RevertirLiquidacionDialog({ l, onCerrar }: { l: LiquidacionDetal
           </Field>
           <Field>
             <FieldLabel htmlFor="motivo-reversion">Motivo</FieldLabel>
-            <Textarea id="motivo-reversion" maxLength={250} value={motivo} onChange={(e) => setMotivo(e.target.value)} />
+            <Textarea
+              placeholder="Explique por qué se revierte la liquidación"
+              id="motivo-reversion"
+              maxLength={250}
+              value={motivo}
+              onChange={(e) => setMotivo(e.target.value)}
+            />
           </Field>
           <DialogFooter>
             <Button type="submit" variant="destructive" disabled={m.isPending || motivo.trim().length < 5}>

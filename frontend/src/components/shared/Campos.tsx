@@ -1,4 +1,4 @@
-import { useState, type ComponentProps } from 'react'
+import { useState, type ComponentProps, type ReactNode } from 'react'
 import { EyeIcon, EyeOffIcon } from 'lucide-react'
 import { Controller, type Control, type FieldPath, type FieldValues } from 'react-hook-form'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -8,6 +8,7 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
+import { placeholderPara } from '@/lib/placeholder'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
 interface Base<T extends FieldValues> {
@@ -23,14 +24,22 @@ export interface Opcion {
   label: string
 }
 
+/**
+ * Campo de texto. Sin placeholder explícito usa uno por defecto según la etiqueta; con `icono` lo muestra al inicio,
+ * y una contraseña tiene botón para verla mientras se escribe.
+ */
 export function CampoTexto<T extends FieldValues>({
   control,
   name,
   label,
   descripcion,
   className,
+  icono,
   ...input
-}: Base<T> & Omit<ComponentProps<typeof Input>, 'name' | 'value' | 'onChange' | 'className'>) {
+}: Base<T> & { icono?: ReactNode } & Omit<ComponentProps<typeof Input>, 'name' | 'value' | 'onChange' | 'className'>) {
+  const [visible, setVisible] = useState(false)
+  const clave = input.type === 'password'
+  const placeholder = input.placeholder ?? placeholderPara(label, input.type, input.inputMode)
   return (
     <Controller
       control={control}
@@ -38,7 +47,34 @@ export function CampoTexto<T extends FieldValues>({
       render={({ field, fieldState }) => (
         <Field data-invalid={fieldState.invalid} className={className}>
           <FieldLabel htmlFor={name}>{label}</FieldLabel>
-          <Input {...input} {...field} id={name} value={field.value ?? ''} aria-invalid={fieldState.invalid} />
+          {icono || clave ? (
+            <InputGroup>
+              {icono && <InputGroupAddon>{icono}</InputGroupAddon>}
+              <InputGroupInput
+                {...input}
+                {...field}
+                id={name}
+                type={clave && visible ? 'text' : input.type}
+                placeholder={placeholder}
+                value={field.value ?? ''}
+                aria-invalid={fieldState.invalid}
+              />
+              {clave && (
+                <InputGroupAddon align="inline-end">
+                  <InputGroupButton
+                    size="icon-xs"
+                    aria-label={visible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                    aria-pressed={visible}
+                    onClick={() => setVisible((v) => !v)}
+                  >
+                    {visible ? <EyeOffIcon /> : <EyeIcon />}
+                  </InputGroupButton>
+                </InputGroupAddon>
+              )}
+            </InputGroup>
+          ) : (
+            <Input {...input} {...field} id={name} placeholder={placeholder} value={field.value ?? ''} aria-invalid={fieldState.invalid} />
+          )}
           {descripcion && <FieldDescription>{descripcion}</FieldDescription>}
           <FieldError errors={[fieldState.error]} />
         </Field>
@@ -65,13 +101,16 @@ export function CampoSelect<T extends FieldValues>({
       render={({ field, fieldState }) => (
         <Field data-invalid={fieldState.invalid} className={className}>
           <FieldLabel htmlFor={name}>{label}</FieldLabel>
-          <Select value={field.value ?? ''} onValueChange={(v) => {
+          <Select
+            value={field.value ?? ''}
+            onValueChange={(v) => {
               field.onChange(v)
               alCambiar?.(v)
             }}
-            disabled={disabled}>
+            disabled={disabled}
+          >
             <SelectTrigger id={name} className="w-full" aria-invalid={fieldState.invalid}>
-              <SelectValue placeholder="Seleccione" />
+              <SelectValue placeholder="Seleccione una opción" />
             </SelectTrigger>
             <SelectContent>
               {opciones.map((o) => (
@@ -141,7 +180,14 @@ export function CampoSwitch<T extends FieldValues>({ control, name, label, descr
             {descripcion && <FieldDescription>{descripcion}</FieldDescription>}
             <FieldError errors={[fieldState.error]} />
           </FieldContent>
-          <Switch id={name} checked={!!field.value} onCheckedChange={field.onChange} onBlur={field.onBlur} disabled={disabled} aria-invalid={fieldState.invalid} />
+          <Switch
+            id={name}
+            checked={!!field.value}
+            onCheckedChange={field.onChange}
+            onBlur={field.onBlur}
+            disabled={disabled}
+            aria-invalid={fieldState.invalid}
+          />
         </Field>
       )}
     />
@@ -149,14 +195,7 @@ export function CampoSwitch<T extends FieldValues>({ control, name, label, descr
 }
 
 /** Contraseñas, claves y tokens: ocultos por defecto, con botón para verlos mientras se escriben. */
-export function CampoSecreto<T extends FieldValues>({
-  control,
-  name,
-  label,
-  descripcion,
-  className,
-  placeholder,
-}: Base<T> & { placeholder?: string }) {
+export function CampoSecreto<T extends FieldValues>({ control, name, label, descripcion, className, placeholder }: Base<T> & { placeholder?: string }) {
   const [visible, setVisible] = useState(false)
   return (
     <Controller
@@ -173,7 +212,7 @@ export function CampoSecreto<T extends FieldValues>({
               type={visible ? 'text' : 'password'}
               autoComplete="new-password"
               spellCheck={false}
-              placeholder={placeholder}
+              placeholder={placeholder ?? '••••••••'}
               aria-invalid={fieldState.invalid}
             />
             <InputGroupAddon align="inline-end">

@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button'
 import { mensajeError } from '@/lib/errors'
 
 const volver = (
-  <Link to="/login" className="underline">
+  <Link to="/login" className="text-primary font-medium underline-offset-4 hover:underline">
     Volver al inicio de sesión
   </Link>
 )
@@ -40,7 +40,7 @@ export function OlvidePage() {
         </Alert>
       ) : (
         <form onSubmit={onSubmit} noValidate className="grid gap-4">
-          <CampoTexto control={form.control} name="email" label="Correo" type="email" autoComplete="username" />
+          <CampoTexto control={form.control} name="email" label="Correo" type="email" autoComplete="username" placeholder="nombre@empresa.com" />
           <Button type="submit" disabled={form.formState.isSubmitting}>
             {form.formState.isSubmitting && <Loader2Icon className="animate-spin" />}
             Enviar enlace
@@ -77,8 +77,22 @@ export function RestablecerPage() {
     <PublicShell titulo="Nueva contraseña" descripcion={email} pie={volver}>
       {token && email ? (
         <form onSubmit={onSubmit} noValidate className="grid gap-4">
-          <CampoTexto control={form.control} name="password" label="Contraseña nueva" type="password" autoComplete="new-password" />
-          <CampoTexto control={form.control} name="confirmacion" label="Repita la contraseña" type="password" autoComplete="new-password" />
+          <CampoTexto
+            control={form.control}
+            name="password"
+            label="Contraseña nueva"
+            type="password"
+            autoComplete="new-password"
+            placeholder="Cree una contraseña"
+          />
+          <CampoTexto
+            control={form.control}
+            name="confirmacion"
+            label="Repita la contraseña"
+            type="password"
+            autoComplete="new-password"
+            placeholder="Escríbala otra vez"
+          />
           <Button type="submit" disabled={form.formState.isSubmitting}>
             {form.formState.isSubmitting && <Loader2Icon className="animate-spin" />}
             Cambiar contraseña

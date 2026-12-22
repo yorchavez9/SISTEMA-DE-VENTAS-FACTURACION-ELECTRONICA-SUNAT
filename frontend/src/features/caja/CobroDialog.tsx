@@ -23,7 +23,13 @@ interface Props {
   onCerrar: () => void
 }
 
-const ICONOS: Record<Metodo, LucideIcon> = { efectivo: BanknoteIcon, tarjeta: CreditCardIcon, yape: SmartphoneIcon, plin: SmartphoneIcon, transferencia: LandmarkIcon }
+const ICONOS: Record<Metodo, LucideIcon> = {
+  efectivo: BanknoteIcon,
+  tarjeta: CreditCardIcon,
+  yape: SmartphoneIcon,
+  plin: SmartphoneIcon,
+  transferencia: LandmarkIcon,
+}
 
 function IconoMetodo({ metodo }: { metodo: Metodo }) {
   const Icono = ICONOS[metodo]
@@ -42,9 +48,7 @@ const texto = (c: number) => (c / 100).toFixed(2)
 /** Cobro con uno o varios medios de pago. El vuelto solo sale del efectivo. */
 export function CobroDialog({ titulo, descripcion, total, iniciales, textoConfirmar, onConfirmar, onCerrar }: Props) {
   const [filas, setFilas] = useState<Fila[]>(() =>
-    iniciales?.length
-      ? iniciales.map((p) => ({ ...p, referencia: p.referencia ?? '' }))
-      : [{ metodo: 'efectivo', monto: total.toFixed(2), referencia: '' }],
+    iniciales?.length ? iniciales.map((p) => ({ ...p, referencia: p.referencia ?? '' })) : [{ metodo: 'efectivo', monto: total.toFixed(2), referencia: '' }],
   )
   const [enviando, setEnviando] = useState(false)
 
@@ -106,6 +110,7 @@ export function CobroDialog({ titulo, descripcion, total, iniciales, textoConfir
               <Label htmlFor={`pago-${f.metodo}`}>{f.metodo === 'efectivo' ? 'Efectivo recibido' : METODOS[f.metodo]}</Label>
               <div className="flex gap-2">
                 <Input
+                  placeholder="0.00"
                   id={`pago-${f.metodo}`}
                   value={f.monto}
                   inputMode="decimal"
@@ -138,7 +143,13 @@ export function CobroDialog({ titulo, descripcion, total, iniciales, textoConfir
               {f.metodo === 'efectivo' && (
                 <div className="flex flex-wrap gap-1.5">
                   {sugeridos(filas.length === 1 ? debe : Math.max(debe - (suma - (Number.isNaN(montos[i]) ? 0 : montos[i])), 0)).map((m, j) => (
-                    <Button key={m} type="button" size="sm" variant={centimos(f.monto) === m ? 'secondary' : 'outline'} onClick={() => cambiar(i, { monto: texto(m) })}>
+                    <Button
+                      key={m}
+                      type="button"
+                      size="sm"
+                      variant={centimos(f.monto) === m ? 'secondary' : 'outline'}
+                      onClick={() => cambiar(i, { monto: texto(m) })}
+                    >
                       {j === 0 ? 'Exacto' : formatMoneda(m / 100)}
                     </Button>
                   ))}
@@ -158,9 +169,7 @@ export function CobroDialog({ titulo, descripcion, total, iniciales, textoConfir
                     // Si lo anterior ya cubre el total, el nuevo medio lo reemplaza; si no, toma lo que falta.
                     setFilas((fs) => {
                       const fila = { metodo: m, referencia: '' }
-                      return vuelto === 0 && fs.length === 1
-                        ? [{ ...fila, monto: texto(debe) }]
-                        : [...fs, { ...fila, monto: vuelto < 0 ? texto(-vuelto) : '' }]
+                      return vuelto === 0 && fs.length === 1 ? [{ ...fila, monto: texto(debe) }] : [...fs, { ...fila, monto: vuelto < 0 ? texto(-vuelto) : '' }]
                     })
                   }
                 >

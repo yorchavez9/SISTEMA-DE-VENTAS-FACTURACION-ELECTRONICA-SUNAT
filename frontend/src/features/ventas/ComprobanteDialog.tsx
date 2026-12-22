@@ -9,7 +9,26 @@ import { BajaDialog } from './BajaDialog'
 import { ConvertirDialog } from './ConvertirDialog'
 import { DevolucionDialog, NotaCreditoDialog } from './NotaCreditoDialog'
 import { NotaDebitoDialog } from './NotaDebitoDialog'
-import { abrirPdf, BOLETA, FACTURA, cobradoPorMetodo, corregible, enCurso, enPlazoDeBaja, ESTADOS_SUNAT, guardarArchivo, NOTA_CREDITO, NOTA_DEBITO, NOTA_VENTA, noAceptado, resumenEnCurso, TIPOS_COMPROBANTE, ventasApi, ventasKeys, type Comprobante } from './api'
+import {
+  abrirPdf,
+  BOLETA,
+  FACTURA,
+  cobradoPorMetodo,
+  corregible,
+  enCurso,
+  enPlazoDeBaja,
+  ESTADOS_SUNAT,
+  guardarArchivo,
+  NOTA_CREDITO,
+  NOTA_DEBITO,
+  NOTA_VENTA,
+  noAceptado,
+  resumenEnCurso,
+  TIPOS_COMPROBANTE,
+  ventasApi,
+  ventasKeys,
+  type Comprobante,
+} from './api'
 import { ResumenTotales } from './ResumenTotales'
 import { cajaKeys, METODOS } from '@/features/caja/api'
 import { useSesion } from '@/features/auth/sesion-context'
@@ -109,7 +128,12 @@ function Detalle({ c }: { c: Comprobante }) {
   const deResumen = c.envio_modo === 'resumen' || !!c.resumen
   const diferencia = c.api_total !== null && Number(c.api_total) !== Number(c.total)
   const notaVenta = c.tipo_comprobante === NOTA_VENTA && c.estado === 'emitido'
-  const enviable = c.sunat_estado !== 'interno' && c.estado === 'emitido' && c.sunat_estado !== 'aceptado' && c.sunat_estado !== 'anulado' && !(c.sunat_estado === 'pendiente' && c.resumen && resumenEnCurso(c.resumen))
+  const enviable =
+    c.sunat_estado !== 'interno' &&
+    c.estado === 'emitido' &&
+    c.sunat_estado !== 'aceptado' &&
+    c.sunat_estado !== 'anulado' &&
+    !(c.sunat_estado === 'pendiente' && c.resumen && resumenEnCurso(c.resumen))
   const boletaEnEspera = enviable && c.tipo_comprobante === BOLETA && c.sunat_estado === 'pendiente' && c.envio_modo !== 'individual'
   const esNota = c.tipo_comprobante === NOTA_CREDITO || c.tipo_comprobante === NOTA_DEBITO
   const notas = c.notas?.filter((n) => n.estado === 'emitido') ?? []
@@ -154,7 +178,9 @@ function Detalle({ c }: { c: Comprobante }) {
       {c.estado === 'anulado' && porDevolver.length > 0 && (
         <Alert>
           <AlertTitle>Falta devolver el dinero</AlertTitle>
-          <AlertDescription>{porDevolver.map((p) => `${METODOS[p.metodo]} ${formatMoneda(p.monto)}`).join(' · ')}. Saldrá de su turno de caja.</AlertDescription>
+          <AlertDescription>
+            {porDevolver.map((p) => `${METODOS[p.metodo]} ${formatMoneda(p.monto)}`).join(' · ')}. Saldrá de su turno de caja.
+          </AlertDescription>
         </Alert>
       )}
       {aceptado && notas.length === 0 && !enPlazoDeBaja(c) && puede('facturacion.bajas') && (
@@ -164,7 +190,8 @@ function Detalle({ c }: { c: Comprobante }) {
         <Alert variant="destructive">
           <AlertTitle>El total no coincide con la API</AlertTitle>
           <AlertDescription>
-            Aquí es {formatMoneda(c.total, c.moneda)} y en la API {formatMoneda(c.api_total ?? 0, c.moneda)}. Avise al soporte del sistema antes de seguir emitiendo.
+            Aquí es {formatMoneda(c.total, c.moneda)} y en la API {formatMoneda(c.api_total ?? 0, c.moneda)}. Avise al soporte del sistema antes de seguir
+            emitiendo.
           </AlertDescription>
         </Alert>
       )}
@@ -178,23 +205,25 @@ function Detalle({ c }: { c: Comprobante }) {
             </Link>
           </Button>
         )}
-        {(c.tipo_comprobante === FACTURA || c.tipo_comprobante === BOLETA) && c.tercero_id !== null && c.estado === 'emitido' && !['rechazado', 'anulado'].includes(c.sunat_estado) && puede('guias.crear') && (
-          <Button size="sm" variant="outline" asChild>
-            <Link to={`/ventas/guias/nueva?venta=${c.id}`}>
-              <TruckIcon />
-              Guía de remisión
-            </Link>
-          </Button>
-        )}
+        {(c.tipo_comprobante === FACTURA || c.tipo_comprobante === BOLETA) &&
+          c.tercero_id !== null &&
+          c.estado === 'emitido' &&
+          !['rechazado', 'anulado'].includes(c.sunat_estado) &&
+          puede('guias.crear') && (
+            <Button size="sm" variant="outline" asChild>
+              <Link to={`/ventas/guias/nueva?venta=${c.id}`}>
+                <TruckIcon />
+                Guía de remisión
+              </Link>
+            </Button>
+          )}
         {notaVenta && puede('ventas.crear') && (
           <Button size="sm" onClick={() => setAbierto('convertir')}>
             Convertir en boleta o factura
           </Button>
         )}
         {abierto === 'convertir' && <ConvertirDialog c={c} onCerrar={() => setAbierto(null)} />}
-        {c.api_id !== null && c.estado === 'emitido' && !['rechazado', 'anulado'].includes(c.sunat_estado) && (
-          <CorreoDialog c={c} />
-        )}
+        {c.api_id !== null && c.estado === 'emitido' && !['rechazado', 'anulado'].includes(c.sunat_estado) && <CorreoDialog c={c} />}
         {c.api_id !== null && (
           <>
             <Button size="sm" variant="outline" disabled={!!descargando} onClick={() => verPdf('a4')}>
@@ -340,8 +369,8 @@ function Detalle({ c }: { c: Comprobante }) {
         {(c.guias ?? []).filter((g) => g.sunat_estado !== 'descartado').length > 0 && (
           <p className="mt-1">
             {c.guias!.some((g) => g.en_factura) ? 'Guías de remisión: ' : 'Despachada con las guías '}
-            {c.guias!
-              .filter((g) => g.sunat_estado !== 'descartado')
+            {c
+              .guias!.filter((g) => g.sunat_estado !== 'descartado')
               .map((g, i) => (
                 <span key={g.id}>
                   {i > 0 && ', '}
@@ -385,7 +414,9 @@ function Detalle({ c }: { c: Comprobante }) {
               <TableRow key={i.id}>
                 <TableCell className="whitespace-normal">
                   {i.descripcion} <span className="text-muted-foreground font-mono text-xs">{i.codigo}</span>
-                  {Number(i.descuento) > 0 && <span className="text-muted-foreground block text-xs">Descuento {formatMoneda(i.descuento, c.moneda)} sin IGV</span>}
+                  {Number(i.descuento) > 0 && (
+                    <span className="text-muted-foreground block text-xs">Descuento {formatMoneda(i.descuento, c.moneda)} sin IGV</span>
+                  )}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">
                   {formatCantidad(i.cantidad)} {i.unidad}
@@ -467,7 +498,15 @@ function CorreoDialog({ c }: { c: Comprobante }) {
           >
             <Field>
               <FieldLabel htmlFor="correo-comprobante">Correo</FieldLabel>
-              <Input id="correo-comprobante" type="email" autoComplete="off" required value={email} onChange={(e) => setEmail(e.target.value)} />
+              <Input
+                placeholder="cliente@correo.com"
+                id="correo-comprobante"
+                type="email"
+                autoComplete="off"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
               {!c.cliente_email && c.tercero_id !== null && <FieldDescription>El cliente no tiene correo en su ficha.</FieldDescription>}
             </Field>
             <Button type="submit" disabled={m.isPending || email.trim() === ''}>

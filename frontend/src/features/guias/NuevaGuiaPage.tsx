@@ -595,7 +595,7 @@ function Cantidad({ control, n, unidad }: { control: Control<Form>; n: number; u
   return (
     <Field data-invalid={fieldState.invalid} className="w-32 gap-1">
       <div className="flex items-center gap-2">
-        <Input {...field} aria-label="Cantidad" inputMode="decimal" className="text-right tabular-nums" aria-invalid={fieldState.invalid} />
+        <Input {...field} placeholder="0" aria-label="Cantidad" inputMode="decimal" className="text-right tabular-nums" aria-invalid={fieldState.invalid} />
         <span className="text-muted-foreground w-8 text-xs">{unidad}</span>
       </div>
       <FieldError errors={[fieldState.error]} />

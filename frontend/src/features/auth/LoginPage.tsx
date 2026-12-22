@@ -3,14 +3,14 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
-import { Loader2Icon } from 'lucide-react'
+import { ArrowRightIcon, Loader2Icon, LockIcon, MailIcon } from 'lucide-react'
 import { SegundoPaso } from './SegundoPaso'
 import { PublicShell } from './PublicShell'
 import { useSesion } from './sesion-context'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
-import { Input } from '@/components/ui/input'
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { CampoTexto } from '@/components/shared/Campos'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { aplicarErroresValidacion, mensajeError } from '@/lib/errors'
 
@@ -53,13 +53,13 @@ export function LoginPage() {
 
   return (
     <PublicShell
-      titulo="Iniciar sesión"
-      descripcion="Ingrese con su correo y contraseña"
+      titulo="Bienvenido de nuevo"
+      descripcion="Ingrese con su correo y contraseña para continuar."
       pie={
         <>
-          ¿No tiene cuenta?{' '}
-          <Link to="/registro" className="underline">
-            Pruebe gratis
+          ¿Aún no tiene cuenta?{' '}
+          <Link to="/registro" className="text-primary font-medium underline-offset-4 hover:underline">
+            Pruébelo gratis
           </Link>
         </>
       }
@@ -76,31 +76,41 @@ export function LoginPage() {
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           )}
-          <Field data-invalid={!!form.formState.errors.email}>
-            <FieldLabel htmlFor="email">Correo</FieldLabel>
-            <Input id="email" type="email" autoComplete="username" autoFocus {...form.register('email')} />
-            <FieldError errors={[form.formState.errors.email]} />
-          </Field>
-          <Field data-invalid={!!form.formState.errors.password}>
-            <FieldLabel htmlFor="password">Contraseña</FieldLabel>
-            <Input id="password" type="password" autoComplete="current-password" {...form.register('password')} />
-            <FieldError errors={[form.formState.errors.password]} />
-          </Field>
-          <Field orientation="horizontal">
-            <Checkbox
-              id="remember"
-              checked={form.watch('remember')}
-              onCheckedChange={(v) => form.setValue('remember', v === true)}
-            />
-            <FieldLabel htmlFor="remember" className="font-normal">Mantener la sesión iniciada</FieldLabel>
-          </Field>
-          <Button type="submit" disabled={form.formState.isSubmitting}>
-            {form.formState.isSubmitting && <Loader2Icon className="animate-spin" />}
+          <CampoTexto
+            control={form.control}
+            name="email"
+            label="Correo"
+            type="email"
+            autoComplete="username"
+            autoFocus
+            placeholder="nombre@empresa.com"
+            icono={<MailIcon />}
+          />
+          <CampoTexto
+            control={form.control}
+            name="password"
+            label="Contraseña"
+            type="password"
+            autoComplete="current-password"
+            placeholder="Su contraseña"
+            icono={<LockIcon />}
+          />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Field orientation="horizontal" className="w-auto">
+              <Checkbox id="remember" checked={form.watch('remember')} onCheckedChange={(v) => form.setValue('remember', v === true)} />
+              <FieldLabel htmlFor="remember" className="font-normal">
+                Mantener la sesión iniciada
+              </FieldLabel>
+            </Field>
+            <Link to="/olvide" className="text-primary text-sm font-medium underline-offset-4 hover:underline">
+              ¿Olvidó su contraseña?
+            </Link>
+          </div>
+          <Button type="submit" size="lg" className="w-full" disabled={form.formState.isSubmitting}>
+            {form.formState.isSubmitting ? <Loader2Icon className="animate-spin" /> : null}
             Ingresar
+            {!form.formState.isSubmitting && <ArrowRightIcon />}
           </Button>
-          <Link to="/olvide" className="text-center text-sm underline">
-            ¿Olvidó su contraseña?
-          </Link>
         </FieldGroup>
       </form>
     </PublicShell>

@@ -46,6 +46,7 @@ export function SegundoPaso({ onListo, onVolver }: { onListo: () => void; onVolv
           <Field>
             <FieldLabel htmlFor="codigo-dos-pasos">{recuperacion ? 'Código de recuperación' : 'Código'}</FieldLabel>
             <Input
+              placeholder={recuperacion ? 'Código de recuperación' : '123456'}
               id="codigo-dos-pasos"
               key={String(recuperacion)}
               autoFocus

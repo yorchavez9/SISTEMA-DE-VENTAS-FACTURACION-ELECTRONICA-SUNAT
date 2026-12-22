@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { Link, Navigate } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Loader2Icon } from 'lucide-react'
+import { ArrowRightIcon, Building2Icon, HashIcon, Loader2Icon, LockIcon, MailIcon, UserIcon } from 'lucide-react'
 import { obtenerPlanes } from './api'
 import { PublicShell } from './PublicShell'
 import { passwordSchema } from './schemas'
@@ -48,13 +48,13 @@ export function RegistroPage() {
 
   return (
     <PublicShell
-      titulo="Crear cuenta"
+      titulo="Cree su cuenta"
       descripcion={planes.data ? `Pruebe ${planes.data.dias_prueba} días gratis, sin tarjeta.` : 'Pruebe el sistema gratis.'}
       ancho="max-w-xl"
       pie={
         <>
           ¿Ya tiene cuenta?{' '}
-          <Link to="/login" className="underline">
+          <Link to="/login" className="text-primary font-medium underline-offset-4 hover:underline">
             Inicie sesión
           </Link>
         </>
@@ -66,11 +66,34 @@ export function RegistroPage() {
             <AlertDescription>{mensajeError(planes.error)}</AlertDescription>
           </Alert>
         )}
-        <CampoTexto control={control} name="name" label="Su nombre" autoComplete="name" className="sm:col-span-2" />
-        <CampoTexto control={control} name="email" label="Correo" type="email" autoComplete="username" />
-        <CampoTexto control={control} name="password" label="Contraseña" type="password" autoComplete="new-password" />
-        <CampoTexto control={control} name="ruc" label="RUC de la empresa" inputMode="numeric" maxLength={11} />
-        <CampoTexto control={control} name="razon_social" label="Razón social" autoComplete="organization" />
+        <CampoTexto
+          control={control}
+          name="name"
+          label="Su nombre"
+          autoComplete="name"
+          placeholder="Nombres y apellidos"
+          icono={<UserIcon />}
+          className="sm:col-span-2"
+        />
+        <CampoTexto control={control} name="email" label="Correo" type="email" autoComplete="username" placeholder="nombre@empresa.com" icono={<MailIcon />} />
+        <CampoTexto
+          control={control}
+          name="password"
+          label="Contraseña"
+          type="password"
+          autoComplete="new-password"
+          placeholder="Cree una contraseña"
+          icono={<LockIcon />}
+        />
+        <CampoTexto control={control} name="ruc" label="RUC de la empresa" inputMode="numeric" maxLength={11} placeholder="11 dígitos" icono={<HashIcon />} />
+        <CampoTexto
+          control={control}
+          name="razon_social"
+          label="Razón social"
+          autoComplete="organization"
+          placeholder="Como figura en SUNAT"
+          icono={<Building2Icon />}
+        />
         <CampoSelect
           control={control}
           name="plan_id"
@@ -82,9 +105,10 @@ export function RegistroPage() {
             `Empresas: ${formatLimite(plan.max_empresas)} · Usuarios: ${formatLimite(plan.max_usuarios)} · Sucursales por empresa: ${formatLimite(plan.max_sucursales)} · Comprobantes al mes: ${formatLimite(plan.max_comprobantes_mes)}`
           }
         />
-        <Button type="submit" className="sm:col-span-2" disabled={form.formState.isSubmitting}>
+        <Button type="submit" size="lg" className="w-full sm:col-span-2" disabled={form.formState.isSubmitting}>
           {form.formState.isSubmitting && <Loader2Icon className="animate-spin" />}
           Crear cuenta
+          {!form.formState.isSubmitting && <ArrowRightIcon />}
         </Button>
       </form>
     </PublicShell>

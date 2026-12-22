@@ -151,15 +151,18 @@
 /* Campos (input, select, textarea, grupos): relleno suave sin bordes; el foco y el error solo tiñen el borde. */
 @utility field-control {
     border: 1px solid transparent;
-    background-color: var(--input);
+    --campo-bg: var(--input);
+    background-color: var(--campo-bg);
     outline: none;
     transition: background-color 150ms, border-color 150ms;
     &:hover:not(:disabled, :focus-visible, :focus-within) {
-        background-color: var(--input-hover);
+        --campo-bg: var(--input-hover);
+        background-color: var(--campo-bg);
     }
     &:focus-visible,
     &:has([data-slot=input-group-control]:focus-visible) {
-        background-color: var(--background);
+        --campo-bg: var(--background);
+        background-color: var(--campo-bg);
         border-color: color-mix(in oklch, var(--primary) 45%, transparent);
     }
     &[aria-invalid=true],
@@ -224,5 +227,19 @@
   scrollbar-width: none;
   &::-webkit-scrollbar {
     display: none;
+  }
+}
+
+/* El autocompletado del navegador no pinta el campo con su propio color: conserva el fondo y el texto del tema. */
+@layer base {
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus {
+    -webkit-text-fill-color: var(--foreground);
+    caret-color: var(--foreground);
+    /* Chrome pinta su color de relleno debajo: se cubre con el color del campo (--campo-bg sobre el fondo). */
+    box-shadow:
+      inset 0 0 0 1000px var(--campo-bg, var(--background)),
+      inset 0 0 0 1000px var(--background) !important;
   }
 }

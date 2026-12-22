@@ -109,7 +109,11 @@ export function Carrito({ v, conNota, onCobrar, onNuevoCliente, onVaciar, classN
           <Skeleton className="h-16" />
         ) : null}
         {v.sinRuc && v.lineas.length > 0 && <p className="text-destructive text-sm">La factura necesita un cliente con RUC.</p>}
-        {v.tc && v.listo && <p className="text-muted-foreground text-xs tabular-nums">Se cobra {formatMoneda(v.aCobrar)} al tipo de cambio {v.tc}</p>}
+        {v.tc && v.listo && (
+          <p className="text-muted-foreground text-xs tabular-nums">
+            Se cobra {formatMoneda(v.aCobrar)} al tipo de cambio {v.tc}
+          </p>
+        )}
         <Button size="lg" className="h-14 justify-between rounded-xl px-5 text-base" disabled={!v.listo} onClick={onCobrar}>
           <span className="flex items-center gap-2">
             Cobrar
@@ -162,7 +166,11 @@ function Comprobante({ v, conNota }: { v: VentaPos; conNota: boolean }) {
               {o.almacenes.length > 1 && (
                 <div className="grid gap-1.5">
                   <Label>Almacén</Label>
-                  <Opciones valor={String(v.almacenId)} alCambiar={(x) => v.setAlmacenId(Number(x))} opciones={o.almacenes.map((a) => [String(a.id), a.nombre])} />
+                  <Opciones
+                    valor={String(v.almacenId)}
+                    alCambiar={(x) => v.setAlmacenId(Number(x))}
+                    opciones={o.almacenes.map((a) => [String(a.id), a.nombre])}
+                  />
                   <p className="text-muted-foreground text-xs">Al cambiarlo se vacía el carrito.</p>
                 </div>
               )}
@@ -259,7 +267,11 @@ function LineaCarrito({
       <FotoProducto url={p.imagen_url} nombre={p.nombre} className="row-span-2 size-11 rounded-lg" />
       <div className="grid min-w-0">
         <span className="truncate text-sm font-medium">{p.nombre}</span>
-        <button type="button" onClick={onEditar} className="focus-ring text-muted-foreground hover:text-foreground flex w-fit items-center gap-1 rounded text-xs tabular-nums">
+        <button
+          type="button"
+          onClick={onEditar}
+          className="focus-ring text-muted-foreground hover:text-foreground flex w-fit items-center gap-1 rounded text-xs tabular-nums"
+        >
           {formatMoneda(v.precioDeLinea(l), v.moneda)} / {unidad(p.unidad)}
           {editado && <span className="text-primary">· editado</span>}
           <PencilIcon className="size-3" />
@@ -279,6 +291,7 @@ function LineaCarrito({
             {Number(l.cantidad) <= 1 ? <Trash2Icon /> : <MinusIcon />}
           </Button>
           <Input
+            placeholder="0"
             className="h-8 w-14 border-0 bg-transparent px-1 text-center tabular-nums shadow-none dark:bg-transparent"
             inputMode="decimal"
             autoComplete="off"
