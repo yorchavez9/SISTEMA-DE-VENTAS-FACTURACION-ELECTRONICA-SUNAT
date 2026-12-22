@@ -25,7 +25,7 @@ function Marca({ claro = false }: { claro?: boolean }) {
       <div
         className={cn(
           'relative flex size-9 items-center justify-center overflow-hidden rounded-xl shadow-lg',
-          claro ? 'bg-white/15 ring-1 ring-white/30 backdrop-blur' : 'bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-indigo-500/30',
+          claro ? 'bg-white/15 ring-1 ring-white/30 backdrop-blur' : 'bg-primary-solid text-primary-foreground',
         )}
       >
         <ReceiptTextIcon className="size-5" />
@@ -44,10 +44,7 @@ function PalabraRotativa() {
     return () => clearInterval(t)
   }, [])
   return (
-    <span
-      key={i}
-      className="animate-palabra inline-block bg-gradient-to-r from-white via-indigo-100 to-fuchsia-200 bg-clip-text text-transparent motion-reduce:animate-none"
-    >
+    <span key={i} className="animate-palabra inline-block text-amber-300 motion-reduce:animate-none">
       {PALABRAS[i]}
     </span>
   )
@@ -93,7 +90,7 @@ function Ilustracion() {
           {barras.map((h, i) => (
             <div
               key={i}
-              className="animate-crecer flex-1 origin-bottom rounded-t-[4px] bg-gradient-to-t from-indigo-300/60 to-fuchsia-200/90 motion-reduce:animate-none"
+              className="animate-crecer flex-1 origin-bottom rounded-t-[4px] bg-white/80 motion-reduce:animate-none"
               style={{ height: `${h}%`, animationDelay: `${0.25 + i * 0.08}s` } as CSSProperties}
             />
           ))}
@@ -197,14 +194,12 @@ export function PublicShell({
 }) {
   return (
     <div className="bg-background grid min-h-svh lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <aside className="relative hidden overflow-hidden lg:sticky lg:top-0 lg:h-svh bg-[#140f3d] p-10 text-white lg:flex lg:flex-col lg:justify-between lg:gap-10 xl:p-14">
-        {/* Aurora: tres brillos que se desplazan lentamente, una retícula y un velo. */}
-        <div aria-hidden className="pointer-events-none absolute inset-0">
-          <div className="animate-aurora absolute -top-1/4 -left-1/4 size-[70%] rounded-full bg-indigo-500/50 blur-[110px] motion-reduce:animate-none" />
-          <div className="animate-aurora absolute top-1/3 -right-1/4 size-[65%] rounded-full bg-fuchsia-500/35 blur-[120px] [animation-delay:-6s] motion-reduce:animate-none" />
-          <div className="animate-aurora absolute -bottom-1/3 left-1/4 size-[60%] rounded-full bg-sky-400/30 blur-[120px] [animation-delay:-12s] motion-reduce:animate-none" />
-          <div className="absolute inset-0 bg-[linear-gradient(to_right,rgb(255_255_255/0.06)_1px,transparent_1px),linear-gradient(to_bottom,rgb(255_255_255/0.06)_1px,transparent_1px)] [mask-image:radial-gradient(ellipse_at_center,black_20%,transparent_75%)] bg-[size:48px_48px]" />
-        </div>
+      <aside className="relative hidden overflow-hidden lg:sticky lg:top-0 lg:h-svh bg-primary-solid p-10 text-white lg:flex lg:flex-col lg:justify-between lg:gap-10 xl:p-14">
+        {/* Retícula fina sobre el color sólido. */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,rgb(255_255_255/0.07)_1px,transparent_1px),linear-gradient(to_bottom,rgb(255_255_255/0.07)_1px,transparent_1px)] bg-[size:48px_48px]"
+        />
 
         <div className="relative">
           <Marca claro />
@@ -240,13 +235,6 @@ export function PublicShell({
       </aside>
 
       <main className="relative flex min-h-svh flex-col overflow-hidden px-6 py-6 sm:px-10">
-        {/* Fondo suave del lado del formulario */}
-        <div aria-hidden className="pointer-events-none absolute inset-0">
-          <div className="absolute -top-40 -right-40 size-96 rounded-full bg-indigo-500/10 blur-3xl" />
-          <div className="absolute -bottom-40 -left-40 size-96 rounded-full bg-fuchsia-500/10 blur-3xl" />
-          <div className="absolute inset-0 [background-image:radial-gradient(var(--border)_1px,transparent_1px)] [mask-image:radial-gradient(ellipse_at_center,transparent_45%,black_95%)] [background-size:22px_22px] opacity-50" />
-        </div>
-
         <div className="relative flex items-center justify-between">
           <div className="lg:invisible">
             <Marca />
@@ -279,24 +267,15 @@ export function PublicShell({
   )
 }
 
-/** Botón principal con degradado, un brillo que lo recorre y la flecha que avanza al pasar el puntero. */
+/** Botón principal: color sólido, se eleva un poco y la flecha avanza al pasar el puntero. */
 export function BotonEnviar({ cargando, children, className }: { cargando: boolean; children: ReactNode; className?: string }) {
   return (
     <Button
       type="submit"
       size="lg"
       disabled={cargando}
-      className={cn(
-        'group relative h-11 w-full overflow-hidden bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-600 bg-[length:200%_100%] text-base text-white shadow-lg shadow-indigo-600/25 transition-all duration-500 hover:-translate-y-px hover:bg-right hover:shadow-xl hover:shadow-indigo-600/35 active:translate-y-0',
-        className,
-      )}
+      className={cn('group h-11 w-full text-base shadow-md transition-all hover:-translate-y-px hover:shadow-lg active:translate-y-0', className)}
     >
-      {!cargando && (
-        <span
-          aria-hidden
-          className="animate-brillo pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/30 to-transparent motion-reduce:hidden"
-        />
-      )}
       {cargando && <Loader2Icon className="animate-spin" />}
       {children}
       {!cargando && <ArrowRightIcon className="transition-transform group-hover:translate-x-1" />}
