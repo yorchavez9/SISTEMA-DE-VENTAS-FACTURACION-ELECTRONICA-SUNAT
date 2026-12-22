@@ -46,7 +46,6 @@ const FIGURAS: { icono: LucideIcon; clase: string; retraso: string }[] = [
 function Fondo() {
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-      <div className="absolute inset-0 bg-[linear-gradient(to_right,var(--border)_1px,transparent_1px),linear-gradient(to_bottom,var(--border)_1px,transparent_1px)] bg-[size:56px_56px] opacity-40" />
       {FIGURAS.map(({ icono: Icono, clase, retraso }, i) => (
         <div key={i} className={cn('absolute hidden md:block', clase)}>
           <Icono strokeWidth={1} className="animate-flotar size-full text-foreground/[0.05] motion-reduce:animate-none" style={{ animationDelay: retraso }} />
@@ -69,8 +68,7 @@ export function Aparecer({ orden = 0, className, children }: { orden?: number; c
 }
 
 /**
- * Marco de las páginas sin sesión (login, registro, contraseña): fondo del tema (claro u oscuro) con una retícula y
- * figuras tenues, y el formulario centrado en una tarjeta.
+ * Marco de las páginas sin sesión (login, registro, contraseña): fondo del tema (claro u oscuro) con figuras tenues, y el formulario centrado en una tarjeta.
  */
 export function PublicShell({
   titulo,
