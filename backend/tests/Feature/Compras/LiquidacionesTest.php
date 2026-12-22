@@ -1,0 +1,190 @@
+<?php
+
+namespace Tests\Feature\Compras;
+
+use App\Core\Tenancy\EmpresaContext;
+use App\Models\Almacen;
+use App\Models\Empresa;
+use App\Models\EmpresaIntegracion;
+use App\Models\LiquidacionCompra;
+use App\Models\Producto;
+use App\Models\Serie;
+use App\Models\Stock;
+use App\Models\Tercero;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+class LiquidacionesTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const URL = 'https://api.facturacion.test/api/v1';
+
+    private Empresa $empresa;
+
+    private User $owner;
+
+    private Almacen $almacen;
+
+    private Tercero $vendedor;
+
+    private Producto $cafe;
+
+    private Serie $serie;
+
+    /** @var list<array<string, mixed>> */
+    private array $recibidas = [];
+
+    /** @var array<int, array<string, mixed>> */
+    private array $enApi = [];
+
+    /** Falla del próximo POST: null, 'rechaza' o 'pierde' (la crea, pero la respuesta no llega). */
+    private ?string $falla = null;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['services.sunat_api.allowed_hosts' => [], 'services.sunat_api.allow_private_hosts' => true]);
+        ['empresa' => $this->empresa, 'owner' => $this->owner] = $this->crearEscenario();
+        app(EmpresaContext::class)->run($this->empresa, function (): void {
+            $this->almacen = Almacen::query()->where('es_principal', true)->firstOrFail();
+            $this->almacen->sucursal->update(['direccion' => 'AV. ACOPIO 500, LIMA', 'ubigeo' => '150101']);
+            EmpresaIntegracion::query()->firstOrFail()->update(['api_base_url' => self::URL, 'api_key' => 'K', 'api_secret' => 'S', 'estado' => 'verificada']);
+            $this->serie = Serie::create(['sucursal_id' => $this->almacen->sucursal_id, 'tipo_comprobante' => '04', 'serie' => 'L001', 'correlativo_actual' => 0, 'activo' => true, 'api_serie_id' => 115]);
+            $this->vendedor = Tercero::create(['tipo_doc' => '1', 'num_doc' => '12345678', 'razon_social' => 'JUAN PEREZ AGRICULTOR', 'direccion' => 'CASERIO LOS ANGELES S/N', 'ubigeo' => '150101', 'es_proveedor' => true, 'activo' => true]);
+            $this->cafe = Producto::create(['tipo' => 'bien', 'sku' => 'CAFE', 'nombre' => 'Cafe pergamino seco', 'unidad' => 'KGM', 'cod_producto_sunat' => '10101500', 'precio_venta' => 20, 'tip_afe_igv' => '10']);
+        });
+        $this->simularApi();
+    }
+
+    private function llamar(string $metodo, string $ruta, array $datos = [])
+    {
+        return $this->actingAs($this->owner)->json($metodo, '/api/'.$ruta, $datos, [...$this->headersEmpresa($this->empresa), 'Idempotency-Key' => (string) Str::uuid()]);
+    }
+
+    private function liquidar(array $extra = [])
+    {
+        return $this->llamar('POST', 'compras/liquidaciones', [
+            'serie_id' => $this->serie->id, 'almacen_id' => $this->almacen->id, 'tercero_id' => $this->vendedor->id,
+            'lugar_direccion' => 'AV. ACOPIO 500, LIMA', 'lugar_ubigeo' => '150101',
+            'items' => [['producto_id' => $this->cafe->id, 'cantidad' => 100, 'valor_unitario' => 10]], ...$extra,
+        ]);
+    }
+
+    private function stock(): string
+    {
+        return (string) Stock::query()->withoutGlobalScopes()->where(['almacen_id' => $this->almacen->id, 'producto_id' => $this->cafe->id])->value('cantidad');
+    }
+
+    /** Respuestas con la forma comprobada en beta (L001-1, 2026-12-22). */
+    private function simularApi(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake(function (Request $r) {
+            $ruta = Str::after(parse_url($r->url(), PHP_URL_PATH), '/api/v1');
+            if ($r->method() === 'POST' && $ruta === '/liquidaciones-compra') {
+                $this->recibidas[] = $d = $r->data();
+                if ($this->falla === 'rechaza') {
+                    $this->falla = null;
+
+                    return Http::response(['estado' => 'error', 'mensaje' => 'Error de validación', 'errores' => ['vendedor.ubigeo' => ['Ubigeo inválido']]], 422);
+                }
+                $id = count($this->enApi) + 1;
+                $valor = array_sum(array_map(fn ($i) => $i['cantidad'] * $i['valor_unitario'], $d['items']));
+                $this->enApi[$id] = [
+                    'id' => $id, 'serie' => $d['serie'], 'correlativo' => $id, 'vendedor' => $d['vendedor'], 'creado_en' => now()->toIso8601String(),
+                    'totales' => ['gravadas' => $valor, 'igv' => round($valor * 0.18, 2), 'sub_total' => round($valor * 1.18, 2), 'base_renta' => $valor,
+                        'porcentaje_renta' => 1.5, 'retencion_renta' => round($valor * 0.015, 2), 'neto_a_pagar' => round($valor * 0.985, 2)],
+                    'sunat' => ['estado' => 'enviado', 'codigo' => null, 'descripcion' => null],
+                ];
+                if ($this->falla === 'pierde') {
+                    $this->falla = null;
+                    throw new ConnectionException('timeout');
+                }
+
+                return Http::response(['estado' => 'exito', 'mensaje' => 'Liquidación de compra creada y encolada para envío a SUNAT.', 'datos' => $this->enApi[$id]], 201);
+            }
+            if ($r->method() === 'GET' && $ruta === '/liquidaciones-compra') {
+                return Http::response(['estado' => 'exito', 'datos' => ['datos' => array_values($this->enApi), 'paginacion' => ['total' => count($this->enApi)]]]);
+            }
+            if (preg_match('#^/liquidaciones-compra/(\d+)/pdf$#', $ruta)) {
+                return Http::response('%PDF-1.4', 200, ['Content-Type' => 'application/pdf']);
+            }
+            if (preg_match('#^/liquidaciones-compra/(\d+)$#', $ruta, $m)) {
+                $this->enApi[(int) $m[1]]['sunat'] = ['estado' => 'aceptado', 'codigo' => '0', 'descripcion' => 'La liquidación ha sido aceptada'];
+
+                return Http::response(['estado' => 'exito', 'datos' => $this->enApi[(int) $m[1]]]);
+            }
+
+            return Http::response(['estado' => 'error', 'mensaje' => "No simulado: {$r->method()} {$ruta}"], 500);
+        });
+    }
+
+    public function test_emite_liquidacion_ingresa_stock_y_guarda_las_retenciones_de_la_api(): void
+    {
+        $id = $this->liquidar()->assertCreated()->json('data.id');
+
+        $this->assertSame([
+            'serie' => 'L001', 'fecha_emision' => today('America/Lima')->toDateString(), 'tipo_operacion' => '0501',
+            'vendedor' => ['tipo_doc' => '1', 'num_doc' => '12345678', 'nombre' => 'JUAN PEREZ AGRICULTOR', 'direccion' => 'CASERIO LOS ANGELES S/N', 'ubigeo' => '150101', 'tipo_domicilio' => '01'],
+            'lugar' => ['direccion' => 'AV. ACOPIO 500, LIMA', 'ubigeo' => '150101', 'tipo' => '01'],
+            'items' => [['descripcion' => 'Cafe pergamino seco', 'cantidad' => 100.0, 'valor_unitario' => 10.0, 'unidad' => 'KGM', 'cod_producto_sunat' => '10101500', 'tip_afe_igv' => '10']],
+        ], $this->recibidas[0]);
+        $this->assertSame('100.000000', $this->stock());
+
+        $this->llamar('GET', "compras/liquidaciones/{$id}")->assertOk()
+            ->assertJsonPath('data.numero', 'L001-1')->assertJsonPath('data.sunat_estado', 'aceptado')
+            ->assertJsonPath('data.total', '1180.00')->assertJsonPath('data.renta', '15.00')->assertJsonPath('data.neto', '985.00');
+        $this->assertSame('%PDF-1.4', $this->llamar('GET', "compras/liquidaciones/{$id}/pdf")->assertOk()->getContent());
+        // En el kardex entra al costo sin IGV (el IGV retenido es crédito fiscal) y el 13.1 la lista como tipo 04.
+        $this->llamar('GET', "inventario/kardex?producto_id={$this->cafe->id}&almacen_id={$this->almacen->id}")->assertOk()
+            ->assertJsonPath('data.0.motivo', 'compra')->assertJsonPath('data.0.documento.numero', 'L001-1')->assertJsonPath('data.0.costo_unitario', '10.000000');
+        $periodo = today('America/Lima')->format('Y-m');
+        $this->llamar('GET', "reportes/kardex-sunat?periodo={$periodo}&almacen_id={$this->almacen->id}")->assertOk()
+            ->assertJsonFragment(['tipo_documento' => '04', 'serie' => 'L001', 'numero' => '1']);
+        $this->llamar('GET', 'compras/liquidaciones?search=L001-1')->assertOk()->assertJsonCount(1, 'data');
+        // Aceptada por SUNAT ya no se descarta.
+        $this->llamar('POST', "compras/liquidaciones/{$id}/descartar")->assertUnprocessable();
+    }
+
+    public function test_valida_vendedor_y_productos(): void
+    {
+        $ruc = app(EmpresaContext::class)->run($this->empresa, fn () => Tercero::create(['tipo_doc' => '6', 'num_doc' => '20100070970', 'razon_social' => 'EMPRESA SAC', 'direccion' => 'AV 1', 'ubigeo' => '150101', 'es_proveedor' => true, 'activo' => true]));
+        $this->liquidar(['tercero_id' => $ruc->id])->assertJsonValidationErrors(['tercero_id' => 'sin RUC']);
+        $this->vendedor->update(['ubigeo' => null]);
+        $this->liquidar()->assertJsonValidationErrors(['tercero_id' => 'ubigeo']);
+        $this->vendedor->update(['ubigeo' => '150101']);
+        $this->cafe->update(['tip_afe_igv' => '20']);
+        $this->liquidar()->assertJsonValidationErrors(['items' => 'gravados']);
+        $this->assertSame([], $this->recibidas);
+        $this->assertSame(0, LiquidacionCompra::query()->withoutGlobalScopes()->count());
+    }
+
+    public function test_rechazada_por_la_api_se_descarta_y_retira_el_stock(): void
+    {
+        $this->falla = 'rechaza';
+        $id = $this->liquidar()->assertCreated()->json('data.id');
+        $this->llamar('GET', "compras/liquidaciones/{$id}")->assertJsonPath('data.sunat_estado', 'error')->assertJsonPath('data.envio_error', fn ($e) => str_contains($e, 'Ubigeo inválido'));
+        $this->assertSame('100.000000', $this->stock());
+
+        $this->llamar('POST', "compras/liquidaciones/{$id}/descartar")->assertOk()->assertJsonPath('data.sunat_estado', 'descartado');
+        $this->assertSame('0.000000', $this->stock());
+        $this->llamar('POST', "compras/liquidaciones/{$id}/descartar")->assertUnprocessable();
+    }
+
+    public function test_respuesta_perdida_se_adopta_sin_duplicar(): void
+    {
+        $this->falla = 'pierde';
+        $id = $this->liquidar()->assertCreated()->json('data.id');
+        $this->assertSame('por_enviar', LiquidacionCompra::query()->withoutGlobalScopes()->find($id)->sunat_estado);
+
+        $this->llamar('POST', "compras/liquidaciones/{$id}/reintentar")->assertOk();
+        $this->assertCount(1, $this->recibidas); // la encontró en la API, no la volvió a crear
+        $this->llamar('GET', "compras/liquidaciones/{$id}")->assertJsonPath('data.numero', 'L001-1')->assertJsonPath('data.neto', '985.00');
+    }
+}

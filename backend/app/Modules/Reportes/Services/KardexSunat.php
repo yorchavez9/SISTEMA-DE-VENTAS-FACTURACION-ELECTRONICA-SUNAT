@@ -4,6 +4,7 @@ namespace App\Modules\Reportes\Services;
 
 use App\Models\Compra;
 use App\Models\Comprobante;
+use App\Models\LiquidacionCompra;
 use App\Models\MovimientoInventario;
 use App\Models\OperacionInventario;
 use App\Models\Producto;
@@ -56,6 +57,7 @@ final class KardexSunat
             ->with(['documento' => fn (MorphTo $m) => $m->constrain([
                 Comprobante::class => fn ($q) => $q->select(['id', 'tipo_comprobante', 'serie', 'correlativo']),
                 Compra::class => fn ($q) => $q->select(['id', 'tipo_comprobante', 'serie', 'correlativo']),
+                LiquidacionCompra::class => fn ($q) => $q->select(['id', 'serie', 'correlativo']),
                 OperacionInventario::class => fn ($q) => $q->select(['id', 'numero']),
             ])])
             ->orderBy('producto_id')->orderBy('id')->limit($limite + 1)->get()->groupBy('producto_id');
@@ -100,6 +102,7 @@ final class KardexSunat
         $d = $m->documento;
         [$tipo, $serie, $numero] = match (true) {
             $d instanceof Comprobante, $d instanceof Compra => [in_array($d->tipo_comprobante, self::COMPROBANTES, true) ? $d->tipo_comprobante : '00', $d->serie, $d->correlativo],
+            $d instanceof LiquidacionCompra => [LiquidacionCompra::TIPO, $d->serie, (string) $d->correlativo],
             $d instanceof OperacionInventario => ['00', '', (string) $d->numero],
             default => ['00', '', ''],
         };

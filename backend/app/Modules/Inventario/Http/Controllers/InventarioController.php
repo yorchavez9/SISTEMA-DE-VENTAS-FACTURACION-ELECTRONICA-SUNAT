@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Almacen;
 use App\Models\Compra;
 use App\Models\Comprobante;
+use App\Models\LiquidacionCompra;
 use App\Models\MovimientoInventario;
 use App\Models\OperacionInventario;
 use App\Models\Producto;
@@ -81,6 +82,7 @@ final class InventarioController extends Controller
             ->with(['usuario:id,name', 'documento' => fn (MorphTo $m) => $m->constrain([
                 Comprobante::class => fn ($q) => $q->select(['id', 'numero', 'cliente_nombre as observacion']),
                 Compra::class => fn ($q) => $q->select(['id', 'numero', 'proveedor_nombre as observacion']),
+                LiquidacionCompra::class => fn ($q) => $q->select(['id', 'serie', 'correlativo', 'vendedor_nombre as observacion']),
                 OperacionInventario::class => fn ($q) => $q->select(['id', 'numero', 'tipo', 'observacion']),
             ])])
             ->where(['producto_id' => $f['producto_id'], 'almacen_id' => $f['almacen_id']])

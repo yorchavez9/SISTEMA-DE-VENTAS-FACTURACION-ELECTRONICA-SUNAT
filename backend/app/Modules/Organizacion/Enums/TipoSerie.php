@@ -15,6 +15,7 @@ enum TipoSerie: string
     case Retencion = '20';
     case GuiaTransportista = '31';
     case Percepcion = '40';
+    case LiquidacionCompra = '04';
 
     public function label(): string
     {
@@ -27,6 +28,7 @@ enum TipoSerie: string
             self::Retencion => 'Comprobante de retención',
             self::GuiaTransportista => 'Guía de remisión transportista',
             self::Percepcion => 'Comprobante de percepción',
+            self::LiquidacionCompra => 'Liquidación de compra',
         };
     }
 
@@ -53,6 +55,7 @@ enum TipoSerie: string
             self::Retencion => 'retencion',
             self::GuiaTransportista => 'guia_transportista',
             self::Percepcion => 'percepcion',
+            self::LiquidacionCompra => 'liquidacion_compra', // la API lo indica al validar POST /series
         };
     }
 
@@ -67,6 +70,7 @@ enum TipoSerie: string
             self::Retencion => 'R',
             self::GuiaTransportista => 'V',
             self::Percepcion => 'P',
+            self::LiquidacionCompra => 'L',
         };
     }
 
@@ -75,9 +79,9 @@ enum TipoSerie: string
         return '/^['.$this->prefijos().'][A-Z0-9]{3}$/';
     }
 
-    /** Nuevo RUS: solo emite boletas (ni facturas ni notas). */
+    /** Nuevo RUS: solo emite boletas (ni facturas, notas ni liquidaciones de compra). */
     public function permitidoEnRus(): bool
     {
-        return ! in_array($this, [self::Factura, self::NotaCredito, self::NotaDebito], true);
+        return ! in_array($this, [self::Factura, self::NotaCredito, self::NotaDebito, self::LiquidacionCompra], true);
     }
 }

@@ -11,6 +11,7 @@ use App\Modules\Catalogo\Http\Controllers\ProductoController;
 use App\Modules\Catalogo\Http\Controllers\ProductoSunatController;
 use App\Modules\Catalogo\Http\Controllers\UbigeoController;
 use App\Modules\Compras\Http\Controllers\CompraController;
+use App\Modules\Compras\Http\Controllers\LiquidacionController;
 use App\Modules\Compras\Http\Controllers\OrdenCompraController;
 use App\Modules\Cuentas\Http\Controllers\CobrarController;
 use App\Modules\Cuentas\Http\Controllers\PagarController;
@@ -248,6 +249,17 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
         Route::post('/', 'store')->middleware('idempotente');
         Route::put('{id}', 'update')->whereNumber('id');
         Route::post('{id}/anular', 'anular')->whereNumber('id');
+    });
+    Route::controller(LiquidacionController::class)->prefix('compras/liquidaciones')->group(function () {
+        Route::get('/', 'index')->middleware('can:compras.ver');
+        Route::middleware('can:compras.crear')->group(function () {
+            Route::get('opciones', 'opciones');
+            Route::post('/', 'store')->middleware(['idempotente', 'throttle:integracion']);
+            Route::post('{id}/reintentar', 'reintentar')->whereNumber('id')->middleware('throttle:integracion');
+        });
+        Route::get('{id}', 'show')->whereNumber('id')->middleware('can:compras.ver');
+        Route::get('{id}/{archivo}', 'archivo')->whereNumber('id')->whereIn('archivo', ['pdf', 'xml', 'cdr'])->middleware(['can:compras.ver', 'throttle:consulta']);
+        Route::post('{id}/descartar', 'descartar')->whereNumber('id')->middleware('can:compras.anular');
     });
     Route::controller(CompraController::class)->prefix('compras')->group(function () {
         Route::get('/', 'index')->middleware('can:compras.ver');

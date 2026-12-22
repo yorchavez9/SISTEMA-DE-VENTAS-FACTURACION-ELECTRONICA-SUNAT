@@ -23,6 +23,8 @@ const ConsultaCpePage = lazy(() => import('@/features/ventas/ConsultaCpePage').t
 const RetencionesPage = lazy(() => import('@/features/compras/RetencionesPage').then((m) => ({ default: m.RetencionesPage })))
 const PercepcionesPage = lazy(() => import('@/features/cuentas/PercepcionesPage').then((m) => ({ default: m.PercepcionesPage })))
 const NotasPage = lazy(() => import('@/features/ventas/NotasPage').then((m) => ({ default: m.NotasPage })))
+const LiquidacionesPage = lazy(() => import('@/features/compras/LiquidacionesPage').then((m) => ({ default: m.LiquidacionesPage })))
+const NuevaLiquidacionPage = lazy(() => import('@/features/compras/NuevaLiquidacionPage').then((m) => ({ default: m.NuevaLiquidacionPage })))
 const ComprasPage = lazy(() => import('@/features/compras/ComprasPage').then((m) => ({ default: m.ComprasPage })))
 const NuevaCompraPage = lazy(() => import('@/features/compras/NuevaCompraPage').then((m) => ({ default: m.NuevaCompraPage })))
 const OrdenesCompraPage = lazy(() => import('@/features/compras/OrdenesCompraPage').then((m) => ({ default: m.OrdenesCompraPage })))
@@ -196,6 +198,22 @@ export const router = createBrowserRouter([
             element: (
               <RequirePermiso permiso="compras.ordenes">
                 <OrdenesCompraPage />
+              </RequirePermiso>
+            ),
+          },
+          {
+            path: 'compras/liquidaciones',
+            element: (
+              <RequirePermiso permiso="compras.ver">
+                <LiquidacionesPage />
+              </RequirePermiso>
+            ),
+          },
+          {
+            path: 'compras/liquidaciones/nueva',
+            element: (
+              <RequirePermiso permiso="compras.crear">
+                <NuevaLiquidacionPage />
               </RequirePermiso>
             ),
           },

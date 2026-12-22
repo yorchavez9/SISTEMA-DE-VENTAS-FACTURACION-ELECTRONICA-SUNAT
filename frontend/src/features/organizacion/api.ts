@@ -54,6 +54,7 @@ export const TIPOS_SERIE = [
   { value: '31', label: 'Guía de remisión transportista', prefijo: 'V' },
   { value: '20', label: 'Retención', prefijo: 'R' },
   { value: '40', label: 'Percepción', prefijo: 'P' },
+  { value: '04', label: 'Liquidación de compra', prefijo: 'L' },
 ]
 
 function recurso<T>(ruta: string) {
