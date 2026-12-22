@@ -1,6 +1,8 @@
+import { Suspense } from 'react'
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { useSesion } from '@/features/auth/sesion-context'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { CargandoPagina } from '@/components/shared/CargandoPagina'
 import { cn } from '@/lib/utils'
 import { GRUPOS_AJUSTES, type SeccionAjustes } from './secciones'
 
@@ -86,7 +88,9 @@ export function ConfiguracionLayout() {
       </aside>
 
       <div key={actual?.ruta} className="animate-in fade-in-0 slide-in-from-bottom-1 grid min-w-0 content-start gap-2 duration-300 lg:max-w-4xl">
-        <Outlet />
+        <Suspense fallback={<CargandoPagina />}>
+          <Outlet />
+        </Suspense>
       </div>
     </div>
   )

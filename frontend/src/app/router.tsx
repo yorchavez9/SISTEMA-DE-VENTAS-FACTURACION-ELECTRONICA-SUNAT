@@ -1,52 +1,61 @@
+import { lazy } from 'react'
 import { createBrowserRouter } from 'react-router'
 import { AppLayout } from './layout/AppLayout'
 import { RequireAuth, RequirePermiso } from '@/features/auth/guards'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { OlvidePage, RestablecerPage } from '@/features/auth/PasswordPages'
 import { RegistroPage } from '@/features/auth/RegistroPage'
-import { MiCuentaPage } from '@/features/saas/MiCuentaPage'
-import { PlataformaPage } from '@/features/saas/PlataformaPage'
-import { ProductosPage } from '@/features/catalogo/ProductosPage'
-import { MovimientosPage } from '@/features/inventario/MovimientosPage'
-import { StockPage } from '@/features/inventario/StockPage'
-import { CajaPage } from '@/features/caja/CajaPage'
-import { PosPage } from '@/features/pos/PosPage'
-import { BajasPage } from '@/features/ventas/BajasPage'
-import { ConsultaCpePage } from '@/features/ventas/ConsultaCpePage'
-import { RetencionesPage } from '@/features/compras/RetencionesPage'
-import { PercepcionesPage } from '@/features/cuentas/PercepcionesPage'
-import { NotasPage } from '@/features/ventas/NotasPage'
-import { ComprasPage } from '@/features/compras/ComprasPage'
-import { NuevaCompraPage } from '@/features/compras/NuevaCompraPage'
-import { OrdenesCompraPage } from '@/features/compras/OrdenesCompraPage'
-import { OrdenImprimirPage } from '@/features/compras/OrdenImprimirPage'
-import { PorPagarPage } from '@/features/compras/PorPagarPage'
-import { PorCobrarPage } from '@/features/cuentas/PorCobrarPage'
-import { CotizacionesPage } from '@/features/ventas/CotizacionesPage'
-import { CotizacionFormPage } from '@/features/ventas/CotizacionFormPage'
-import { CotizacionImprimirPage } from '@/features/ventas/CotizacionImprimirPage'
-import { NotasVentaPage } from '@/features/ventas/NotasVentaPage'
-import { NotaVentaImprimirPage } from '@/features/ventas/NotaVentaImprimirPage'
-import { ComprobantesPage } from '@/features/ventas/ComprobantesPage'
-import { MonitorPage } from '@/features/ventas/MonitorPage'
-import { CorregirVentaPage, NuevaVentaPage } from '@/features/ventas/NuevaVentaPage'
-import { ResumenesPage } from '@/features/ventas/ResumenesPage'
-import { TercerosPage } from '@/features/terceros/TercerosPage'
-import { DashboardPage } from '@/features/dashboard/DashboardPage'
-import { EstadoCuentaPage } from '@/features/cuentas/EstadoCuentaPage'
-import { ReportesComercialesPage } from '@/features/reportes/ReportesComercialesPage'
-import { ReportesTributariosPage } from '@/features/reportes/ReportesTributariosPage'
-import { UsuariosPage } from '@/features/seguridad/usuarios/UsuariosPage'
-import { RolesPage } from '@/features/seguridad/roles/RolesPage'
-import { RolFormPage } from '@/features/seguridad/roles/RolFormPage'
-import { AuditoriaPage } from '@/features/auditoria/AuditoriaPage'
-import { ComprobantesAjustesPage, EmpresaPage, TributosPage } from '@/features/empresa/EmpresaPage'
-import { FacturacionPage, PlanApiPage, RegimenPage, SunatPage } from '@/features/empresa/FacturacionPage'
-import { TipoCambioPage } from '@/features/empresa/TipoCambioPage'
-import { ConsultaDniRucPage } from '@/features/empresa/ConsultaDniRucPage'
 import { ConfiguracionInicio, ConfiguracionLayout } from '@/features/configuracion/ConfiguracionLayout'
-import { OrganizacionPage } from '@/features/organizacion/OrganizacionPage'
 import { NotFoundPage } from '@/components/shared/NotFoundPage'
+
+// Cada página se descarga al abrirla: la primera carga es más liviana.
+const MiCuentaPage = lazy(() => import('@/features/saas/MiCuentaPage').then((m) => ({ default: m.MiCuentaPage })))
+const PlataformaPage = lazy(() => import('@/features/saas/PlataformaPage').then((m) => ({ default: m.PlataformaPage })))
+const ProductosPage = lazy(() => import('@/features/catalogo/ProductosPage').then((m) => ({ default: m.ProductosPage })))
+const MovimientosPage = lazy(() => import('@/features/inventario/MovimientosPage').then((m) => ({ default: m.MovimientosPage })))
+const StockPage = lazy(() => import('@/features/inventario/StockPage').then((m) => ({ default: m.StockPage })))
+const CajaPage = lazy(() => import('@/features/caja/CajaPage').then((m) => ({ default: m.CajaPage })))
+const PosPage = lazy(() => import('@/features/pos/PosPage').then((m) => ({ default: m.PosPage })))
+const BajasPage = lazy(() => import('@/features/ventas/BajasPage').then((m) => ({ default: m.BajasPage })))
+const ConsultaCpePage = lazy(() => import('@/features/ventas/ConsultaCpePage').then((m) => ({ default: m.ConsultaCpePage })))
+const RetencionesPage = lazy(() => import('@/features/compras/RetencionesPage').then((m) => ({ default: m.RetencionesPage })))
+const PercepcionesPage = lazy(() => import('@/features/cuentas/PercepcionesPage').then((m) => ({ default: m.PercepcionesPage })))
+const NotasPage = lazy(() => import('@/features/ventas/NotasPage').then((m) => ({ default: m.NotasPage })))
+const ComprasPage = lazy(() => import('@/features/compras/ComprasPage').then((m) => ({ default: m.ComprasPage })))
+const NuevaCompraPage = lazy(() => import('@/features/compras/NuevaCompraPage').then((m) => ({ default: m.NuevaCompraPage })))
+const OrdenesCompraPage = lazy(() => import('@/features/compras/OrdenesCompraPage').then((m) => ({ default: m.OrdenesCompraPage })))
+const OrdenImprimirPage = lazy(() => import('@/features/compras/OrdenImprimirPage').then((m) => ({ default: m.OrdenImprimirPage })))
+const PorPagarPage = lazy(() => import('@/features/compras/PorPagarPage').then((m) => ({ default: m.PorPagarPage })))
+const PorCobrarPage = lazy(() => import('@/features/cuentas/PorCobrarPage').then((m) => ({ default: m.PorCobrarPage })))
+const CotizacionesPage = lazy(() => import('@/features/ventas/CotizacionesPage').then((m) => ({ default: m.CotizacionesPage })))
+const CotizacionFormPage = lazy(() => import('@/features/ventas/CotizacionFormPage').then((m) => ({ default: m.CotizacionFormPage })))
+const CotizacionImprimirPage = lazy(() => import('@/features/ventas/CotizacionImprimirPage').then((m) => ({ default: m.CotizacionImprimirPage })))
+const NotasVentaPage = lazy(() => import('@/features/ventas/NotasVentaPage').then((m) => ({ default: m.NotasVentaPage })))
+const NotaVentaImprimirPage = lazy(() => import('@/features/ventas/NotaVentaImprimirPage').then((m) => ({ default: m.NotaVentaImprimirPage })))
+const ComprobantesPage = lazy(() => import('@/features/ventas/ComprobantesPage').then((m) => ({ default: m.ComprobantesPage })))
+const MonitorPage = lazy(() => import('@/features/ventas/MonitorPage').then((m) => ({ default: m.MonitorPage })))
+const CorregirVentaPage = lazy(() => import('@/features/ventas/NuevaVentaPage').then((m) => ({ default: m.CorregirVentaPage })))
+const NuevaVentaPage = lazy(() => import('@/features/ventas/NuevaVentaPage').then((m) => ({ default: m.NuevaVentaPage })))
+const ResumenesPage = lazy(() => import('@/features/ventas/ResumenesPage').then((m) => ({ default: m.ResumenesPage })))
+const TercerosPage = lazy(() => import('@/features/terceros/TercerosPage').then((m) => ({ default: m.TercerosPage })))
+const DashboardPage = lazy(() => import('@/features/dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage })))
+const EstadoCuentaPage = lazy(() => import('@/features/cuentas/EstadoCuentaPage').then((m) => ({ default: m.EstadoCuentaPage })))
+const ReportesComercialesPage = lazy(() => import('@/features/reportes/ReportesComercialesPage').then((m) => ({ default: m.ReportesComercialesPage })))
+const ReportesTributariosPage = lazy(() => import('@/features/reportes/ReportesTributariosPage').then((m) => ({ default: m.ReportesTributariosPage })))
+const UsuariosPage = lazy(() => import('@/features/seguridad/usuarios/UsuariosPage').then((m) => ({ default: m.UsuariosPage })))
+const RolesPage = lazy(() => import('@/features/seguridad/roles/RolesPage').then((m) => ({ default: m.RolesPage })))
+const RolFormPage = lazy(() => import('@/features/seguridad/roles/RolFormPage').then((m) => ({ default: m.RolFormPage })))
+const AuditoriaPage = lazy(() => import('@/features/auditoria/AuditoriaPage').then((m) => ({ default: m.AuditoriaPage })))
+const ComprobantesAjustesPage = lazy(() => import('@/features/empresa/EmpresaPage').then((m) => ({ default: m.ComprobantesAjustesPage })))
+const EmpresaPage = lazy(() => import('@/features/empresa/EmpresaPage').then((m) => ({ default: m.EmpresaPage })))
+const TributosPage = lazy(() => import('@/features/empresa/EmpresaPage').then((m) => ({ default: m.TributosPage })))
+const FacturacionPage = lazy(() => import('@/features/empresa/FacturacionPage').then((m) => ({ default: m.FacturacionPage })))
+const PlanApiPage = lazy(() => import('@/features/empresa/FacturacionPage').then((m) => ({ default: m.PlanApiPage })))
+const RegimenPage = lazy(() => import('@/features/empresa/FacturacionPage').then((m) => ({ default: m.RegimenPage })))
+const SunatPage = lazy(() => import('@/features/empresa/FacturacionPage').then((m) => ({ default: m.SunatPage })))
+const TipoCambioPage = lazy(() => import('@/features/empresa/TipoCambioPage').then((m) => ({ default: m.TipoCambioPage })))
+const ConsultaDniRucPage = lazy(() => import('@/features/empresa/ConsultaDniRucPage').then((m) => ({ default: m.ConsultaDniRucPage })))
+const OrganizacionPage = lazy(() => import('@/features/organizacion/OrganizacionPage').then((m) => ({ default: m.OrganizacionPage })))
 
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },

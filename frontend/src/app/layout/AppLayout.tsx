@@ -1,6 +1,8 @@
+import { Suspense } from 'react'
 import { Link, Navigate, Outlet, useLocation } from 'react-router'
 import { TriangleAlertIcon } from 'lucide-react'
 import { AppSidebar } from './AppSidebar'
+import { CargandoPagina } from '@/components/shared/CargandoPagina'
 import { AvisosCuenta } from './AvisosCuenta'
 import { EmpresaSwitcher } from './EmpresaSwitcher'
 import { UserMenu } from './UserMenu'
@@ -56,7 +58,9 @@ export function AppLayout() {
           {sesion?.user.es_superadmin && pathname !== '/plataforma' ? (
             <Navigate to="/plataforma" replace />
           ) : empresa || sesion?.user.es_superadmin || pathname === '/cuenta' ? (
-            <Outlet />
+            <Suspense fallback={<CargandoPagina />}>
+              <Outlet />
+            </Suspense>
           ) : (
             <SinAcceso mensaje="Su usuario no tiene acceso a ninguna empresa activa. Contacte al administrador de su cuenta." />
           )}

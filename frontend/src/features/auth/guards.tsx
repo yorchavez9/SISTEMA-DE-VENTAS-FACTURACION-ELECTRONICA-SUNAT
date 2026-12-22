@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { Suspense, type ReactNode } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router'
 import { useSesion } from './sesion-context'
 import { PantallaCarga } from '@/components/shared/PantallaCarga'
@@ -11,7 +11,11 @@ export function RequireAuth() {
 
   if (cargando) return <PantallaCarga />
   if (!sesion) return <Navigate to="/login" replace state={{ desde: location.pathname }} />
-  return <Outlet />
+  return (
+    <Suspense fallback={<PantallaCarga />}>
+      <Outlet />
+    </Suspense>
+  )
 }
 
 /** Exige al menos uno de los permisos en la empresa activa. */

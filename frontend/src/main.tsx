@@ -21,6 +21,16 @@ const queryClient = new QueryClient({
   },
 })
 
+// Tras publicar una versión nueva, las páginas de la anterior ya no existen: se recarga para obtenerlas.
+window.addEventListener('vite:preloadError', (e) => {
+  // Una sola vez por minuto: si el archivo de verdad falta, se muestra el error en vez de recargar sin fin.
+  const ultima = Number(sessionStorage.getItem('recarga-version') ?? 0)
+  if (Date.now() - ultima < 60_000) return
+  e.preventDefault()
+  sessionStorage.setItem('recarga-version', String(Date.now()))
+  window.location.reload()
+})
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
@@ -30,7 +40,8 @@ createRoot(document.getElementById('root')!).render(
             <RouterProvider router={router} />
           </TooltipProvider>
         </SesionProvider>
-        <Toaster richColors position="top-right" />
+        {/* Debajo del header (h-14), para no tapar alertas, tema ni perfil. */}
+        <Toaster richColors position="top-right" offset={{ top: 68, right: 16 }} mobileOffset={{ top: 64 }} />
       </QueryClientProvider>
     </ThemeProvider>
   </StrictMode>,
