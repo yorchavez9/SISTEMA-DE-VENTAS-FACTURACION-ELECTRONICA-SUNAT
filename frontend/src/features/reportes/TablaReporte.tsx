@@ -49,7 +49,7 @@ export function TablaReporte({ columnas, filas, totales, truncado, vacio, atenua
           <AlertDescription>Se muestran las primeras 1000 filas. Descargue el Excel para verlas todas; los totales sí incluyen todo.</AlertDescription>
         </Alert>
       )}
-      <div className={`rounded-lg border ${atenuada ? 'opacity-60' : ''}`}>
+      <div className={`min-w-0 ${atenuada ? 'opacity-60' : ''}`}>
         <Table>
           <TableHeader>
             <TableRow>

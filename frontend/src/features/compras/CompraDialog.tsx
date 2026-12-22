@@ -98,7 +98,7 @@ export function CompraDialog({ id, onCerrar }: { id: number; onCerrar: () => voi
                 </div>
               )}
             </div>
-            <div className="min-w-0 rounded-lg border">
+            <div className="min-w-0">
               <Table>
                 <TableHeader>
                   <TableRow>

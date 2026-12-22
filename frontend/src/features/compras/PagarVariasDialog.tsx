@@ -88,7 +88,7 @@ export function PagarVariasDialog({ proveedor, inicial, onCerrar }: { proveedor:
               {filas.map((f) => {
                 const marcada = f.id in valores
                 return (
-                  <div key={f.id} className="grid grid-cols-[auto_1fr_8rem] items-center gap-3 rounded-lg border p-2">
+                  <div key={f.id} className="grid grid-cols-[auto_1fr_8rem] items-center gap-3 panel rounded-lg p-2">
                     <Checkbox id={`f-${f.id}`} checked={marcada} onCheckedChange={(v) => marcar(f.id, f.saldo, v === true)} aria-label={`Pagar ${f.numero}`} />
                     <Label htmlFor={`f-${f.id}`} className="grid gap-0.5 font-normal">
                       <span className="font-medium">{f.numero}</span>

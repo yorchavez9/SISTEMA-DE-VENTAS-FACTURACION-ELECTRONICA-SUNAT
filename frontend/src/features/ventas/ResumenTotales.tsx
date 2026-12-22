@@ -29,8 +29,8 @@ export function ResumenTotales({ t, moneda }: { t: Totales; moneda?: string | nu
           <dd className="text-right">−{formatMoneda(t.anticipos ?? 0, moneda)}</dd>
         </>
       )}
-      <dt className="border-t pt-2 text-base font-semibold">Total</dt>
-      <dd className="border-t pt-2 text-right text-base font-semibold">{formatMoneda(t.total, moneda)}</dd>
+      <dt className="pt-3 text-base font-semibold">Total</dt>
+      <dd className="pt-3 text-right text-base font-semibold">{formatMoneda(t.total, moneda)}</dd>
       {t.percepcion &&
         (t.percepcion.en_cobro ? (
           <p className="text-muted-foreground col-span-2 text-xs">

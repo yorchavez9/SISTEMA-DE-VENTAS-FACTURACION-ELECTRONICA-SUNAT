@@ -199,17 +199,49 @@ class ReportesTest extends TestCase
         $this->venta('03', 2);
         $this->en(fn () => Stock::create(['almacen_id' => $this->almacen->id, 'producto_id' => $this->producto->id, 'cantidad' => 3]));
 
+        $dias = today()->day;
         $this->llamar('dashboard')->assertOk()->assertJsonPath('data.alcance', 'empresa')
-            ->assertJsonPath('data.hoy.total', '23.60')->assertJsonPath('data.mes.documentos', 1)
-            ->assertJsonCount(30, 'data.serie')->assertJsonPath('data.serie.29.total', '23.60')
+            ->assertJsonPath('data.periodo.desde', today()->startOfMonth()->toDateString())
+            ->assertJsonPath('data.ventas.actual.total', '23.60')->assertJsonPath('data.ventas.actual.ticket', '23.60')->assertJsonPath('data.ventas.anterior.total', '0.00')
+            ->assertJsonPath('data.acumulados.hoy.total', '23.60')->assertJsonPath('data.acumulados.mes.documentos', 1)->assertJsonPath('data.acumulados.anio.total', '23.60')
+            ->assertJsonPath('data.serie.granularidad', 'dia')->assertJsonCount($dias, 'data.serie.puntos')->assertJsonPath('data.serie.puntos.'.($dias - 1).'.ventas', '23.60')
+            ->assertJsonPath('data.serie.puntos.0.compras', '0.00')
+            ->assertJsonPath('data.por_tipo.0.tipo', '03')->assertJsonPath('data.por_tipo.0.total', '23.60')
             ->assertJsonPath('data.top_productos.0.nombre', 'Cable')->assertJsonPath('data.top_clientes.0.total', '23.60')
+            ->assertJsonPath('data.categorias.0.nombre', 'Sin categoría')->assertJsonPath('data.por_sucursal.0.total', '23.60')
             ->assertJsonPath('data.stock_bajo.cantidad', 1)->assertJsonPath('data.stock_bajo.productos.0.stock', '3.000000')
-            ->assertJsonPath('data.sunat.por_atender', 0)->assertJsonPath('data.por_cobrar.total', '0.00');
+            ->assertJsonPath('data.sunat.aceptados', 1)->assertJsonPath('data.sunat.por_atender', 0)->assertJsonPath('data.por_cobrar.total', '0.00')
+            ->assertJsonPath('data.recientes.0.numero', 'X-1')->assertJsonPath('data.ventas.actual.utilidad', '10.00');
 
-        // El cajero no tiene reportes: solo ve lo que él vendió, y nada de inventario ni SUNAT.
+        // Los filtros afectan a todo el tablero; el rango largo se agrupa por mes.
+        $this->llamar('dashboard?tipo=01')->assertJsonPath('data.ventas.actual.total', '0.00')->assertJsonPath('data.sunat.aceptados', 0);
+        $this->llamar('dashboard?moneda=USD')->assertJsonPath('data.ventas.actual.total', '0.00');
+        $this->llamar('dashboard?sucursal_id='.$this->almacen->sucursal_id)->assertJsonPath('data.ventas.actual.total', '23.60');
+        $this->llamar('dashboard?desde='.today()->subMonths(5)->startOfMonth()->toDateString())
+            ->assertJsonPath('data.serie.granularidad', 'mes')->assertJsonCount(6, 'data.serie.puntos')->assertJsonPath('data.serie.puntos.5.ventas', '23.60');
+        $this->llamar('dashboard?desde='.today()->subYears(2)->toDateString())->assertJsonValidationErrors('hasta');
+        $this->llamar('dashboard?sucursal_id=999999')->assertJsonValidationErrors('sucursal_id');
+        $this->llamar('dashboard?hasta='.today()->addDay()->toDateString())->assertJsonValidationErrors('hasta');
+
+        // El cajero no tiene reportes: solo ve lo que él vendió, y nada de inventario, SUNAT ni sucursales.
         $cajero = $this->crearUsuarioConRol($this->empresa, 'Cajero', 'c@test.pe');
         $this->llamar('dashboard', $cajero)->assertOk()->assertJsonPath('data.alcance', 'propias')
-            ->assertJsonPath('data.hoy.total', '0.00')->assertJsonPath('data.stock_bajo', null)->assertJsonPath('data.sunat', null);
+            ->assertJsonPath('data.acumulados.hoy.total', '0.00')->assertJsonPath('data.stock_bajo', null)->assertJsonPath('data.sunat', null)->assertJsonPath('data.por_sucursal', null)
+            ->assertJsonPath('data.con_costos', false)->assertJsonMissingPath('data.ventas.actual.utilidad');
         $this->llamar('dashboard', $this->crearUsuarioConRol($this->empresa, 'Almacenero', 'a@test.pe'))->assertForbidden();
+    }
+
+    public function test_alertas_por_permisos(): void
+    {
+        $this->venta('01', 1, ['sunat_estado' => 'rechazado']);
+        $this->en(fn () => Stock::create(['almacen_id' => $this->almacen->id, 'producto_id' => $this->producto->id, 'cantidad' => 3]));
+
+        $this->llamar('alertas')->assertOk()->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.clave', 'sunat_observados')->assertJsonPath('data.0.nivel', 'critica')->assertJsonPath('data.0.cantidad', 1)
+            ->assertJsonPath('data.1.clave', 'stock_bajo')->assertJsonPath('data.1.cantidad', 1);
+
+        // El almacenero no ve SUNAT ni cuentas: solo el stock.
+        $this->llamar('alertas', $this->crearUsuarioConRol($this->empresa, 'Almacenero', 'a@test.pe'))->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.clave', 'stock_bajo');
     }
 }

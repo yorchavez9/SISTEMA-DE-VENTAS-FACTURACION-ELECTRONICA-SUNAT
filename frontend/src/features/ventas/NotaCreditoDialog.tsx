@@ -127,7 +127,7 @@ function Formulario({ c, o, onCerrar }: { c: Comprobante; o: OpcionesNota; onCer
           {o.items.map(
             (i, n) =>
               Number(i.disponible) > 0 && (
-                <div key={i.id} className="grid grid-cols-[1fr_8rem] items-start gap-3 rounded-lg border p-3">
+                <div key={i.id} className="grid grid-cols-[1fr_8rem] items-start gap-3 panel rounded-lg p-3">
                   <div className="grid text-sm leading-tight">
                     <span className="font-medium">{i.descripcion}</span>
                     <span className="text-muted-foreground text-xs">

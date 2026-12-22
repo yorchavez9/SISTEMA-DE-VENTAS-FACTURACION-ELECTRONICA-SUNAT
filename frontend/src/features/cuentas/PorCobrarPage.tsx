@@ -197,7 +197,7 @@ function CuentaDialog({ id, onCerrar }: { id: number; onCerrar: () => void }) {
                 comprobante de percepción.
               </p>
             )}
-            <div className="min-w-0 rounded-lg border">
+            <div className="min-w-0">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -242,7 +242,7 @@ function CuentaDialog({ id, onCerrar }: { id: number; onCerrar: () => void }) {
               <div className="grid gap-2">
                 <p className="font-medium">Comprobantes de percepción</p>
                 {c.percepciones.map((p) => (
-                  <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2">
+                  <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 panel rounded-lg p-2">
                     <span className="tabular-nums">
                       <span className="font-mono">{p.numero}</span> · {formatFecha(p.fecha_emision)} · {formatMoneda(p.monto)} sobre {formatMoneda(p.importe)}
                     </span>

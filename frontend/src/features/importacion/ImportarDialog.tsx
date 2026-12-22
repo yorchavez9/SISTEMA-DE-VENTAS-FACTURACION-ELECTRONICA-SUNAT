@@ -162,7 +162,7 @@ function ImportarDialog({
                 </AlertDescription>
               </Alert>
               {r.errores.length > 0 && (
-                <div className="max-h-60 overflow-y-auto rounded-lg border">
+                <div className="max-h-60 overflow-y-auto">
                   <Table>
                     <TableHeader>
                       <TableRow>

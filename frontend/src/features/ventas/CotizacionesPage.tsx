@@ -179,7 +179,7 @@ function CotizacionDialog({ id, onCerrar }: { id: number; onCerrar: () => void }
                 </Button>
               )}
             </div>
-            <div className="min-w-0 rounded-lg border">
+            <div className="min-w-0">
               <Table>
                 <TableHeader>
                   <TableRow>

@@ -5,87 +5,84 @@ namespace App\Modules\Reportes\Http\Controllers;
 use App\Core\Tenancy\EmpresaContext;
 use App\Http\Controllers\Controller;
 use App\Models\Comprobante;
+use App\Models\Sucursal;
 use App\Modules\Cuentas\Services\Cobranzas;
 use App\Modules\Cuentas\Services\Pagos;
-use App\Modules\Reportes\Services\ReporteVentas;
-use Brick\Math\BigDecimal;
-use Brick\Math\RoundingMode;
+use App\Modules\Reportes\Services\Tablero;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
-/** Cada bloque sale solo si el usuario tiene el permiso del módulo. Sin reportes comerciales, solo ve sus propias ventas. */
+/**
+ * Dashboard: indicadores del periodo elegido comparados con el periodo anterior de igual duración.
+ * Cada bloque sale solo si el usuario tiene el permiso del módulo. Sin reportes comerciales, solo ve sus propias ventas.
+ */
 final class DashboardController extends Controller
 {
-    private const DIAS_SERIE = 30;
-
-    public function __invoke(Request $request, ReporteVentas $reporte, Cobranzas $cobranzas, Pagos $pagos): JsonResponse
+    public function __invoke(Request $request, Tablero $tablero, Cobranzas $cobranzas, Pagos $pagos): JsonResponse
     {
         $user = $request->user();
+        $hoy = CarbonImmutable::today();
+        $f = $request->validate([
+            'desde' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
+            'hasta' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:desde', 'before_or_equal:today'],
+            'sucursal_id' => ['nullable', 'integer', Rule::exists('sucursales', 'id')->where('empresa_id', app(EmpresaContext::class)->require()->id)],
+            'tipo' => ['nullable', Rule::in([Comprobante::FACTURA, Comprobante::BOLETA, Comprobante::NOTA_VENTA])],
+            'moneda' => ['nullable', Rule::in([Comprobante::SOLES, Comprobante::DOLARES])],
+        ]);
+        $desde = isset($f['desde']) ? CarbonImmutable::parse($f['desde']) : $hoy->startOfMonth();
+        $hasta = isset($f['hasta']) ? CarbonImmutable::parse($f['hasta']) : $hoy;
+        if ($desde->addYear()->lte($hasta)) {
+            throw ValidationException::withMessages(['hasta' => 'El rango no puede superar un año.']);
+        }
+        // Periodo anterior: los mismos días, justo antes.
+        $dias = (int) $desde->diffInDays($hasta) + 1;
+        $antes = [$desde->subDays($dias), $desde->subDay()];
+
         $propias = ! $user->can('reportes.comerciales');
-        $uid = $propias ? $user->id : null;
-        $hoy = today();
-        $ventas = fn ($desde, $hasta) => $reporte->base($desde->toDateString(), $hasta->toDateString(), userId: $uid);
-        $resumen = fn ($desde, $hasta) => array_intersect_key($reporte->totales($ventas($desde, $hasta)), array_flip(['documentos', 'total']));
-
-        $porDia = collect($reporte->filas($ventas($hoy->copy()->subDays(self::DIAS_SERIE - 1), $hoy), 'dia', self::DIAS_SERIE))
-            ->mapWithKeys(fn (array $f) => [substr((string) $f['clave'], 0, 10) => $f['total']]);
-        $serie = collect(range(self::DIAS_SERIE - 1, 0))->map(function (int $n) use ($hoy, $porDia) {
-            $fecha = $hoy->copy()->subDays($n)->toDateString();
-
-            return ['fecha' => $fecha, 'total' => $porDia[$fecha] ?? '0.00'];
-        });
-        $mes = $ventas($hoy->copy()->startOfMonth(), $hoy);
-        $top = fn (string $agrupar) => array_map(fn (array $f) => array_intersect_key($f, array_flip(['clave', 'nombre', 'cantidad', 'unidad', 'documentos', 'total'])),
-            $reporte->filas(clone $mes, $agrupar, 5));
+        $tablero->filtrar(['sucursal_id' => $f['sucursal_id'] ?? null, 'tipo' => $f['tipo'] ?? null, 'moneda' => $f['moneda'] ?? null, 'user_id' => $propias ? $user->id : null]);
+        $puede = fn (string $permiso) => $user->can($permiso);
+        $costos = $puede('productos.ver_costos');
+        // Sin permiso de costos no viajan costo ni utilidad.
+        $sinCostos = fn (array $f) => $costos ? $f : array_diff_key($f, array_flip(['costo', 'utilidad', 'sin_costo']));
 
         return response()->json(['data' => [
             'alcance' => $propias ? 'propias' : 'empresa',
-            'hoy' => $resumen($hoy, $hoy),
-            'mes' => $resumen($hoy->copy()->startOfMonth(), $hoy),
-            // Del día 1 al mismo día del mes anterior, para comparar periodos iguales
-            'mes_anterior' => $resumen($hoy->copy()->subMonthNoOverflow()->startOfMonth(), $hoy->copy()->subMonthNoOverflow()),
-            'serie' => $serie,
-            'top_productos' => $top('producto'),
-            'top_clientes' => $top('cliente'),
-            'por_cobrar' => $user->can('cuentas.ver') ? array_intersect_key($cobranzas->resumen(), array_flip(['total', 'vencido', 'documentos'])) : null,
-            'por_pagar' => $user->can('cuentas.ver') ? array_intersect_key($pagos->resumen(), array_flip(['total', 'vencido', 'documentos'])) : null,
-            'stock_bajo' => $user->can('inventario.ver') ? $this->stockBajo() : null,
-            'sunat' => $user->can('facturacion.ver') ? $this->sunat() : null,
+            'con_costos' => $costos,
+            'periodo' => ['desde' => $desde->toDateString(), 'hasta' => $hasta->toDateString(), 'anterior_desde' => $antes[0]->toDateString(), 'anterior_hasta' => $antes[1]->toDateString()],
+            'actualizado' => now()->toIso8601String(),
+            'sucursales' => Sucursal::query()->where('activo', true)->orderBy('nombre')->get(['id', 'nombre']),
+            'ventas' => ['actual' => $sinCostos($tablero->totalesVentas($desde, $hasta)), 'anterior' => $sinCostos($tablero->totalesVentas(...$antes))],
+            // A la fecha, cada uno contra el tramo equivalente anterior (ayer, semana, mes y año pasados hasta el mismo día).
+            'acumulados' => [
+                'hoy' => $this->acumulado($tablero, $hoy, $hoy, $hoy->subDay(), $hoy->subDay()),
+                'semana' => $this->acumulado($tablero, $hoy->startOfWeek(), $hoy, $hoy->startOfWeek()->subWeek(), $hoy->subWeek()),
+                'mes' => $this->acumulado($tablero, $hoy->startOfMonth(), $hoy, $hoy->subMonthNoOverflow()->startOfMonth(), $hoy->subMonthNoOverflow()),
+                'anio' => $this->acumulado($tablero, $hoy->startOfYear(), $hoy, $hoy->subYear()->startOfYear(), $hoy->subYear()),
+            ],
+            'serie' => $tablero->serie($desde, $hasta, $puede('compras.ver')),
+            'por_tipo' => $tablero->porTipo($desde, $hasta),
+            'top_productos' => array_map($sinCostos, $tablero->top($desde, $hasta, 'producto', 6)),
+            'top_clientes' => $tablero->top($desde, $hasta, 'cliente', 5),
+            'categorias' => $tablero->categorias($desde, $hasta, 6),
+            'por_sucursal' => $propias ? null : $tablero->top($desde, $hasta, 'sucursal', 8),
+            'metodos' => $tablero->metodos($desde, $hasta),
+            'compras' => $puede('compras.ver') ? ['actual' => $tablero->totalesCompras($desde, $hasta), 'anterior' => $tablero->totalesCompras(...$antes)] : null,
+            'sunat' => $puede('facturacion.ver') ? [...$tablero->sunat($desde, $hasta), 'por_atender' => $tablero->porAtender()] : null,
+            'por_cobrar' => $puede('cuentas.ver') ? array_intersect_key($cobranzas->resumen(), array_flip(['total', 'vencido', 'documentos'])) : null,
+            'por_pagar' => $puede('cuentas.ver') ? array_intersect_key($pagos->resumen(), array_flip(['total', 'vencido', 'documentos'])) : null,
+            'stock_bajo' => $puede('inventario.ver') ? $tablero->stockBajo() : null,
+            'recientes' => $puede('ventas.ver') ? $tablero->recientes(6) : null,
         ]]);
     }
 
-    /** @return array{cantidad: int, productos: list<array<string, mixed>>} bienes activos con stock mínimo y total en almacenes por debajo o igual */
-    private function stockBajo(): array
+    /** @return array{total: string, anterior: string, documentos: int} */
+    private function acumulado(Tablero $t, CarbonImmutable $desde, CarbonImmutable $hasta, CarbonImmutable $antesDesde, CarbonImmutable $antesHasta): array
     {
-        $q = DB::table('productos as p')
-            ->leftJoin('stocks as s', 's.producto_id', '=', 'p.id')
-            ->where('p.empresa_id', app(EmpresaContext::class)->require()->id)
-            ->where('p.activo', true)->where('p.tipo', 'bien')->where('p.stock_minimo', '>', 0)
-            ->groupBy('p.id', 'p.sku', 'p.nombre', 'p.unidad', 'p.stock_minimo')
-            ->havingRaw('coalesce(sum(s.cantidad), 0) <= p.stock_minimo')
-            ->select('p.id', 'p.sku', 'p.nombre', 'p.unidad', 'p.stock_minimo')->selectRaw('coalesce(sum(s.cantidad), 0) as stock');
+        $actual = $t->totalesVentas($desde, $hasta);
 
-        return [
-            'cantidad' => DB::query()->fromSub(clone $q, 'b')->count(),
-            'productos' => $q->orderByRaw('coalesce(sum(s.cantidad), 0) / p.stock_minimo')->limit(5)->get()
-                ->map(fn ($p) => [...(array) $p, 'stock' => self::cantidad($p->stock), 'stock_minimo' => self::cantidad($p->stock_minimo)])->all(),
-        ];
-    }
-
-    private static function cantidad(mixed $v): string
-    {
-        return (string) BigDecimal::of(is_float($v) ? sprintf('%.6F', $v) : (string) $v)->toScale(6, RoundingMode::HalfUp);
-    }
-
-    /** @return array{por_atender: int, en_proceso: int} */
-    private function sunat(): array
-    {
-        $q = Comprobante::query()->where('estado', 'emitido');
-
-        return [
-            'por_atender' => (clone $q)->whereIn('sunat_estado', [Comprobante::ERROR, Comprobante::RECHAZADO])->count(),
-            'en_proceso' => (clone $q)->whereIn('sunat_estado', [Comprobante::POR_ENVIAR, Comprobante::ENVIADO, Comprobante::PENDIENTE])->count(),
-        ];
+        return ['total' => $actual['total'], 'documentos' => $actual['documentos'], 'anterior' => $t->totalesVentas($antesDesde, $antesHasta)['total']];
     }
 }

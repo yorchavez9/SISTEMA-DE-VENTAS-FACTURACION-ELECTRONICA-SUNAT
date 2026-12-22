@@ -86,9 +86,9 @@ export function MonitorPage() {
             type="button"
             aria-pressed={estado === e}
             onClick={() => setEstado(estado === e ? null : e)}
-            className="focus-visible:ring-ring rounded-xl text-left focus-visible:ring-2 focus-visible:outline-none"
+            className="focus-ring rounded-xl text-left"
           >
-            <Card className={estado === e ? 'border-primary' : 'hover:bg-muted/50'}>
+            <Card className={estado === e ? 'bg-primary/10' : 'hover:bg-accent transition-colors'}>
               <CardContent className="grid gap-1">
                 <span className="text-muted-foreground text-sm">{ESTADOS_SUNAT[e].titulo}</span>
                 <span className="text-2xl font-semibold tabular-nums">{m ? (m.conteos[e] ?? 0) : '…'}</span>

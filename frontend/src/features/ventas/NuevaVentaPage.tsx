@@ -408,7 +408,7 @@ function Formulario({ opciones: o, correccion: c, cotizacion, conNota = false, n
                 return (
                   <div
                     key={f.id}
-                    className="grid grid-cols-[1fr_1fr_auto] items-start gap-2 rounded-lg border p-3 xl:grid-cols-[1fr_6rem_7rem_7rem_6rem_auto]"
+                    className="grid grid-cols-[1fr_1fr_auto] items-start gap-2 panel rounded-lg p-3 xl:grid-cols-[1fr_6rem_7rem_7rem_6rem_auto]"
                   >
                     <div className="col-span-full grid text-sm leading-tight xl:col-span-1">
                       <span className="font-medium">{f.nombre}</span>
@@ -667,7 +667,7 @@ function AnticiposCliente(p: {
       <FieldLabel>Descontar anticipos del cliente</FieldLabel>
       <div className="grid gap-2">
         {filas.map((a) => (
-          <div key={a.id} className="grid grid-cols-[1fr_8rem] items-center gap-3 rounded-lg border p-2 text-sm">
+          <div key={a.id} className="grid grid-cols-[1fr_8rem] items-center gap-3 panel rounded-lg p-2 text-sm">
             <span>
               <span className="font-mono font-medium">{a.numero}</span>
               <span className="text-muted-foreground"> · quedan {formatMoneda(a.disponible)}</span>

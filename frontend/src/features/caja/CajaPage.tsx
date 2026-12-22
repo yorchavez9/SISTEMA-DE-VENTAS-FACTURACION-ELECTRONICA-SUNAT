@@ -138,7 +138,7 @@ function Resumen({ t }: { t: TurnoDetalle }) {
           </dd>
         </div>
       ))}
-      <div className="flex justify-between border-t pt-1.5 text-base font-semibold">
+      <div className="flex justify-between pt-2 text-base font-semibold">
         <dt>Efectivo que debe haber</dt>
         <dd>{formatMoneda(t.resumen.efectivo)}</dd>
       </div>

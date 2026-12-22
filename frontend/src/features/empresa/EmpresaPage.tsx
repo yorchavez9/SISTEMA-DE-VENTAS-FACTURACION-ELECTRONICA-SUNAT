@@ -196,7 +196,7 @@ function Logo({ tieneLogo, editable }: { tieneLogo: boolean; editable: boolean }
 
   return (
     <div className="flex items-center gap-4 sm:col-span-2">
-      <div className="bg-muted flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-lg border">
+      <div className="bg-muted flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-lg">
         {tieneLogo && url ? <img src={url} alt="Logo de la empresa" className="size-full object-contain" /> : <span className="text-muted-foreground text-xs">Sin logo</span>}
       </div>
       {editable && (

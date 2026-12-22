@@ -244,7 +244,7 @@ function Formulario({ o, orden }: { o: OpcionesCompra; orden: OrdenCompraDetalle
             <CardContent className="grid gap-3">
               <CampoCheck control={control} name="precios_con_igv" label="Los precios que escribo incluyen IGV" />
               {items.fields.map((f, i) => (
-                <div key={f.id} className="grid grid-cols-2 items-start gap-2 rounded-lg border p-3 sm:grid-cols-[1fr_7rem_8rem_auto]">
+                <div key={f.id} className="grid grid-cols-2 items-start gap-2 panel rounded-lg p-3 sm:grid-cols-[1fr_7rem_8rem_auto]">
                   <div className="col-span-full grid gap-2 text-sm leading-tight sm:col-span-1">
                     <span className="font-medium">{f.nombre}</span>
                     <span className="text-muted-foreground font-mono text-xs">{f.sku}</span>

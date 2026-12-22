@@ -194,7 +194,7 @@ function OrdenDialog({ id, puedeRegistrar, onEditar, onCerrar }: { id: number; p
               )}
               </div>
             </div>
-            <div className="min-w-0 rounded-lg border">
+            <div className="min-w-0">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -332,7 +332,7 @@ function OrdenFormDialog({ orden, onCerrar }: { orden: OrdenCompraDetalle | null
       <CampoTexto control={control} name="fecha_entrega" label="Entrega (opcional)" type="date" min={hoyLima()} />
       <div className="grid gap-2 sm:col-span-2">
         {items.fields.map((f, i) => (
-          <div key={f.id} className="grid grid-cols-2 items-start gap-2 rounded-lg border p-2 sm:grid-cols-[1fr_7rem_8rem_auto]">
+          <div key={f.id} className="grid grid-cols-2 items-start gap-2 panel rounded-lg p-2 sm:grid-cols-[1fr_7rem_8rem_auto]">
             <div className="col-span-full grid text-sm leading-tight sm:col-span-1">
               <span className="font-medium">{f.descripcion}</span>
               <span className="text-muted-foreground font-mono text-xs">{f.codigo}</span>

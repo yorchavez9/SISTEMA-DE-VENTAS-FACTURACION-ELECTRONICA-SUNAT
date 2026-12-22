@@ -337,7 +337,7 @@ function Detalle({ c }: { c: Comprobante }) {
         {c.observacion && <p className="mt-1">{c.observacion}</p>}
       </div>
 
-      <div className="min-w-0 rounded-lg border">
+      <div className="min-w-0">
         <Table>
           <TableHeader>
             <TableRow>

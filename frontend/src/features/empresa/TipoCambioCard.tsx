@@ -70,7 +70,7 @@ export function TipoCambioCard() {
         {data && data.length > 0 && (
           <table className="w-full text-sm">
             <thead className="text-muted-foreground">
-              <tr className="border-b text-left">
+              <tr className="text-left text-xs">
                 <th className="py-1 font-medium">Fecha</th>
                 <th className="py-1 text-right font-medium">Venta</th>
                 <th className="py-1 pl-4 font-medium">Registró</th>

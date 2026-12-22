@@ -114,7 +114,7 @@ export function OperacionDialog({ tipo, almacenes, onCerrar }: { tipo: TipoOpera
       />
       <div className="grid gap-3 sm:col-span-2">
         {items.fields.map((f, i) => (
-          <div key={f.id} className="grid grid-cols-[1fr_auto] items-start gap-2 rounded-lg border p-3 sm:grid-cols-[1fr_7rem_7rem_auto]">
+          <div key={f.id} className="grid grid-cols-[1fr_auto] items-start gap-2 panel rounded-lg p-3 sm:grid-cols-[1fr_7rem_7rem_auto]">
             <div className="col-span-full grid text-sm leading-tight sm:col-span-1">
               <span className="font-medium">{f.nombre}</span>
               <span className="text-muted-foreground text-xs">

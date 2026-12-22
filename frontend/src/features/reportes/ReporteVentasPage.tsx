@@ -91,7 +91,7 @@ export function ReporteVentas() {
               <AlertDescription>Se muestran las primeras 1000 filas. Descargue el Excel para verlas todas; los totales sí incluyen todo.</AlertDescription>
             </Alert>
           )}
-          <div className={`rounded-lg border ${q.isPlaceholderData ? 'opacity-60' : ''}`}>
+          <div className={`min-w-0 ${q.isPlaceholderData ? 'opacity-60' : ''}`}>
             <Table>
               <TableHeader>
                 <TableRow>

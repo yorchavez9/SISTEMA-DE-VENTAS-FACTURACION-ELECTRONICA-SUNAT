@@ -181,7 +181,7 @@ function Registro({ d }: { d: Datos }) {
           <Kpi key={t} titulo={TIPOS[t as keyof typeof TIPOS] ?? t} valor={soles(obj(v).mto_imp_venta)} detalle={`${texto(obj(v).cantidad)} documentos`} />
         ))}
       </div>
-      <div className="rounded-lg border">
+      <div className="min-w-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -415,7 +415,7 @@ function TablaSimple({ titulo, filas, columnas }: { titulo: string; filas: Datos
   return (
     <div className="grid gap-2">
       <h3 className="font-medium">{titulo}</h3>
-      <div className="rounded-lg border">
+      <div className="min-w-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -461,7 +461,7 @@ function TablaGenerica({ titulo, filas, vacio }: { titulo: string; filas: Datos[
       {filas.length === 0 ? (
         <p className="text-muted-foreground text-sm">{vacio}</p>
       ) : (
-        <div className="rounded-lg border">
+        <div className="min-w-0">
           <Table>
             <TableHeader>
               <TableRow>

@@ -23,6 +23,7 @@ use App\Modules\Organizacion\Http\Controllers\AlmacenController;
 use App\Modules\Organizacion\Http\Controllers\CajaController;
 use App\Modules\Organizacion\Http\Controllers\SerieController;
 use App\Modules\Organizacion\Http\Controllers\SucursalController;
+use App\Modules\Reportes\Http\Controllers\AlertasController;
 use App\Modules\Reportes\Http\Controllers\DashboardController;
 use App\Modules\Reportes\Http\Controllers\ReporteAlmacenController;
 use App\Modules\Reportes\Http\Controllers\ReporteTributarioController;
@@ -312,6 +313,8 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
 
     // Panel y reportes
     Route::get('dashboard', DashboardController::class)->middleware('can:dashboard.ver');
+    // Sin permiso propio: cada alerta se filtra por el permiso de su módulo.
+    Route::get('alertas', AlertasController::class);
     Route::controller(ReporteVentasController::class)->prefix('reportes/ventas')->middleware('can:reportes.comerciales')->group(function () {
         Route::get('/', 'index');
         Route::get('excel', 'excel');

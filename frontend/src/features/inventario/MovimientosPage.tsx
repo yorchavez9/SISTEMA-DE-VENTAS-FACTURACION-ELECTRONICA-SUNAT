@@ -141,7 +141,7 @@ function DetalleDialog({ operacion: o, onCerrar }: { operacion: Operacion; onCer
         ) : movimientos.length === 0 ? (
           <p className="text-muted-foreground text-sm">El conteo coincidió con el sistema: no hubo diferencias.</p>
         ) : (
-          <div className="min-w-0 rounded-lg border">
+          <div className="min-w-0">
             <Table>
               <TableHeader>
                 <TableRow>

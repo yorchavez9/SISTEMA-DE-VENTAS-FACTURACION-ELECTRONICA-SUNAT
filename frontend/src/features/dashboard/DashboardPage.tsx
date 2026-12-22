@@ -1,178 +1,246 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router'
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { FileTextIcon, MonitorSmartphoneIcon, PlusIcon, RefreshCwIcon, ShoppingCartIcon, WifiOffIcon } from 'lucide-react'
 import { useSesion } from '@/features/auth/sesion-context'
-import { reportesApi, reportesKeys, type Dashboard } from '@/features/reportes/api'
-import { PageHeader } from '@/components/shared/PageHeader'
+import { reportesApi, reportesKeys, type Dashboard, type FiltrosDashboard } from '@/features/reportes/api'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { cn } from '@/lib/utils'
 import { mensajeError } from '@/lib/errors'
-import { formatCantidad, formatFecha, formatMoneda } from '@/lib/format'
+import { hoyLima } from '@/lib/format'
+import { Atencion, Categorias, Clientes, Finanzas, Metodos, PorTipo, Principal, Recientes, Ritmo, StockBajo, Sucursales, Sunat, TopProductos } from './bloques'
+import { hace, PERIODOS, rangoDe, type Periodo } from './periodos'
+
+/** Cada minuto mientras la pestaña está visible; al volver a ella, React Query actualiza de inmediato. */
+const REFRESCO = 60_000
+const TODAS = 'todas'
 
 export function DashboardPage() {
   const { sesion, empresa, puede } = useSesion()
-  const q = useQuery({ queryKey: reportesKeys.dashboard, queryFn: reportesApi.dashboard, enabled: puede('dashboard.ver'), staleTime: 60_000 })
+  const [periodo, setPeriodo] = useState<Periodo>('mes')
+  const [rango, setRango] = useState<[string, string]>(() => rangoDe('mes'))
+  const [extra, setExtra] = useState<Pick<FiltrosDashboard, 'sucursal_id' | 'tipo' | 'moneda'>>({})
+  const [desde, hasta] = periodo === 'rango' ? rango : rangoDe(periodo)
+  const filtros: FiltrosDashboard = { desde, hasta, ...extra }
+  const rangoValido = desde <= hasta
+
+  const q = useQuery({
+    queryKey: reportesKeys.dashboard(filtros),
+    queryFn: () => reportesApi.dashboard(filtros),
+    enabled: puede('dashboard.ver') && rangoValido,
+    placeholderData: keepPreviousData,
+    refetchInterval: REFRESCO,
+    staleTime: REFRESCO / 2,
+  })
   const d = q.data
 
-  return (
-    <>
-      <PageHeader
-        titulo={`Hola, ${sesion?.user.name.split(' ')[0]}`}
-        descripcion={[empresa?.razon_social, d?.alcance === 'propias' && 'Sus ventas'].filter(Boolean).join(' · ')}
-      />
-      {!puede('dashboard.ver') ? (
+  if (!puede('dashboard.ver')) {
+    return (
+      <div className="grid gap-1 pt-2">
+        <h1 className="text-2xl font-semibold tracking-tight">Hola, {sesion?.user.name.split(' ')[0]}</h1>
         <p className="text-muted-foreground text-sm">Use el menú para empezar.</p>
-      ) : q.error ? (
-        <Alert variant="destructive">
-          <AlertDescription>{mensajeError(q.error)}</AlertDescription>
-        </Alert>
-      ) : !d ? (
-        <Skeleton className="h-64" />
-      ) : (
-        <Panel d={d} />
-      )}
-    </>
-  )
-}
-
-function Panel({ d }: { d: Dashboard }) {
-  const anterior = Number(d.mes_anterior.total)
-  const variacion = anterior > 0 ? ((Number(d.mes.total) - anterior) / anterior) * 100 : null
+      </div>
+    )
+  }
 
   return (
-    <div className="grid gap-4">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Indicador titulo="Ventas de hoy" valor={formatMoneda(d.hoy.total)} detalle={`${d.hoy.documentos} ventas`} />
-        <Indicador
-          titulo="Ventas del mes"
-          valor={formatMoneda(d.mes.total)}
-          detalle={variacion === null ? `${d.mes.documentos} ventas` : `${variacion >= 0 ? '+' : ''}${variacion.toFixed(1)} % frente al mismo periodo del mes pasado`}
+    <div className="grid gap-5">
+      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+        <div className="grid gap-1">
+          <h1 className="text-2xl font-semibold tracking-tight">Hola, {sesion?.user.name.split(' ')[0]}</h1>
+          <p className="text-muted-foreground text-sm">{empresa?.nombre_comercial ?? empresa?.razon_social}</p>
+        </div>
+        <Accesos />
+      </header>
+
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filtros del dashboard">
+        <Tabs value={periodo} onValueChange={(v) => setPeriodo(v as Periodo)} className="max-w-full overflow-x-auto [scrollbar-width:none]">
+          <TabsList className="h-9">
+            {(Object.keys(PERIODOS) as Periodo[]).map((p) => (
+              <TabsTrigger key={p} value={p} className="px-2.5">
+                {PERIODOS[p]}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+        {periodo === 'rango' && (
+          <div className="flex items-center gap-1.5">
+            <Input type="date" aria-label="Desde" className="w-37" value={rango[0]} max={hoyLima()} onChange={(e) => e.target.value && setRango([e.target.value, rango[1]])} />
+            <span className="text-muted-foreground text-sm">a</span>
+            <Input type="date" aria-label="Hasta" className="w-37" value={rango[1]} max={hoyLima()} onChange={(e) => e.target.value && setRango([rango[0], e.target.value])} />
+          </div>
+        )}
+        {d && d.sucursales.length > 1 && (
+          <Filtro
+            etiqueta="Sucursal"
+            valor={extra.sucursal_id ? String(extra.sucursal_id) : TODAS}
+            opciones={[[TODAS, 'Todas las sucursales'], ...d.sucursales.map((s) => [String(s.id), s.nombre] as [string, string])]}
+            alCambiar={(v) => setExtra({ ...extra, sucursal_id: v === TODAS ? undefined : Number(v) })}
+          />
+        )}
+        <Filtro
+          etiqueta="Tipo de comprobante"
+          valor={extra.tipo ?? TODAS}
+          opciones={[
+            [TODAS, 'Todos los tipos'],
+            ['01', 'Facturas'],
+            ['03', 'Boletas'],
+            ['NV', 'Notas de venta'],
+          ]}
+          alCambiar={(v) => setExtra({ ...extra, tipo: v === TODAS ? undefined : (v as FiltrosDashboard['tipo']) })}
         />
-        {d.por_cobrar && (
-          <Indicador
-            titulo="Por cobrar"
-            valor={formatMoneda(d.por_cobrar.total)}
-            detalle={Number(d.por_cobrar.vencido) > 0 ? `${formatMoneda(d.por_cobrar.vencido)} vencido` : `${d.por_cobrar.documentos} documentos`}
-            enlace="/cuentas/cobrar"
-            alerta={Number(d.por_cobrar.vencido) > 0}
-          />
-        )}
-        {d.por_pagar && (
-          <Indicador
-            titulo="Por pagar"
-            valor={formatMoneda(d.por_pagar.total)}
-            detalle={Number(d.por_pagar.vencido) > 0 ? `${formatMoneda(d.por_pagar.vencido)} vencido` : `${d.por_pagar.documentos} documentos`}
-            enlace="/cuentas/pagar"
-            alerta={Number(d.por_pagar.vencido) > 0}
-          />
-        )}
+        <Filtro
+          etiqueta="Moneda"
+          valor={extra.moneda ?? TODAS}
+          opciones={[
+            [TODAS, 'Soles y dólares'],
+            ['PEN', 'Solo en soles'],
+            ['USD', 'Solo en dólares'],
+          ]}
+          alCambiar={(v) => setExtra({ ...extra, moneda: v === TODAS ? undefined : (v as FiltrosDashboard['moneda']) })}
+        />
+        <Sincronizacion q={q} />
       </div>
 
-      {(d.sunat?.por_atender ?? 0) > 0 && (
+      {!rangoValido ? (
         <Alert variant="destructive">
-          <AlertDescription>
-            {d.sunat?.por_atender} comprobantes con error o rechazados por SUNAT.{' '}
-            <Link to="/facturacion/monitor" className="font-medium underline">
-              Revisar
-            </Link>
+          <AlertDescription>La fecha inicial no puede ser posterior a la final.</AlertDescription>
+        </Alert>
+      ) : q.error && !d ? (
+        <Alert variant="destructive">
+          <AlertDescription className="flex flex-wrap items-center gap-3">
+            {mensajeError(q.error)}
+            <Button size="sm" variant="outline" onClick={() => q.refetch()}>
+              Reintentar
+            </Button>
           </AlertDescription>
         </Alert>
+      ) : !d ? (
+        <Esqueleto />
+      ) : (
+        <Tablero d={d} actualizando={q.isPlaceholderData} />
       )}
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Ventas de los últimos 30 días</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Barras serie={d.serie} />
-        </CardContent>
-      </Card>
-
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Lista titulo="Más vendidos del mes" vacio="Sin ventas este mes.">
-          {d.top_productos.map((p) => (
-            <Fila key={p.clave} nombre={p.nombre} detalle={`${formatCantidad(p.cantidad)} ${p.unidad}`} monto={p.total} />
-          ))}
-        </Lista>
-        <Lista titulo="Mejores clientes del mes" vacio="Sin ventas este mes.">
-          {d.top_clientes.map((c) => (
-            <Fila key={c.clave} nombre={c.nombre} detalle={`${c.documentos} ventas`} monto={c.total} />
-          ))}
-        </Lista>
-        {d.stock_bajo && (
-          <Lista titulo={`Stock bajo (${d.stock_bajo.cantidad})`} vacio="Ningún producto bajo su stock mínimo." enlace="/inventario/stock">
-            {d.stock_bajo.productos.map((p) => (
-              <li key={p.id} className="flex items-baseline justify-between gap-2 py-2 text-sm">
-                <span className="truncate">{p.nombre}</span>
-                <span className="text-destructive shrink-0 tabular-nums">
-                  {formatCantidad(p.stock)} / {formatCantidad(p.stock_minimo)} {p.unidad}
-                </span>
-              </li>
-            ))}
-          </Lista>
-        )}
-      </div>
     </div>
   )
 }
 
-function Indicador({ titulo, valor, detalle, enlace, alerta }: { titulo: string; valor: string; detalle: string; enlace?: string; alerta?: boolean }) {
+/** Composición: la pieza principal domina; alrededor, lo que pide acción y luego el detalle. */
+function Tablero({ d, actualizando }: { d: Dashboard; actualizando: boolean }) {
   return (
-    <Card>
-      <CardHeader>
-        <CardDescription>{enlace ? <Link to={enlace} className="hover:underline">{titulo}</Link> : titulo}</CardDescription>
-        <CardTitle className="text-2xl tabular-nums">{valor}</CardTitle>
-        <p className={`text-xs ${alerta ? 'text-destructive' : 'text-muted-foreground'}`}>{detalle}</p>
-      </CardHeader>
-    </Card>
+    <div className={cn('grid gap-4 transition-opacity md:grid-cols-2 xl:grid-cols-12', actualizando && 'opacity-60')} aria-busy={actualizando}>
+      <Principal d={d} />
+      <Ritmo d={d} />
+      <Atencion d={d} />
+      {d.sunat && <Sunat s={d.sunat} />}
+      <PorTipo d={d} />
+      <Metodos d={d} />
+      <TopProductos d={d} />
+      <Categorias d={d} />
+      <Clientes d={d} />
+      {d.por_sucursal && d.sucursales.length > 1 && <Sucursales filas={d.por_sucursal} />}
+      <Finanzas d={d} />
+      {d.stock_bajo && <StockBajo s={d.stock_bajo} />}
+      {d.recientes && <Recientes filas={d.recientes} />}
+    </div>
   )
 }
 
-/** Gráfico de barras simple, sin librería. */
-function Barras({ serie }: { serie: Dashboard['serie'] }) {
-  const max = Math.max(...serie.map((s) => Number(s.total)), 0)
-  if (max === 0) return <p className="text-muted-foreground py-10 text-center text-sm">Sin ventas en estos días.</p>
+function Filtro({ etiqueta, valor, opciones, alCambiar }: { etiqueta: string; valor: string; opciones: [string, string][]; alCambiar: (v: string) => void }) {
   return (
-    <div>
-      <div className="flex h-40 items-end gap-1" role="img" aria-label="Ventas por día de los últimos 30 días">
-        {serie.map((s) => (
-          <div key={s.fecha} className="group relative flex h-full flex-1 items-end">
-            <div className="bg-primary/80 group-hover:bg-primary w-full rounded-t-sm" style={{ height: `${Math.max((Number(s.total) / max) * 100, Number(s.total) > 0 ? 2 : 0)}%` }} />
-            <span className="bg-popover text-popover-foreground pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 hidden -translate-x-1/2 rounded border px-2 py-1 text-xs whitespace-nowrap shadow group-hover:block">
-              {formatFecha(s.fecha)}: {formatMoneda(s.total)}
-            </span>
-          </div>
+    <Select value={valor} onValueChange={alCambiar}>
+      <SelectTrigger aria-label={etiqueta} className={cn('w-auto min-w-36', valor !== TODAS && 'text-primary')}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {opciones.map(([v, t]) => (
+          <SelectItem key={v} value={v}>
+            {t}
+          </SelectItem>
         ))}
-      </div>
-      <div className="text-muted-foreground mt-1 flex justify-between text-xs">
-        <span>{formatFecha(serie[0].fecha)}</span>
-        <span>Máximo {formatMoneda(max)}</span>
-        <span>{formatFecha(serie[serie.length - 1].fecha)}</span>
-      </div>
+      </SelectContent>
+    </Select>
+  )
+}
+
+function Accesos() {
+  const { puede } = useSesion()
+  const accesos = [
+    { titulo: 'Nueva venta', ruta: '/ventas/nueva', icono: PlusIcon, permiso: 'ventas.crear', principal: true },
+    { titulo: 'POS', ruta: '/pos', icono: MonitorSmartphoneIcon, permiso: 'pos.usar' },
+    { titulo: 'Cotización', ruta: '/ventas/cotizaciones/nueva', icono: FileTextIcon, permiso: 'cotizaciones.crear' },
+    { titulo: 'Compra', ruta: '/compras/nueva', icono: ShoppingCartIcon, permiso: 'compras.crear' },
+  ].filter((a) => puede(a.permiso))
+
+  return (
+    <nav className="flex flex-wrap gap-2" aria-label="Accesos rápidos">
+      {accesos.map((a) => (
+        <Button key={a.ruta} asChild size="sm" variant={a.principal ? 'default' : 'outline'}>
+          <Link to={a.ruta}>
+            <a.icono />
+            {a.titulo}
+          </Link>
+        </Button>
+      ))}
+    </nav>
+  )
+}
+
+const suscribirRed = (cb: () => void) => {
+  window.addEventListener('online', cb)
+  window.addEventListener('offline', cb)
+  return () => {
+    window.removeEventListener('online', cb)
+    window.removeEventListener('offline', cb)
+  }
+}
+
+/** Estado de la conexión y de la última actualización, sin llamar la atención. */
+function Sincronizacion({ q }: { q: { dataUpdatedAt: number; isFetching: boolean; isError: boolean; refetch: () => unknown } }) {
+  const enLinea = useSyncExternalStore(suscribirRed, () => navigator.onLine)
+  const [ahora, setAhora] = useState(() => Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setAhora(Date.now()), 10_000)
+    return () => clearInterval(t)
+  }, [])
+
+  const estado = !enLinea
+    ? { punto: 'bg-muted-foreground', texto: 'Sin conexión' }
+    : q.isError
+      ? { punto: 'bg-destructive', texto: 'No se pudo actualizar' }
+      : { punto: 'bg-emerald-500', texto: q.dataUpdatedAt ? `Actualizado ${hace(Math.max(ahora, q.dataUpdatedAt) - q.dataUpdatedAt)}` : 'Cargando…' }
+
+  return (
+    <div className="text-muted-foreground ml-auto flex items-center gap-1 text-xs" aria-live="polite">
+      {enLinea ? (
+        <span className="relative flex size-2">
+          {!q.isError && <span className={cn('absolute inline-flex size-full animate-ping rounded-full opacity-50', estado.punto)} />}
+          <span className={cn('relative inline-flex size-2 rounded-full', estado.punto)} />
+        </span>
+      ) : (
+        <WifiOffIcon className="size-3.5" />
+      )}
+      <span className="ml-1">{estado.texto}</span>
+      <Button variant="ghost" size="icon-sm" aria-label="Actualizar ahora" disabled={q.isFetching || !enLinea} onClick={() => q.refetch()}>
+        <RefreshCwIcon className={cn(q.isFetching && 'animate-spin')} />
+      </Button>
     </div>
   )
 }
 
-function Lista({ titulo, vacio, enlace, children }: { titulo: string; vacio: string; enlace?: string; children: ReactNode[] }) {
+function Esqueleto() {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-base">{enlace ? <Link to={enlace} className="hover:underline">{titulo}</Link> : titulo}</CardTitle>
-      </CardHeader>
-      <CardContent>{children.length === 0 ? <p className="text-muted-foreground text-sm">{vacio}</p> : <ul className="divide-y">{children}</ul>}</CardContent>
-    </Card>
-  )
-}
-
-function Fila({ nombre, detalle, monto }: { nombre: string; detalle: string; monto: string }) {
-  return (
-    <li className="flex items-baseline justify-between gap-2 py-2 text-sm">
-      <span className="grid min-w-0 leading-tight">
-        <span className="truncate">{nombre}</span>
-        <span className="text-muted-foreground text-xs">{detalle}</span>
-      </span>
-      <span className="shrink-0 tabular-nums">{formatMoneda(monto)}</span>
-    </li>
+    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-12" aria-busy>
+      <Skeleton className="h-96 md:col-span-2 xl:col-span-8 xl:row-span-2 xl:h-auto" />
+      <Skeleton className="h-56 xl:col-span-4" />
+      <Skeleton className="h-56 xl:col-span-4" />
+      {Array.from({ length: 6 }, (_, i) => (
+        <Skeleton key={i} className="h-64 xl:col-span-4" />
+      ))}
+    </div>
   )
 }

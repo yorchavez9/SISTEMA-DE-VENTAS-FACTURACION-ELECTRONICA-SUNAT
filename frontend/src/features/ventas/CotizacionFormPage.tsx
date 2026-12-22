@@ -210,7 +210,7 @@ function Formulario({ listas, c }: { listas: OpcionesVenta['listas_precio']; c?:
               {items.fields.map((f, i) => {
                 const fila = v.items[i]
                 return (
-                  <div key={f.id} className="grid grid-cols-[1fr_1fr_auto] items-start gap-2 rounded-lg border p-3 xl:grid-cols-[1fr_6rem_7rem_7rem_6rem_auto]">
+                  <div key={f.id} className="grid grid-cols-[1fr_1fr_auto] items-start gap-2 panel rounded-lg p-3 xl:grid-cols-[1fr_6rem_7rem_7rem_6rem_auto]">
                     <div className="col-span-full grid text-sm leading-tight xl:col-span-1">
                       <span className="font-medium">{f.nombre}</span>
                       <span className="text-muted-foreground text-xs">

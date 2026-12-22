@@ -48,7 +48,7 @@ const schema = z
 type FormValues = z.infer<typeof schema>
 
 function Titulo({ children }: { children: ReactNode }) {
-  return <h3 className="border-t pt-4 text-sm font-medium sm:col-span-2">{children}</h3>
+  return <h3 className="text-muted-foreground pt-3 text-xs font-medium tracking-wide uppercase sm:col-span-2">{children}</h3>
 }
 
 export function ProductoDialog({ producto: p, opciones: o, onCerrar }: { producto: Producto | null; opciones: OpcionesProducto; onCerrar: () => void }) {

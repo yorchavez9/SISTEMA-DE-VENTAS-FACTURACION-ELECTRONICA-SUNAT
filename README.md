@@ -13,11 +13,9 @@ Plan maestro: [`docs/PLAN_MAESTRO.md`](docs/PLAN_MAESTRO.md).
 # Backend
 cd backend
 composer install
-cp .env.example .env && php artisan key:generate   # DB_DATABASE=sistema_ventas (MySQL)
+cp .env.example .env && php artisan key:generate   # DB_DATABASE=sistema_ventas (MySQL); QUEUE_CONNECTION=sync: los envíos a la API van en la misma petición
 php artisan migrate --seed                           # permisos + datos demo
 php artisan serve --port=8000
-php artisan queue:work                               # otra terminal: envía los comprobantes a SUNAT
-php artisan schedule:work                            # otra terminal: retoma los envíos que quedaron pendientes
 
 # Frontend (otra terminal)
 cd frontend

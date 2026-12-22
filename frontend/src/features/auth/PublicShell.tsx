@@ -8,7 +8,7 @@ export function PublicShell({ titulo, descripcion, ancho = 'max-w-sm', children,
     <div className="bg-muted flex min-h-svh items-center justify-center p-6">
       <div className={`flex w-full flex-col gap-6 ${ancho}`}>
         <div className="flex items-center gap-2 self-center font-semibold">
-          <div className="bg-primary text-primary-foreground flex size-7 items-center justify-center rounded-md">
+          <div className="bg-primary-solid text-primary-foreground flex size-7 items-center justify-center rounded-md">
             <ReceiptTextIcon className="size-4" />
           </div>
           Sistema de Ventas

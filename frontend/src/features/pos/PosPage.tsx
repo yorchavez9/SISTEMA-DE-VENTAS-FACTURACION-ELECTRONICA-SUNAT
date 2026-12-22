@@ -418,7 +418,7 @@ function Catalogo({ ref, almacenId, listaId, onElegir }: CatalogoProps) {
                 // Mientras carga, precio y stock podrían ser de una búsqueda anterior.
                 disabled={agotado || lista.isPlaceholderData}
                 onClick={() => onElegir(p)}
-                className="hover:bg-muted/50 focus-visible:ring-ring grid content-between gap-2 rounded-lg border p-3 text-left text-sm focus-visible:ring-2 focus-visible:outline-none disabled:opacity-50"
+                className="panel focus-ring hover:bg-accent grid content-between gap-2 rounded-lg p-3 text-left text-sm transition-colors disabled:opacity-50"
               >
                 <span className="line-clamp-2 leading-tight font-medium">{p.nombre}</span>
                 <span className="flex items-baseline justify-between gap-1">

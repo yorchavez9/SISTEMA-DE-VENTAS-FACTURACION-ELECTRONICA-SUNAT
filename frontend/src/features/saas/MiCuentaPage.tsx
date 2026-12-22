@@ -90,9 +90,9 @@ function Contenido() {
           Nueva empresa
         </Button>
       </div>
-      <div className="overflow-hidden rounded-lg border">
+      <div className="overflow-hidden">
         <Table>
-          <TableHeader className="bg-muted/50">
+          <TableHeader>
             <TableRow>
               <TableHead>RUC</TableHead>
               <TableHead>Razón social</TableHead>

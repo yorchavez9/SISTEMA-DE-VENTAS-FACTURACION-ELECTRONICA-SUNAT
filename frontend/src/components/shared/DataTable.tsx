@@ -109,9 +109,9 @@ export function DataTable<T>({
         </Alert>
       )}
 
-      <div className="overflow-hidden rounded-lg border">
+      <div className="overflow-hidden">
         <Table>
-          <TableHeader className="bg-muted/50">
+          <TableHeader>
             {table.getHeaderGroups().map((hg) => (
               <TableRow key={hg.id}>
                 {hg.headers.map((header) => {

@@ -63,7 +63,7 @@ export function ResumenesPage() {
             <p className="text-muted-foreground">No hay boletas esperando un resumen.</p>
           ) : (
             pendientes.data.map((p) => (
-              <div key={p.fecha} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
+              <div key={p.fecha} className="flex flex-wrap items-center justify-between gap-2 panel rounded-lg p-3">
                 <span>
                   <strong>{formatFecha(p.fecha)}</strong> · {boletas(p.cantidad)} · {formatMoneda(p.total)}
                 </span>
@@ -172,7 +172,7 @@ function DetalleDialog({ id, onCerrar }: { id: number; onCerrar: () => void }) {
                 ))}
               </div>
             )}
-            <div className="min-w-0 rounded-lg border">
+            <div className="min-w-0">
               <Table>
                 <TableHeader>
                   <TableRow>
