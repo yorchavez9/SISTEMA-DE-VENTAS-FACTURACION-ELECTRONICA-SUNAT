@@ -14,7 +14,7 @@ Plan maestro: [`docs/PLAN_MAESTRO.md`](docs/PLAN_MAESTRO.md).
 cd backend
 composer install
 cp .env.example .env && php artisan key:generate   # DB_DATABASE=sistema_ventas (MySQL); QUEUE_CONNECTION=sync: los envíos a la API van en la misma petición
-php artisan migrate --seed                           # permisos + datos demo
+php artisan migrate --seed                           # permisos, planes y tasas tributarias (sin empresas)
 php artisan serve --port=8000
 
 # Frontend (otra terminal)
@@ -23,7 +23,7 @@ npm install
 npm run dev                                          # http://localhost:5173 (proxy /api y /sanctum → :8000)
 ```
 
-Usuarios demo (contraseña `Password123`): `admin@demo.test` (propietario, 2 empresas), `vendedor@demo.test` (rol Vendedor), `superadmin@sistema.test` (plataforma, panel en F1).
+Sin datos de ejemplo: la cuenta, la empresa y su configuración se crean desde el registro (`/registro`). En desarrollo existe `superadmin@sistema.test` (contraseña `Password123`) para el panel de plataforma.
 
 Pruebas: `cd backend && php artisan test` · Calidad: `vendor/bin/pint`, `cd frontend && npm run lint && npm run build`.
 
