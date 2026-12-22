@@ -247,24 +247,9 @@
 /* Animaciones de las páginas de acceso (login, registro). Se apagan con «reducir movimiento». */
 @theme {
   --animate-flotar: flotar 6s ease-in-out infinite;
-  --animate-crecer: crecer 1.1s cubic-bezier(0.22, 1, 0.36, 1) both;
-  --animate-palabra: palabra 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
-  --animate-trazo: trazo 0.9s 0.4s ease-out both;
 
   @keyframes flotar {
     0%, 100% { transform: translateY(0); }
     50% { transform: translateY(-10px); }
-  }
-  @keyframes crecer {
-    from { transform: scaleY(0); }
-    to { transform: scaleY(1); }
-  }
-  @keyframes palabra {
-    from { opacity: 0; transform: translateY(0.4em); filter: blur(6px); }
-    to { opacity: 1; transform: translateY(0); filter: blur(0); }
-  }
-  @keyframes trazo {
-    from { stroke-dashoffset: 24; }
-    to { stroke-dashoffset: 0; }
   }
 }

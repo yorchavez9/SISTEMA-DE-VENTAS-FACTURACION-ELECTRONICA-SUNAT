@@ -1,115 +1,21 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useTheme } from 'next-themes'
-import {
-  ArrowRightIcon,
-  BadgeCheckIcon,
-  Loader2Icon,
-  BoxesIcon,
-  Building2Icon,
-  MoonIcon,
-  ReceiptTextIcon,
-  ShieldCheckIcon,
-  SunIcon,
-  TrendingUpIcon,
-} from 'lucide-react'
+import { ArrowRightIcon, BoxesIcon, ChartColumnIcon, Loader2Icon, MoonIcon, ReceiptTextIcon, SunIcon, TruckIcon, WalletIcon } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 const ANIO = new Date().getFullYear()
-const PALABRAS = ['Vender', 'Facturar', 'Cobrar', 'Controlar su stock']
 
-function Marca({ claro = false }: { claro?: boolean }) {
+function Marca() {
   return (
     <Link to="/login" className="flex items-center gap-2.5 font-semibold tracking-tight">
-      <div
-        className={cn(
-          'relative flex size-9 items-center justify-center overflow-hidden rounded-xl shadow-lg',
-          claro ? 'bg-white/15 ring-1 ring-white/30 backdrop-blur' : 'bg-primary-solid text-primary-foreground',
-        )}
-      >
+      <div className="bg-primary-solid text-primary-foreground flex size-9 items-center justify-center rounded-xl shadow-sm">
         <ReceiptTextIcon className="size-5" />
       </div>
       <span className="text-lg">Sistema de Ventas</span>
     </Link>
-  )
-}
-
-/** La palabra del titular cambia cada pocos segundos. */
-function PalabraRotativa() {
-  const [i, setI] = useState(0)
-  useEffect(() => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const t = setInterval(() => setI((v) => (v + 1) % PALABRAS.length), 2600)
-    return () => clearInterval(t)
-  }, [])
-  return (
-    <span key={i} className="animate-palabra inline-block text-amber-300 motion-reduce:animate-none">
-      {PALABRAS[i]}
-    </span>
-  )
-}
-
-const vidrio = 'rounded-2xl border border-white/15 bg-white/10 shadow-2xl shadow-indigo-950/40 backdrop-blur-xl'
-
-/** Ilustración del producto: un comprobante, un gráfico y un aviso. Es decorativa, no muestra datos de nadie. */
-function Ilustracion() {
-  const barras = [38, 55, 46, 70, 62, 84, 96]
-  return (
-    <div aria-hidden className="relative mx-auto h-72 w-full max-w-lg select-none">
-      {/* Comprobante */}
-      <div className={cn(vidrio, 'animate-flotar absolute top-2 left-0 w-64 p-4 motion-reduce:animate-none')}>
-        <div className="flex items-center justify-between text-xs text-white/70">
-          <span>Factura electrónica</span>
-          <span className="flex items-center gap-1 rounded-full bg-emerald-400/20 px-2 py-0.5 font-medium text-emerald-200">
-            <svg viewBox="0 0 16 16" className="size-3">
-              <path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeDasharray="24" className="animate-trazo" />
-            </svg>
-            Aceptada
-          </span>
-        </div>
-        <div className="mt-3 font-mono text-sm font-semibold tracking-wide">F001-00000001</div>
-        <div className="mt-3 grid gap-1.5">
-          <div className="h-1.5 w-full rounded-full bg-white/20" />
-          <div className="h-1.5 w-4/5 rounded-full bg-white/15" />
-          <div className="h-1.5 w-3/5 rounded-full bg-white/10" />
-        </div>
-        <div className="mt-4 flex items-end justify-between">
-          <span className="text-xs text-white/60">Total</span>
-          <span className="text-lg font-semibold">S/ 1,180.00</span>
-        </div>
-      </div>
-
-      {/* Gráfico de ventas */}
-      <div className={cn(vidrio, 'animate-flotar absolute top-20 right-0 w-56 p-4 [animation-delay:-2s] motion-reduce:animate-none')}>
-        <div className="flex items-center gap-2 text-xs text-white/70">
-          <TrendingUpIcon className="size-3.5 text-emerald-300" />
-          Ventas de la semana
-        </div>
-        <div className="mt-3 flex h-20 items-end gap-1.5">
-          {barras.map((h, i) => (
-            <div
-              key={i}
-              className="animate-crecer flex-1 origin-bottom rounded-t-[4px] bg-white/80 motion-reduce:animate-none"
-              style={{ height: `${h}%`, animationDelay: `${0.25 + i * 0.08}s` } as CSSProperties}
-            />
-          ))}
-        </div>
-      </div>
-
-      {/* Aviso de stock */}
-      <div
-        className={cn(vidrio, 'animate-flotar absolute bottom-0 left-10 flex items-center gap-3 px-4 py-3 [animation-delay:-4s] motion-reduce:animate-none')}
-      >
-        <div className="flex size-9 items-center justify-center rounded-xl bg-amber-300/20 text-amber-200">
-          <BoxesIcon className="size-5" />
-        </div>
-        <div className="grid text-sm leading-tight">
-          <span className="font-medium">Stock actualizado</span>
-          <span className="text-xs text-white/60">Kardex al día en cada venta</span>
-        </div>
-      </div>
-    </div>
   )
 }
 
@@ -128,6 +34,28 @@ function CambiarTema() {
   )
 }
 
+/** Iconos grandes del negocio que flotan muy tenues en el fondo. */
+const FIGURAS: { icono: LucideIcon; clase: string; retraso: string }[] = [
+  { icono: ReceiptTextIcon, clase: 'top-[12%] left-[6%] size-40 -rotate-12', retraso: '0s' },
+  { icono: BoxesIcon, clase: 'bottom-[10%] left-[12%] size-32 rotate-6', retraso: '-2s' },
+  { icono: WalletIcon, clase: 'top-[16%] right-[8%] size-36 rotate-12', retraso: '-4s' },
+  { icono: ChartColumnIcon, clase: 'right-[12%] bottom-[14%] size-44 -rotate-6', retraso: '-1s' },
+  { icono: TruckIcon, clase: 'top-[48%] left-[2%] size-24 rotate-3', retraso: '-3s' },
+]
+
+function Fondo() {
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+      <div className="absolute inset-0 bg-[linear-gradient(to_right,var(--border)_1px,transparent_1px),linear-gradient(to_bottom,var(--border)_1px,transparent_1px)] bg-[size:56px_56px] opacity-40" />
+      {FIGURAS.map(({ icono: Icono, clase, retraso }, i) => (
+        <div key={i} className={cn('absolute hidden md:block', clase)}>
+          <Icono strokeWidth={1} className="animate-flotar size-full text-foreground/[0.05] motion-reduce:animate-none" style={{ animationDelay: retraso }} />
+        </div>
+      ))}
+    </div>
+  )
+}
+
 /** Entrada escalonada de los bloques del formulario. */
 export function Aparecer({ orden = 0, className, children }: { orden?: number; className?: string; children: ReactNode }) {
   return (
@@ -141,8 +69,8 @@ export function Aparecer({ orden = 0, className, children }: { orden?: number; c
 }
 
 /**
- * Marco de las páginas sin sesión (login, registro, contraseña): a la izquierda un panel de marca animado,
- * a la derecha el formulario. En pantallas chicas solo se ve el formulario.
+ * Marco de las páginas sin sesión (login, registro, contraseña): fondo del tema (claro u oscuro) con una retícula y
+ * figuras tenues, y el formulario centrado en una tarjeta.
  */
 export function PublicShell({
   titulo,
@@ -160,78 +88,43 @@ export function PublicShell({
   pie?: ReactNode
 }) {
   return (
-    <div className="bg-background grid min-h-svh lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <aside className="relative hidden overflow-hidden lg:sticky lg:top-0 lg:h-svh bg-primary-solid p-10 text-white lg:flex lg:flex-col lg:justify-between lg:gap-10 xl:p-14">
-        {/* Retícula fina sobre el color sólido. */}
+    <div className="bg-background relative flex min-h-svh flex-col">
+      <Fondo />
+
+      <header className="relative flex items-center justify-between px-6 py-5 sm:px-10">
+        <Marca />
+        <div className="text-muted-foreground flex items-center gap-4 text-sm">
+          {pestana === 'login' && (
+            <p className="hidden sm:block">
+              ¿No tiene cuenta?{' '}
+              <Link to="/registro" className="text-primary font-medium underline-offset-4 hover:underline">
+                Crear cuenta
+              </Link>
+            </p>
+          )}
+          {pestana === 'registro' && (
+            <p className="hidden sm:block">
+              ¿Ya tiene cuenta?{' '}
+              <Link to="/login" className="text-primary font-medium underline-offset-4 hover:underline">
+                Ingresar
+              </Link>
+            </p>
+          )}
+          <CambiarTema />
+        </div>
+      </header>
+
+      <main className="relative flex flex-1 items-center justify-center px-4 py-8 sm:px-6">
         <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,rgb(255_255_255/0.07)_1px,transparent_1px),linear-gradient(to_bottom,rgb(255_255_255/0.07)_1px,transparent_1px)] bg-[size:48px_48px]"
-        />
-
-        <div className="relative">
-          <Marca claro />
-        </div>
-
-        <div className="relative grid gap-10">
-          <div className="grid max-w-lg gap-4">
-            <h2 className="text-5xl leading-[1.05] font-semibold tracking-tight">
-              <PalabraRotativa />
-              <br />
-              nunca fue tan fácil.
-            </h2>
-            <p className="text-lg text-white/70">Ventas, compras, inventario y facturación electrónica con SUNAT, en un solo lugar.</p>
-          </div>
-          <Ilustracion />
-        </div>
-
-        <ul className="relative flex flex-wrap gap-2 text-sm text-white/80">
-          {[
-            [BadgeCheckIcon, 'Conectado con SUNAT'],
-            [Building2Icon, 'Varias empresas y sucursales'],
-            [ShieldCheckIcon, 'Verificación en dos pasos'],
-          ].map(([Icono, texto]) => {
-            const I = Icono as typeof BadgeCheckIcon
-            return (
-              <li key={texto as string} className="flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 backdrop-blur">
-                <I className="size-4 text-indigo-200" />
-                {texto as string}
-              </li>
-            )
-          })}
-        </ul>
-      </aside>
-
-      <main className="relative flex min-h-svh flex-col overflow-hidden px-6 py-6 sm:px-10">
-        <div className="relative flex items-center justify-between">
-          <div className="lg:invisible">
-            <Marca />
-          </div>
-          <div className="flex items-center gap-4">
-            {pestana === 'login' && (
-              <p className="text-muted-foreground hidden text-sm sm:block">
-                ¿No tiene cuenta?{' '}
-                <Link to="/registro" className="text-foreground font-medium underline-offset-4 hover:underline">
-                  Crear cuenta
-                </Link>
-              </p>
-            )}
-            {pestana === 'registro' && (
-              <p className="text-muted-foreground hidden text-sm sm:block">
-                ¿Ya tiene cuenta?{' '}
-                <Link to="/login" className="text-foreground font-medium underline-offset-4 hover:underline">
-                  Ingresar
-                </Link>
-              </p>
-            )}
-            <CambiarTema />
-          </div>
-        </div>
-
-        <div className="relative flex flex-1 items-center justify-center py-10">
-          <div className={cn('grid w-full gap-7', ancho)}>
-            <Aparecer orden={1} className="grid gap-2">
-              <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{titulo}</h1>
-              {descripcion && <p className="text-muted-foreground">{descripcion}</p>}
+          className={cn(
+            'bg-card text-card-foreground animate-in fade-in zoom-in-95 slide-in-from-bottom-4 w-full rounded-2xl p-7 border shadow-xl shadow-black/5 duration-500 sm:p-10 motion-reduce:animate-none dark:shadow-black/40',
+            ancho,
+          )}
+        >
+          <div className="grid gap-7">
+            <Aparecer orden={1} className="grid gap-2 text-center">
+              <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{titulo}</h1>
+              {descripcion && <p className="text-muted-foreground text-sm sm:text-base">{descripcion}</p>}
             </Aparecer>
             {/* Campos más altos que en el resto del sistema: aquí el formulario es el protagonista. */}
             <Aparecer
@@ -242,13 +135,16 @@ export function PublicShell({
             </Aparecer>
             {pie && (
               <Aparecer orden={4}>
-                <p className="text-muted-foreground text-center text-sm">{pie}</p>
+                <p className="text-muted-foreground border-t pt-6 text-center text-sm">{pie}</p>
               </Aparecer>
             )}
           </div>
         </div>
-        <p className="text-muted-foreground relative text-center text-xs">© {ANIO} Sistema de Ventas</p>
       </main>
+
+      <footer className="relative py-5 text-center text-muted-foreground text-xs">
+        © {ANIO} Sistema de Ventas · Facturación electrónica conectada con SUNAT
+      </footer>
     </div>
   )
 }
