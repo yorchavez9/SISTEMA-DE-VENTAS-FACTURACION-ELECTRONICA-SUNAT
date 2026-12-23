@@ -192,6 +192,47 @@ final class ConfiguracionFacturacion
         $this->auditar('Datos SUNAT actualizados', ['entorno' => $datos['entorno'], 'credenciales_gre' => isset($payload['client_id'])]);
     }
 
+    /**
+     * Usuario secundario SOL con el que la API firma y envía a SUNAT. Va directo a la API: aquí no se guarda
+     * ni el usuario ni la clave. Sin clave, la API conserva la que tenía.
+     */
+    public function actualizarSol(string $usuario, ?string $clave): void
+    {
+        $payload = array_filter(['sol_user' => $usuario, 'sol_pass' => $clave], fn ($v) => filled($v));
+        ApiFacturacionException::exigir((new EmpresaApi($this->factory->actual()))->actualizar($payload));
+        $this->integracion()->update(['sol_configurado' => true]);
+        $this->auditar('Usuario secundario SOL actualizado', ['clave_cambiada' => filled($clave)]);
+    }
+
+    /** URL a la que la API avisa los cambios de estado de los comprobantes. */
+    public function actualizarWebhook(string $url): void
+    {
+        ApiFacturacionException::exigir((new EmpresaApi($this->factory->actual()))->actualizar(['url_webhook' => $url]));
+        $this->auditar('Webhook de la API actualizado');
+    }
+
+    /**
+     * Lo que la API tiene hoy de la empresa y el sistema no guarda (usuario SOL, webhook, certificado...).
+     * Solo datos que no son secretos: de las claves, únicamente si están cargadas.
+     *
+     * @return array<string, mixed>
+     */
+    public function perfilApi(): array
+    {
+        $perfil = ApiFacturacionException::exigir((new EmpresaApi($this->factory->actual()))->perfil());
+        $campo = fn (string $c) => $this->campoPerfil($perfil, $c);
+
+        return [
+            'sol_user' => $campo('sol_user'),
+            'tiene_sol_pass' => (bool) $campo('tiene_sol_pass'),
+            'tiene_client_secret' => (bool) $campo('tiene_client_secret'),
+            'tiene_certificado' => (bool) $campo('tiene_certificado'),
+            'webhook_url' => $campo('webhook_url'),
+            'documentos_este_mes' => $campo('documentos_este_mes'),
+            'max_documentos_mes' => $campo('max_documentos_mes'),
+        ];
+    }
+
     /** @param array{tax_regime: string, nrus_categoria?: ?string, igv_rate_override?: int|float|string|null} $datos */
     public function actualizarRegimen(array $datos): void
     {

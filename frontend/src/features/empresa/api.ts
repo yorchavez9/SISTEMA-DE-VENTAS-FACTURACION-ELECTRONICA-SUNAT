@@ -12,7 +12,14 @@ export interface Empresa {
   distrito: string | null
   telefono: string | null
   email: string | null
+  /** Hasta 5; el primero es el principal (telefono / email). */
+  telefonos: string[] | null
+  emails: string[] | null
   mensaje_agradecimiento: string | null
+  mensaje_promocional: string | null
+  /** Se imprimen en los comprobantes que genera la API. */
+  cuentas_en_comprobantes: CuentaEnComprobante[] | null
+  billeteras_digitales: BilleteraDigital[] | null
   es_agente_retencion: boolean
   es_agente_percepcion: boolean
   cuenta_detracciones: string | null
@@ -20,6 +27,32 @@ export interface Empresa {
   envio_diferido: boolean
   tiene_logo: boolean
   tiene_icono: boolean
+}
+
+export interface CuentaEnComprobante {
+  banco: string
+  tipo_cuenta: string
+  moneda: 'PEN' | 'USD'
+  numero: string
+  cci?: string
+  titular?: string
+}
+
+export interface BilleteraDigital {
+  tipo: 'yape' | 'plin' | 'tunki' | 'otro'
+  numero: string
+  titular?: string
+}
+
+/** Lo que la API tiene de la empresa y el sistema no guarda. De las claves, solo si están cargadas. */
+export interface PerfilApi {
+  sol_user: string | null
+  tiene_sol_pass: boolean
+  tiene_client_secret: boolean
+  tiene_certificado: boolean
+  webhook_url: string | null
+  documentos_este_mes: number | null
+  max_documentos_mes: number | null
 }
 
 /** null = la API de facturación todavía no está conectada. */
@@ -68,6 +101,7 @@ export interface ConsultaToken {
 }
 
 export const empresaKeys = {
+  perfilApi: ['empresa', 'perfil-api'] as const,
   consultaToken: ['consulta-token'] as const,
   empresa: ['empresa'] as const,
   tiposCambio: ['tipos-cambio'] as const,
@@ -119,6 +153,7 @@ export const empresaApi = {
   guardarTipoCambio: async (input: { fecha: string; venta: string }) => (await http.post<{ data: TipoCambio }>('/empresa/tipos-cambio', input)).data.data,
   obtener: async () => (await http.get<EmpresaRespuesta>('/empresa')).data.data,
   actualizar: async (input: unknown) => (await http.put<EmpresaRespuesta>('/empresa', input)).data,
+  datosPago: async (input: unknown) => (await http.put<EmpresaRespuesta>('/empresa/datos-pago', input)).data,
   subirLogo: async (logo: File) => (await http.post<EmpresaRespuesta>('/empresa/logo', formData({ logo }))).data,
   logo: async () => (await http.get<Blob>('/empresa/logo', { responseType: 'blob' })).data,
   subirIcono: async (icono: File) => (await http.post<EmpresaRespuesta>('/empresa/icono', formData({ icono }))).data,
@@ -136,6 +171,9 @@ export const empresaApi = {
   registrar: async (input: Record<string, unknown>) => (await http.post<IntegracionRespuesta>(`${BASE}/registrar`, formData(input))).data,
   sunat: async (input: unknown) => (await http.put<IntegracionRespuesta>(`${BASE}/sunat`, input)).data,
   regimen: async (input: unknown) => (await http.put<IntegracionRespuesta>(`${BASE}/regimen`, input)).data,
+  sol: async (input: unknown) => (await http.put<IntegracionRespuesta>(`${BASE}/sol`, input)).data,
+  webhook: async (url_webhook: string) => (await http.put<IntegracionRespuesta>(`${BASE}/webhook`, { url_webhook })).data,
+  perfilApi: async () => (await http.get<{ data: PerfilApi }>(`${BASE}/perfil-api`)).data.data,
   certificado: async (input: Record<string, unknown>) => (await http.post<IntegracionRespuesta>(`${BASE}/certificado`, formData(input))).data,
   regenerar: async () => (await http.post<IntegracionRespuesta>(`${BASE}/credenciales/regenerar`)).data,
   solicitarRecuperacion: async (api_base_url: string) =>

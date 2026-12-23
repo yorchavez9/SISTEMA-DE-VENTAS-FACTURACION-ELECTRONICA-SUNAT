@@ -142,6 +142,7 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
     // Empresa y facturación electrónica
     Route::get('empresa', [EmpresaController::class, 'show'])->middleware('can:empresa.ver');
     Route::put('empresa', [EmpresaController::class, 'update'])->middleware('can:empresa.editar');
+    Route::put('empresa/datos-pago', [EmpresaController::class, 'datosPago'])->middleware('can:empresa.editar');
     Route::get('empresa/tipos-cambio', [TipoCambioController::class, 'index'])->middleware('can:empresa.ver');
     Route::post('empresa/tipos-cambio', [TipoCambioController::class, 'store'])->middleware('can:empresa.editar');
     Route::get('empresa/logo', [EmpresaController::class, 'logo']);
@@ -159,6 +160,9 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
             Route::get('suscripcion', 'suscripcion');
             Route::post('registrar', 'registrar');
             Route::put('sunat', 'sunat');
+            Route::put('sol', 'sol');
+            Route::put('webhook', 'webhook');
+            Route::get('perfil-api', 'perfilApi');
             Route::put('regimen', 'regimen');
             Route::post('certificado', 'certificado');
             Route::post('credenciales/regenerar', 'regenerar');

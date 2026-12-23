@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useForm, useWatch, type FieldValues, type UseFormReturn } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -152,6 +152,7 @@ export function FacturacionPage() {
             >
               {i.estado === 'verificada' ? <Conectar i={i} /> : <Metodos i={i} empresa={e} onCredenciales={setCredenciales} />}
             </Seccion>
+            {i.estado === 'verificada' && <Webhook />}
           </>
         )}
       </Carga>
@@ -533,6 +534,7 @@ export function SunatPage() {
         {(i) => (
           <RequiereConexion i={i}>
             <Entorno i={i} />
+            <UsuarioSol i={i} />
             <Certificado i={i} />
             <Guias i={i} />
           </RequiereConexion>
@@ -623,6 +625,105 @@ function Certificado({ i }: { i: Integracion }) {
         />
         <CampoSecreto control={form.control} name="contrasena_certificado" label="Contraseña del certificado" />
         <Enviar pendiente={m.isPending}>Subir certificado</Enviar>
+      </form>
+    </Seccion>
+  )
+}
+
+/** Lo que la API tiene hoy (usuario SOL, webhook): el sistema no lo guarda. */
+function usePerfilApi() {
+  return useQuery({ queryKey: empresaKeys.perfilApi, queryFn: empresaApi.perfilApi, staleTime: 30_000, retry: false })
+}
+
+const solSchema = z.object({ sol_user: requerido.max(50), sol_pass: z.string().max(50) })
+
+/** Usuario secundario SOL con el que la API envía a SUNAT. Usuario y clave van solo a la API. */
+function UsuarioSol({ i }: { i: Integracion }) {
+  const aplicar = useAplicar()
+  const queryClient = useQueryClient()
+  const perfil = usePerfilApi()
+  const form = useForm<z.infer<typeof solSchema>>({ resolver: zodResolver(solSchema), defaultValues: { sol_user: '', sol_pass: '' } })
+  const actual = perfil.data?.sol_user ?? null
+  useEffect(() => {
+    if (actual && !form.formState.isDirty) form.reset({ sol_user: actual, sol_pass: '' })
+  }, [actual, form])
+  const m = useMutation({
+    mutationFn: (v: z.infer<typeof solSchema>) => empresaApi.sol({ sol_user: v.sol_user, sol_pass: v.sol_pass || null }),
+    onSuccess: (r, v) => {
+      aplicar(r)
+      queryClient.invalidateQueries({ queryKey: empresaKeys.perfilApi })
+      form.reset({ sol_user: v.sol_user, sol_pass: '' })
+      toast.success('Usuario secundario SOL actualizado.')
+    },
+    onError: useErrorFormulario(form),
+  })
+  const conClave = perfil.data?.tiene_sol_pass ?? i.sol_configurado
+
+  return (
+    <Seccion
+      titulo="Usuario secundario SOL"
+      descripcion="El que creó en SUNAT Operaciones en Línea para emitir. La API lo usa para enviar a SUNAT; aquí no se guarda."
+    >
+      <div className="panel flex flex-wrap items-center justify-between gap-2 rounded-xl px-4 py-3">
+        <span className="text-sm">
+          {perfil.isPending
+            ? 'Consultando la API…'
+            : perfil.error
+              ? 'No se pudo leer el usuario actual de la API.'
+              : actual
+                ? `Usuario actual: ${actual}`
+                : 'Sin usuario'}
+        </span>
+        <Estado activo={conClave} si="Clave cargada" no="Sin clave" />
+      </div>
+      <form onSubmit={form.handleSubmit((v) => m.mutate(v))} noValidate className="grid gap-4 md:grid-cols-2">
+        <CampoTexto
+          control={form.control}
+          name="sol_user"
+          label="Usuario SOL"
+          autoComplete="off"
+          spellCheck={false}
+          descripcion="Solo el usuario, sin el RUC delante."
+        />
+        <CampoSecreto control={form.control} name="sol_pass" label="Clave SOL" placeholder={conClave ? 'Déjela vacía para conservar la actual' : undefined} />
+        <Enviar pendiente={m.isPending}>Guardar en la API</Enviar>
+      </form>
+    </Seccion>
+  )
+}
+
+const webhookSchema = z.object({ url_webhook: z.url({ protocol: /^https?$/, error: 'Ingrese una URL válida (https://…).' }).max(500) })
+
+/** URL a la que la API avisa cada cambio de estado de los comprobantes. */
+function Webhook() {
+  const aplicar = useAplicar()
+  const queryClient = useQueryClient()
+  const perfil = usePerfilApi()
+  const form = useForm<z.infer<typeof webhookSchema>>({ resolver: zodResolver(webhookSchema), defaultValues: { url_webhook: '' } })
+  const actual = perfil.data?.webhook_url ?? null
+  useEffect(() => {
+    if (actual && !form.formState.isDirty) form.reset({ url_webhook: actual })
+  }, [actual, form])
+  const m = useMutation({
+    mutationFn: (v: z.infer<typeof webhookSchema>) => empresaApi.webhook(v.url_webhook),
+    onSuccess: (r, v) => {
+      aplicar(r)
+      queryClient.invalidateQueries({ queryKey: empresaKeys.perfilApi })
+      form.reset(v)
+      toast.success('Webhook actualizado en la API.')
+    },
+    onError: useErrorFormulario(form),
+  })
+
+  return (
+    <Seccion titulo="Webhook" descripcion="Opcional. La API avisa a esta URL cada vez que cambia el estado de un comprobante en SUNAT.">
+      <div className="panel flex flex-wrap items-center justify-between gap-2 rounded-xl px-4 py-3">
+        <span className="min-w-0 truncate text-sm">{perfil.isPending ? 'Consultando la API…' : (actual ?? 'Sin webhook')}</span>
+        <Estado activo={!!actual} si="Configurado" no="Sin configurar" />
+      </div>
+      <form onSubmit={form.handleSubmit((v) => m.mutate(v))} noValidate className="grid gap-4">
+        <CampoTexto control={form.control} name="url_webhook" label="URL" type="url" inputMode="url" placeholder="https://su-sistema.pe/webhook-sunat" />
+        <Enviar pendiente={m.isPending}>Guardar en la API</Enviar>
       </form>
     </Seccion>
   )

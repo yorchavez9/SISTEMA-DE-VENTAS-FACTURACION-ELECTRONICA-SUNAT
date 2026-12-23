@@ -1,16 +1,19 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { useFieldArray, useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { z } from 'zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ImageIcon, Loader2Icon, ReceiptTextIcon, Trash2Icon, UploadIcon } from 'lucide-react'
+import { ImageIcon, Loader2Icon, PlusIcon, ReceiptTextIcon, Trash2Icon, UploadIcon } from 'lucide-react'
 import { empresaApi, empresaKeys, type Empresa } from './api'
 import { avisarSincronizacion, useFormEmpresa } from './formEmpresa'
 import { useIconoEmpresa } from './icono'
 import { useSesion } from '@/features/auth/sesion-context'
 import { BarraCambios, Campos, Carga, ProtegerCambios, Seccion } from '@/features/configuracion/ajustes'
-import { CampoOpciones, CampoSwitch, CampoTexto } from '@/components/shared/Campos'
+import { CampoOpciones, CampoSelect, CampoSwitch, CampoTexto } from '@/components/shared/Campos'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/button'
-import { mensajeError } from '@/lib/errors'
+import { aplicarErroresValidacion, mensajeError } from '@/lib/errors'
 import { cn } from '@/lib/utils'
 import { CampoUbigeo } from '@/components/shared/CampoUbigeo'
 
@@ -20,7 +23,7 @@ function useEmpresa() {
 
 /* ---------------- Perfil ---------------- */
 
-const CAMPOS_PERFIL = ['razon_social', 'nombre_comercial', 'telefono', 'email', 'direccion', 'ubigeo', 'departamento', 'provincia', 'distrito'] as const
+const CAMPOS_PERFIL = ['razon_social', 'nombre_comercial', 'telefonos', 'emails', 'direccion', 'ubigeo', 'departamento', 'provincia', 'distrito'] as const
 
 export function EmpresaPage() {
   return (
@@ -35,6 +38,8 @@ function Perfil({ empresa }: { empresa: Empresa }) {
   const editable = useSesion().puede('empresa.editar')
   const { form, guardar, enviar, pendientes, descartar } = useFormEmpresa(empresa, CAMPOS_PERFIL, 'Perfil actualizado.')
   const { control, setValue } = form
+  const telefonos = useFieldArray({ control, name: 'telefonos' })
+  const emails = useFieldArray({ control, name: 'emails' })
 
   return (
     <form onSubmit={enviar} noValidate>
@@ -54,11 +59,29 @@ function Perfil({ empresa }: { empresa: Empresa }) {
           </Campos>
         </Seccion>
 
-        <Seccion titulo="Contacto">
-          <Campos>
-            <CampoTexto control={control} name="telefono" label="Teléfono" inputMode="tel" autoComplete="tel" />
-            <CampoTexto control={control} name="email" label="Correo" type="email" autoComplete="email" />
-          </Campos>
+        <Seccion titulo="Contacto" descripcion="Hasta 5 teléfonos y 5 correos. El primero es el principal; todos salen en los comprobantes.">
+          <div className="grid gap-6 md:grid-cols-2">
+            <ListaContacto
+              titulo="Teléfonos"
+              filas={telefonos.fields}
+              editable={editable}
+              agregar={() => telefonos.append({ valor: '' })}
+              quitar={telefonos.remove}
+              campo={(i) => (
+                <CampoTexto control={control} name={`telefonos.${i}.valor`} label={`Teléfono ${i + 1}`} inputMode="tel" autoComplete="tel" maxLength={20} />
+              )}
+            />
+            <ListaContacto
+              titulo="Correos"
+              filas={emails.fields}
+              editable={editable}
+              agregar={() => emails.append({ valor: '' })}
+              quitar={emails.remove}
+              campo={(i) => (
+                <CampoTexto control={control} name={`emails.${i}.valor`} label={`Correo ${i + 1}`} type="email" autoComplete="email" maxLength={100} />
+              )}
+            />
+          </div>
         </Seccion>
 
         <Seccion titulo="Dirección fiscal" descripcion="La registrada en SUNAT.">
@@ -84,6 +107,46 @@ function Perfil({ empresa }: { empresa: Empresa }) {
       </fieldset>
       <ProtegerCambios pendientes={pendientes} />
     </form>
+  )
+}
+
+/** Lista de hasta 5 valores (teléfonos o correos): agregar y quitar filas. */
+function ListaContacto({
+  titulo,
+  filas,
+  editable,
+  agregar,
+  quitar,
+  campo,
+}: {
+  titulo: string
+  filas: { id: string }[]
+  editable: boolean
+  agregar: () => void
+  quitar: (i: number) => void
+  campo: (i: number) => ReactNode
+}) {
+  return (
+    <div className="grid content-start gap-3">
+      <span className="text-sm font-medium">{titulo}</span>
+      {filas.length === 0 && <p className="text-muted-foreground text-sm">Ninguno.</p>}
+      {filas.map((f, i) => (
+        <div key={f.id} className="flex items-end gap-2">
+          <div className="min-w-0 flex-1">{campo(i)}</div>
+          {editable && (
+            <Button type="button" variant="ghost" size="icon" aria-label={`Quitar ${titulo.toLowerCase()} ${i + 1}`} onClick={() => quitar(i)}>
+              <Trash2Icon />
+            </Button>
+          )}
+        </div>
+      ))}
+      {editable && filas.length < 5 && (
+        <Button type="button" variant="outline" size="sm" className="justify-self-start" onClick={agregar}>
+          <PlusIcon />
+          Agregar
+        </Button>
+      )}
+    </div>
   )
 }
 
@@ -238,13 +301,20 @@ function IconoSistema({ empresa, editable }: { empresa: Empresa; editable: boole
 
 /* ---------------- Comprobantes ---------------- */
 
-const CAMPOS_COMPROBANTES = ['boleta_envio_default', 'envio_diferido', 'mensaje_agradecimiento'] as const
+const CAMPOS_COMPROBANTES = ['boleta_envio_default', 'envio_diferido', 'mensaje_agradecimiento', 'mensaje_promocional'] as const
 
 export function ComprobantesAjustesPage() {
   return (
     <>
       <PageHeader titulo="Comprobantes" />
-      <Carga q={useEmpresa()}>{(e) => <Comprobantes empresa={e} />}</Carga>
+      <Carga q={useEmpresa()}>
+        {(e) => (
+          <>
+            <Comprobantes empresa={e} />
+            <DatosPago empresa={e} />
+          </>
+        )}
+      </Carga>
     </>
   )
 }
@@ -285,10 +355,155 @@ function Comprobantes({ empresa }: { empresa: Empresa }) {
         </Seccion>
 
         <Seccion titulo="Impresión">
-          <CampoTexto control={control} name="mensaje_agradecimiento" label="Mensaje al pie" maxLength={250} placeholder="¡Gracias por su compra!" />
+          <Campos>
+            <CampoTexto control={control} name="mensaje_agradecimiento" label="Mensaje al pie" maxLength={250} placeholder="¡Gracias por su compra!" />
+            <CampoTexto
+              control={control}
+              name="mensaje_promocional"
+              label="Mensaje promocional"
+              maxLength={500}
+              placeholder="10% de descuento en su próxima compra"
+            />
+          </Campos>
         </Seccion>
 
         {editable && <BarraCambios visible={pendientes} guardando={guardar.isPending} onDescartar={descartar} />}
+      </fieldset>
+      <ProtegerCambios pendientes={pendientes} />
+    </form>
+  )
+}
+
+const texto = (max: number) => z.string().trim().max(max)
+const datosPagoSchema = z.object({
+  cuentas_bancarias: z
+    .array(
+      z.object({
+        banco: texto(50).min(1, 'Campo obligatorio.'),
+        tipo_cuenta: texto(30).min(1, 'Campo obligatorio.'),
+        moneda: z.enum(['PEN', 'USD']),
+        numero: texto(30).min(1, 'Campo obligatorio.'),
+        cci: texto(25),
+        titular: texto(100),
+      }),
+    )
+    .max(5),
+  billeteras_digitales: z
+    .array(z.object({ tipo: z.enum(['yape', 'plin', 'tunki', 'otro']), numero: texto(20).min(1, 'Campo obligatorio.'), titular: texto(100) }))
+    .max(5),
+})
+type DatosPagoForm = z.infer<typeof datosPagoSchema>
+
+const aDatosPago = (e: Empresa): DatosPagoForm => ({
+  cuentas_bancarias: (e.cuentas_en_comprobantes ?? []).map((c) => ({ ...c, cci: c.cci ?? '', titular: c.titular ?? '' })),
+  billeteras_digitales: (e.billeteras_digitales ?? []).map((b) => ({ ...b, titular: b.titular ?? '' })),
+})
+
+/** Cuentas y billeteras que la API imprime en los comprobantes para que el cliente pague. */
+function DatosPago({ empresa }: { empresa: Empresa }) {
+  const editable = useSesion().puede('empresa.editar')
+  const queryClient = useQueryClient()
+  const form = useForm<DatosPagoForm>({ resolver: zodResolver(datosPagoSchema), defaultValues: aDatosPago(empresa) })
+  const { control } = form
+  const cuentas = useFieldArray({ control, name: 'cuentas_bancarias' })
+  const billeteras = useFieldArray({ control, name: 'billeteras_digitales' })
+  const guardar = useMutation({
+    mutationFn: (v: DatosPagoForm) => empresaApi.datosPago(v),
+    onSuccess: (r) => {
+      queryClient.setQueryData(empresaKeys.empresa, r.data)
+      form.reset(aDatosPago(r.data))
+      avisarSincronizacion(r, 'Datos de pago guardados.')
+    },
+    onError: (e) => {
+      if (!aplicarErroresValidacion(e, form.setError)) toast.error(mensajeError(e))
+    },
+  })
+  const pendientes = form.formState.isDirty
+
+  return (
+    <form onSubmit={form.handleSubmit((v) => guardar.mutate(v))} noValidate>
+      <fieldset disabled={!editable} className="grid">
+        <Seccion titulo="Datos de pago" descripcion="Se imprimen en los comprobantes para que su cliente sepa dónde pagar. Hasta 5 cuentas y 5 billeteras.">
+          <div className="grid gap-4">
+            <span className="text-sm font-medium">Cuentas bancarias</span>
+            {cuentas.fields.length === 0 && <p className="text-muted-foreground text-sm">Ninguna.</p>}
+            {cuentas.fields.map((f, i) => (
+              <div key={f.id} className="panel grid gap-4 rounded-xl p-4 md:grid-cols-3">
+                <CampoTexto control={control} name={`cuentas_bancarias.${i}.banco`} label="Banco" placeholder="BCP" />
+                <CampoTexto control={control} name={`cuentas_bancarias.${i}.tipo_cuenta`} label="Tipo de cuenta" placeholder="Corriente" />
+                <CampoSelect
+                  control={control}
+                  name={`cuentas_bancarias.${i}.moneda`}
+                  label="Moneda"
+                  opciones={[
+                    { value: 'PEN', label: 'Soles' },
+                    { value: 'USD', label: 'Dólares' },
+                  ]}
+                />
+                <CampoTexto control={control} name={`cuentas_bancarias.${i}.numero`} label="Número" inputMode="numeric" />
+                <CampoTexto control={control} name={`cuentas_bancarias.${i}.cci`} label="CCI (opcional)" inputMode="numeric" />
+                <CampoTexto control={control} name={`cuentas_bancarias.${i}.titular`} label="Titular (opcional)" />
+                {editable && (
+                  <Button type="button" variant="ghost" size="sm" className="justify-self-start md:col-span-3" onClick={() => cuentas.remove(i)}>
+                    <Trash2Icon />
+                    Quitar cuenta
+                  </Button>
+                )}
+              </div>
+            ))}
+            {editable && cuentas.fields.length < 5 && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="justify-self-start"
+                onClick={() => cuentas.append({ banco: '', tipo_cuenta: '', moneda: 'PEN', numero: '', cci: '', titular: empresa.razon_social })}
+              >
+                <PlusIcon />
+                Agregar cuenta
+              </Button>
+            )}
+
+            <span className="mt-2 text-sm font-medium">Billeteras digitales</span>
+            {billeteras.fields.length === 0 && <p className="text-muted-foreground text-sm">Ninguna.</p>}
+            {billeteras.fields.map((f, i) => (
+              <div key={f.id} className="panel grid gap-4 rounded-xl p-4 md:grid-cols-3">
+                <CampoSelect
+                  control={control}
+                  name={`billeteras_digitales.${i}.tipo`}
+                  label="Billetera"
+                  opciones={[
+                    { value: 'yape', label: 'Yape' },
+                    { value: 'plin', label: 'Plin' },
+                    { value: 'tunki', label: 'Tunki' },
+                    { value: 'otro', label: 'Otra' },
+                  ]}
+                />
+                <CampoTexto control={control} name={`billeteras_digitales.${i}.numero`} label="Número" inputMode="tel" />
+                <CampoTexto control={control} name={`billeteras_digitales.${i}.titular`} label="Titular (opcional)" />
+                {editable && (
+                  <Button type="button" variant="ghost" size="sm" className="justify-self-start md:col-span-3" onClick={() => billeteras.remove(i)}>
+                    <Trash2Icon />
+                    Quitar billetera
+                  </Button>
+                )}
+              </div>
+            ))}
+            {editable && billeteras.fields.length < 5 && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="justify-self-start"
+                onClick={() => billeteras.append({ tipo: 'yape', numero: '', titular: '' })}
+              >
+                <PlusIcon />
+                Agregar billetera
+              </Button>
+            )}
+          </div>
+        </Seccion>
+        {editable && <BarraCambios visible={pendientes} guardando={guardar.isPending} onDescartar={() => form.reset()} />}
       </fieldset>
       <ProtegerCambios pendientes={pendientes} />
     </form>

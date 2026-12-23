@@ -192,6 +192,70 @@ class ConfiguracionFacturacionTest extends TestCase
         $this->llamar('GET', '/logo')->assertOk();
     }
 
+    public function test_contacto_mensajes_y_datos_de_pago_viajan_completos_a_la_api(): void
+    {
+        $this->verificar();
+        $enviados = [];
+        Http::fake(function (Request $r) use (&$enviados) {
+            $enviados[] = $r->data();
+
+            return Http::response($this->perfil());
+        });
+        $base = [
+            'razon_social' => 'NUEVA SAC', 'direccion' => 'AV 2', 'ubigeo' => '150101', 'departamento' => 'LIMA', 'provincia' => 'LIMA',
+            'distrito' => 'LIMA', 'es_agente_retencion' => false, 'es_agente_percepcion' => false, 'boleta_envio_default' => 'individual', 'envio_diferido' => false,
+        ];
+        $this->llamar('PUT', '', [...$base, 'telefonos' => ['999111222', '999111222']])->assertJsonValidationErrors('telefonos.1');
+        $this->llamar('PUT', '', [...$base, 'telefonos' => ['1', '2', '3', '4', '5', '6']])->assertJsonValidationErrors('telefonos');
+        $this->llamar('PUT', '', [
+            ...$base, 'telefonos' => ['999111222', '01 4445555'], 'emails' => ['ventas@nueva.pe', 'pagos@nueva.pe'], 'mensaje_promocional' => '10% en su próxima compra',
+        ])->assertOk()->assertJsonPath('sincronizacion.ok', true)->assertJsonPath('data.telefono', '999111222')->assertJsonPath('data.email', 'ventas@nueva.pe')
+            ->assertJsonPath('data.emails.1', 'pagos@nueva.pe');
+        $this->assertSame(['999111222', '01 4445555'], $enviados[0]['telefonos']);
+        $this->assertSame('10% en su próxima compra', $enviados[0]['mensaje_promocional']);
+        $this->assertSame([], $enviados[0]['cuentas_bancarias']);
+
+        $this->llamar('PUT', '/datos-pago', ['cuentas_bancarias' => [['banco' => 'BCP']], 'billeteras_digitales' => []])
+            ->assertJsonValidationErrors(['cuentas_bancarias.0.tipo_cuenta', 'cuentas_bancarias.0.moneda', 'cuentas_bancarias.0.numero']);
+        $this->llamar('PUT', '/datos-pago', [
+            'cuentas_bancarias' => [['banco' => 'BCP', 'tipo_cuenta' => 'Corriente', 'moneda' => 'PEN', 'numero' => '191-1234567-0-12', 'cci' => '', 'titular' => 'NUEVA SAC']],
+            'billeteras_digitales' => [['tipo' => 'yape', 'numero' => '999111222']],
+        ])->assertOk()->assertJsonPath('data.billeteras_digitales.0.tipo', 'yape');
+        $this->assertSame([['banco' => 'BCP', 'tipo_cuenta' => 'Corriente', 'moneda' => 'PEN', 'numero' => '191-1234567-0-12', 'titular' => 'NUEVA SAC']], $enviados[1]['cuentas_bancarias']);
+        $this->assertSame('NUEVA SAC', $enviados[1]['razon_social'], 'PUT /empresa recibe el registro completo');
+    }
+
+    public function test_usuario_secundario_sol_y_webhook_van_solo_a_la_api(): void
+    {
+        $this->verificar();
+        $enviados = [];
+        Http::fake(function (Request $r) use (&$enviados) {
+            if ($r->method() === 'PUT') {
+                $enviados[] = $r->data();
+            }
+
+            return Http::response($this->perfil(['sol_user' => 'MODDATOS', 'tiene_sol_pass' => true, 'webhook_url' => 'https://mi.pe/hook', 'tiene_certificado' => true]));
+        });
+
+        $this->llamar('PUT', '/integracion/sol', ['sol_user' => ''])->assertJsonValidationErrors('sol_user');
+        $r = $this->llamar('PUT', '/integracion/sol', ['sol_user' => 'VENTAS01', 'sol_pass' => 'clave-sol-9'])->assertOk()->assertJsonPath('data.sol_configurado', true);
+        $this->assertStringNotContainsString('clave-sol-9', $r->getContent());
+        // Sin clave se cambia solo el usuario: la API conserva la anterior.
+        $this->llamar('PUT', '/integracion/sol', ['sol_user' => 'VENTAS02'])->assertOk();
+        $this->assertSame([['sol_user' => 'VENTAS01', 'sol_pass' => 'clave-sol-9'], ['sol_user' => 'VENTAS02']], $enviados);
+        $this->assertStringNotContainsString('clave-sol-9', IntegracionLog::query()->withoutGlobalScopes()->get()->toJson());
+
+        $this->llamar('PUT', '/integracion/webhook', ['url_webhook' => 'no-es-url'])->assertJsonValidationErrors('url_webhook');
+        $this->llamar('PUT', '/integracion/webhook', ['url_webhook' => 'https://mi.pe/hook'])->assertOk();
+        $this->assertSame(['url_webhook' => 'https://mi.pe/hook'], $enviados[2]);
+
+        $this->llamar('GET', '/integracion/perfil-api')->assertOk()->assertJsonPath('data.sol_user', 'MODDATOS')
+            ->assertJsonPath('data.tiene_sol_pass', true)->assertJsonPath('data.webhook_url', 'https://mi.pe/hook')->assertJsonMissingPath('data.sol_pass');
+
+        $vendedor = $this->crearUsuarioConRol($this->empresa, 'Vendedor');
+        $this->actingAs($vendedor)->putJson('/api/empresa/integracion/sol', ['sol_user' => 'X'], $this->headersEmpresa($this->empresa))->assertForbidden();
+    }
+
     public function test_icono_del_sistema_se_sube_se_reemplaza_y_se_quita_sin_ir_a_la_api(): void
     {
         Storage::fake();

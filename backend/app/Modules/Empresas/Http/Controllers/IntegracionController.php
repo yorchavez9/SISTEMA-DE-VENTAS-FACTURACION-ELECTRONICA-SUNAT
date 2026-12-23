@@ -124,6 +124,31 @@ final class IntegracionController extends Controller
         return $this->estado();
     }
 
+    /** Usuario secundario SOL (lo crea el titular del RUC en SUNAT Operaciones en Línea). */
+    public function sol(Request $request): JsonResponse
+    {
+        $d = $request->validate([
+            'sol_user' => ['required', 'string', 'max:50'],
+            'sol_pass' => ['nullable', 'string', 'max:50'],
+        ]);
+        $this->servicio->actualizarSol($d['sol_user'], $d['sol_pass'] ?? null);
+
+        return $this->estado();
+    }
+
+    public function webhook(Request $request): JsonResponse
+    {
+        $d = $request->validate(['url_webhook' => ['required', 'url:https,http', 'max:500']]);
+        $this->servicio->actualizarWebhook($d['url_webhook']);
+
+        return $this->estado();
+    }
+
+    public function perfilApi(): JsonResponse
+    {
+        return response()->json(['data' => $this->servicio->perfilApi()])->header('Cache-Control', 'no-store');
+    }
+
     public function regimen(Request $request): JsonResponse
     {
         $this->servicio->actualizarRegimen($request->validate([

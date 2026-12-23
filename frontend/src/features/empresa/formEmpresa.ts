@@ -18,9 +18,11 @@ export const esquemaEmpresa = z.object({
   departamento: requerido(60),
   provincia: requerido(60),
   distrito: requerido(60),
-  telefono: opcional(30),
-  email: z.union([z.literal(''), z.email('Correo inválido.')]),
+  // Hasta 5, como la API; el primero es el principal.
+  telefonos: z.array(z.object({ valor: requerido(20) })).max(5),
+  emails: z.array(z.object({ valor: z.email('Correo inválido.').max(100) })).max(5),
   mensaje_agradecimiento: opcional(250),
+  mensaje_promocional: opcional(500),
   es_agente_retencion: z.boolean(),
   es_agente_percepcion: z.boolean(),
   cuenta_detracciones: z.union([z.literal(''), z.string().regex(/^[0-9-]{8,30}$/, 'Número de cuenta inválido.')]),
@@ -37,15 +39,19 @@ export const aFormulario = (e: Empresa): ValoresEmpresa => ({
   departamento: e.departamento ?? '',
   provincia: e.provincia ?? '',
   distrito: e.distrito ?? '',
-  telefono: e.telefono ?? '',
-  email: e.email ?? '',
+  telefonos: (e.telefonos ?? (e.telefono ? [e.telefono] : [])).map((valor) => ({ valor })),
+  emails: (e.emails ?? (e.email ? [e.email] : [])).map((valor) => ({ valor })),
   mensaje_agradecimiento: e.mensaje_agradecimiento ?? '',
+  mensaje_promocional: e.mensaje_promocional ?? '',
   es_agente_retencion: e.es_agente_retencion,
   es_agente_percepcion: e.es_agente_percepcion,
   cuenta_detracciones: e.cuenta_detracciones ?? '',
   boleta_envio_default: e.boleta_envio_default,
   envio_diferido: e.envio_diferido,
 })
+
+/** Lo que espera PUT /empresa: las listas como textos. */
+const aEntrada = (v: ValoresEmpresa) => ({ ...v, telefonos: v.telefonos.map((t) => t.valor), emails: v.emails.map((e) => e.valor) })
 
 /** Si la empresa ya está conectada a la API, los datos también se actualizan allá: se avisa si eso falló. */
 export function avisarSincronizacion(r: EmpresaRespuesta, exito: string) {
@@ -71,7 +77,7 @@ export function useFormEmpresa<K extends keyof ValoresEmpresa>(empresa: Empresa,
   })
 
   const guardar = useMutation({
-    mutationFn: (v: Valores) => empresaApi.actualizar({ ...aFormulario(empresa), ...v }),
+    mutationFn: (v: Valores) => empresaApi.actualizar(aEntrada({ ...aFormulario(empresa), ...v })),
     onSuccess: (r) => {
       queryClient.setQueryData(empresaKeys.empresa, r.data)
       queryClient.invalidateQueries({ queryKey: ['sesion'] })

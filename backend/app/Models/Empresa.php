@@ -26,6 +26,7 @@ class Empresa extends Model
         'distrito', 'telefono', 'email', 'tax_regime', 'nrus_categoria', 'igv_rate_override', 'entorno',
         'es_agente_retencion', 'es_agente_percepcion', 'cuenta_detracciones', 'boleta_envio_default',
         'envio_diferido', 'moneda_base', 'logo_path', 'icono_path', 'mensaje_agradecimiento', 'estado',
+        'telefonos', 'emails', 'mensaje_promocional', 'cuentas_en_comprobantes', 'billeteras_digitales',
     ];
 
     protected function casts(): array
@@ -35,6 +36,10 @@ class Empresa extends Model
             'es_agente_retencion' => 'boolean',
             'es_agente_percepcion' => 'boolean',
             'envio_diferido' => 'boolean',
+            'telefonos' => 'array',
+            'emails' => 'array',
+            'cuentas_en_comprobantes' => 'array',
+            'billeteras_digitales' => 'array',
         ];
     }
 
