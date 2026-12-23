@@ -5,7 +5,18 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { CheckCircle2Icon, ChevronDownIcon, CircleIcon, KeyRoundIcon, Loader2Icon, PlugZapIcon, RefreshCwIcon } from 'lucide-react'
+import {
+  CheckCircle2Icon,
+  CheckIcon,
+  ChevronDownIcon,
+  CircleIcon,
+  CopyIcon,
+  DownloadIcon,
+  KeyRoundIcon,
+  Loader2Icon,
+  PlugZapIcon,
+  RefreshCwIcon,
+} from 'lucide-react'
 import { empresaApi, empresaKeys, type Credenciales, type Empresa, type Integracion, type IntegracionRespuesta, type SuscripcionApi } from './api'
 import { Carga, Estado, Requisito, Seccion } from '@/features/configuracion/ajustes'
 import { CampoUbigeo } from '@/components/shared/CampoUbigeo'
@@ -21,6 +32,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { aplicarErroresValidacion, mensajeError } from '@/lib/errors'
 import { formatFecha, formatFechaHora } from '@/lib/format'
+import { useSesion } from '@/features/auth/sesion-context'
+import { guardarArchivo } from '@/features/ventas/api'
 
 /** URL de la colección de la API; cada cliente puede cambiarla. */
 const URL_API = 'https://sunat.kodevo.es/api/v1'
@@ -440,24 +453,69 @@ function Recuperar({ i, onCredenciales }: { i: Integracion; onCredenciales: (c: 
 }
 
 function CredencialesDialog({ credenciales, onCerrar }: { credenciales: Credenciales | null; onCerrar: () => void }) {
+  const { sesion } = useSesion()
+  const empresa = sesion?.empresa_activa
+  const [copiado, setCopiado] = useState<string | null>(null)
+
+  const copiar = async (que: string, texto: string) => {
+    try {
+      await navigator.clipboard.writeText(texto)
+      setCopiado(que)
+      setTimeout(() => setCopiado((c) => (c === que ? null : c)), 2000)
+    } catch {
+      toast.error('No se pudo copiar: seleccione el texto y cópielo a mano.')
+    }
+  }
+  // Se arma al descargar: lleva la hora de la descarga.
+  const descargar = () => {
+    if (!credenciales) return
+    const texto = [
+      'Credenciales de la API de facturación',
+      ...(empresa ? [`Empresa: ${empresa.razon_social} (RUC ${empresa.ruc})`] : []),
+      `Descargado: ${formatFechaHora(new Date().toISOString())}`,
+      '',
+      `API key: ${credenciales.api_key}`,
+      `API secret: ${credenciales.api_secret}`,
+      '',
+      'El secret no se vuelve a mostrar. Guarde este archivo en un lugar seguro y no lo comparta.',
+      '',
+    ].join('\r\n')
+    guardarArchivo(new Blob([texto], { type: 'text/plain;charset=utf-8' }), `credenciales-api${empresa ? `-${empresa.ruc}` : ''}.txt`)
+  }
+
+  const fila = (que: string, etiqueta: string, valor: string | undefined) => (
+    <div className="grid gap-1">
+      <dt className="text-muted-foreground">{etiqueta}</dt>
+      <dd className="flex items-start gap-2">
+        <span className="min-w-0 flex-1 font-mono break-all">{valor}</span>
+        <Button type="button" variant="ghost" size="icon-sm" aria-label={`Copiar ${etiqueta}`} onClick={() => valor && copiar(que, valor)}>
+          {copiado === que ? <CheckIcon className="text-primary" /> : <CopyIcon />}
+        </Button>
+      </dd>
+    </div>
+  )
+
   return (
     <Dialog open={credenciales !== null} onOpenChange={(v) => !v && onCerrar()}>
-      <DialogContent>
+      {/* El secret no se vuelve a mostrar: no se cierra por un clic fuera. */}
+      <DialogContent onInteractOutside={(e) => e.preventDefault()}>
         <DialogHeader>
           <DialogTitle>Guarde sus credenciales</DialogTitle>
           <DialogDescription>Ya quedaron configuradas en el sistema. El secret no se volverá a mostrar: guarde una copia en un lugar seguro.</DialogDescription>
         </DialogHeader>
         <dl className="panel grid gap-3 rounded-lg p-3 text-sm">
-          <div>
-            <dt className="text-muted-foreground">API key</dt>
-            <dd className="font-mono break-all">{credenciales?.api_key}</dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">API secret</dt>
-            <dd className="font-mono break-all">{credenciales?.api_secret}</dd>
-          </div>
+          {fila('key', 'API key', credenciales?.api_key)}
+          {fila('secret', 'API secret', credenciales?.api_secret)}
         </dl>
-        <DialogFooter>
+        <DialogFooter className="gap-2">
+          <Button variant="outline" onClick={() => credenciales && copiar('ambas', `API key: ${credenciales.api_key}\nAPI secret: ${credenciales.api_secret}`)}>
+            {copiado === 'ambas' ? <CheckIcon /> : <CopyIcon />}
+            Copiar ambas
+          </Button>
+          <Button variant="outline" onClick={descargar}>
+            <DownloadIcon />
+            Descargar .txt
+          </Button>
           <Button onClick={onCerrar}>Ya las guardé</Button>
         </DialogFooter>
       </DialogContent>
