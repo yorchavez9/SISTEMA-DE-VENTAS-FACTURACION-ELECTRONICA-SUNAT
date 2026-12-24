@@ -8,6 +8,7 @@ use BaconQrCode\Renderer\ImageRenderer;
 use BaconQrCode\Renderer\RendererStyle\RendererStyle;
 use BaconQrCode\Writer;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use PragmaRX\Google2FA\Google2FA;
 
@@ -48,20 +49,42 @@ final class DosPasos
         return array_map(fn () => Str::lower(Str::random(5).'-'.Str::random(5)), range(1, self::CODIGOS_RECUPERACION));
     }
 
-    /** Consume un código de recuperación si es válido. */
+    /**
+     * Lo que se guarda de cada código: su hash, como una contraseña. Los códigos se muestran una sola vez y, aun con
+     * la base y la APP_KEY filtradas, no se pueden recuperar.
+     *
+     * @param  list<string>  $codigos
+     * @return list<string>
+     */
+    public function resguardar(array $codigos): array
+    {
+        return array_map(fn (string $c) => self::huella($c), $codigos);
+    }
+
+    public static function huella(string $codigo): string
+    {
+        return hash('sha256', Str::lower(trim($codigo)));
+    }
+
+    /** Consume un código de recuperación si es válido. Bloquea al usuario: el mismo código no sirve dos veces a la vez. */
     public function usarRecuperacion(User $user, string $codigo): bool
     {
-        $codigo = Str::lower(trim($codigo));
-        $codigos = $user->two_factor_recovery_codes ?? [];
-        foreach ($codigos as $i => $guardado) {
-            if (hash_equals($guardado, $codigo)) {
-                unset($codigos[$i]);
-                $user->forceFill(['two_factor_recovery_codes' => array_values($codigos)])->save();
+        $huella = self::huella($codigo);
 
-                return true;
+        return DB::transaction(function () use ($user, $huella): bool {
+            $fresco = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            $codigos = $fresco->two_factor_recovery_codes ?? [];
+            foreach ($codigos as $i => $guardado) {
+                if (hash_equals($guardado, $huella)) {
+                    unset($codigos[$i]);
+                    $fresco->forceFill(['two_factor_recovery_codes' => array_values($codigos)])->save();
+                    $user->setRawAttributes($fresco->getAttributes(), true);
+
+                    return true;
+                }
             }
-        }
 
-        return false;
+            return false;
+        });
     }
 }

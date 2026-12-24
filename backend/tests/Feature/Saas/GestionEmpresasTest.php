@@ -10,6 +10,7 @@ use App\Models\Tercero;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class GestionEmpresasTest extends TestCase
@@ -76,10 +77,16 @@ class GestionEmpresasTest extends TestCase
             Tercero::create(['tipo_doc' => '6', 'num_doc' => '20100070970', 'razon_social' => 'CLIENTE', 'es_cliente' => true, 'activo' => true]);
         });
         $this->owner->forceFill(['ultima_empresa_id' => $b->id])->save();
+        Storage::fake();
+        Storage::put("empresas/{$b->uuid}/productos/foto.webp", 'x');
+        Storage::put("empresas/{$this->a->uuid}/logo/logo.png", 'x');
         $this->deleteJson("/api/cuenta/empresas/{$b->id}", ['confirmacion' => '20100000001'])->assertJsonValidationErrors('confirmacion');
         $this->deleteJson("/api/cuenta/empresas/{$b->id}", ['confirmacion' => $b->ruc])->assertOk();
 
         $this->assertNull(Empresa::find($b->id));
+        // Sus archivos (logo, icono, fotos de productos) se van con ella; los de otra empresa quedan.
+        Storage::assertMissing("empresas/{$b->uuid}/productos/foto.webp");
+        Storage::assertExists("empresas/{$this->a->uuid}/logo/logo.png");
         foreach (['sucursales', 'almacenes', 'cajas', 'productos', 'terceros', 'roles', 'empresa_user', 'empresa_integraciones'] as $tabla) {
             $this->assertSame(0, DB::table($tabla)->where('empresa_id', $b->id)->count(), $tabla);
         }

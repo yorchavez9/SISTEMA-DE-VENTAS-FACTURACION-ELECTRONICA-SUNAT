@@ -48,7 +48,7 @@ final class DosPasosController extends Controller
             throw ValidationException::withMessages(['codigo' => 'El código no es válido. Revise la hora del teléfono.']);
         }
         $codigos = $this->dosPasos->nuevosCodigosRecuperacion();
-        $u->forceFill(['two_factor_recovery_codes' => $codigos, 'two_factor_confirmed_at' => now()])->save();
+        $u->forceFill(['two_factor_recovery_codes' => $this->dosPasos->resguardar($codigos), 'two_factor_confirmed_at' => now()])->save();
         activity('auth')->causedBy($u)->performedOn($u)->event('updated')->log('Verificación en dos pasos activada');
 
         return response()->json(['data' => ['codigos' => $codigos]]);
@@ -60,7 +60,7 @@ final class DosPasosController extends Controller
         $u = $request->user();
         abort_unless($u->tieneDosPasos(), 422, 'La verificación en dos pasos no está activa.');
         $codigos = $this->dosPasos->nuevosCodigosRecuperacion();
-        $u->forceFill(['two_factor_recovery_codes' => $codigos])->save();
+        $u->forceFill(['two_factor_recovery_codes' => $this->dosPasos->resguardar($codigos)])->save();
         activity('auth')->causedBy($u)->performedOn($u)->event('updated')->log('Códigos de recuperación renovados');
 
         return response()->json(['data' => ['codigos' => $codigos]]);

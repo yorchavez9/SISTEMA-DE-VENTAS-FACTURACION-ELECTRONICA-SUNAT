@@ -37,6 +37,8 @@ class DosPasosTest extends TestCase
         $this->enviar('dos-pasos/confirmar', ['codigo' => '000000'])->assertJsonValidationErrors('codigo');
         $codigos = $this->enviar('dos-pasos/confirmar', ['codigo' => $this->codigo($secreto)])->assertOk()->json('data.codigos');
         $this->assertCount(8, $codigos);
+        // Se guardan como hash: ni descifrando la base aparecen los códigos.
+        $this->assertNotContains($codigos[0], $owner->fresh()->two_factor_recovery_codes);
         $this->assertNotSame($secreto, $owner->fresh()->getRawOriginal('two_factor_secret')); // cifrado
         $this->getJson('/api/auth/dos-pasos')->assertJsonPath('data.activo', true)->assertJsonPath('data.codigos_restantes', 8);
         $this->enviar('logout')->assertOk();

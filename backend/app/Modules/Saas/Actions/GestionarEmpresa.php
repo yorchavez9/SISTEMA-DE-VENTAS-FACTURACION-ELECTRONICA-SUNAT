@@ -5,8 +5,10 @@ namespace App\Modules\Saas\Actions;
 use App\Models\Cuenta;
 use App\Models\Empresa;
 use App\Models\User;
+use App\Modules\Saas\Support\LimitesPlan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 /**
  * Estado y eliminación de las empresas de una cuenta. Eliminar solo se permite sin documentos ni movimientos:
@@ -14,6 +16,8 @@ use Illuminate\Support\Facades\Storage;
  */
 final class GestionarEmpresa
 {
+    public function __construct(private readonly LimitesPlan $limites) {}
+
     /** Tablas con documentos o movimientos: si alguna tiene filas, la empresa no se elimina. */
     private const MOVIMIENTOS = [
         'comprobantes' => 'comprobantes', 'compras' => 'compras', 'cotizaciones' => 'cotizaciones', 'retenciones' => 'retenciones',
@@ -39,6 +43,9 @@ final class GestionarEmpresa
             Cuenta::query()->whereKey($cuenta->id)->lockForUpdate()->first();
             if (! $activa) {
                 $this->exigirOtraActiva($cuenta, $empresa);
+            } elseif ($empresa->estado !== Empresa::ESTADO_ACTIVA) {
+                // Con la cuenta bloqueada: dos activaciones a la vez no superan el límite del plan.
+                $this->limites->exigirEmpresaActiva($cuenta);
             }
             $empresa->update(['estado' => $activa ? Empresa::ESTADO_ACTIVA : Empresa::ESTADO_INACTIVA]);
             activity('cuenta')->performedOn($empresa)->causedBy($user)->log(($activa ? 'Activación' : 'Desactivación')." de la empresa {$empresa->ruc}");
@@ -49,7 +56,7 @@ final class GestionarEmpresa
 
     public function eliminar(Cuenta $cuenta, Empresa $empresa, User $user): void
     {
-        $archivos = DB::transaction(function () use ($cuenta, $empresa, $user): array {
+        $carpeta = DB::transaction(function () use ($cuenta, $empresa, $user): string {
             Cuenta::query()->whereKey($cuenta->id)->lockForUpdate()->first();
             Empresa::query()->whereKey($empresa->id)->lockForUpdate()->first();
             $this->exigirOtraActiva($cuenta, $empresa);
@@ -68,13 +75,13 @@ final class GestionarEmpresa
             User::query()->where('ultima_empresa_id', $empresa->id)->update(['ultima_empresa_id' => null]);
             DB::table('activity_log')->where('empresa_id', $empresa->id)->update(['empresa_id' => null]);
             activity('cuenta')->causedBy($user)->withProperties($empresa->only(['ruc', 'razon_social']))->log("Eliminación de la empresa {$empresa->ruc}");
-            $archivos = array_filter([$empresa->logo_path, $empresa->icono_path]);
             $empresa->delete();
 
-            return $archivos;
+            return "empresas/{$empresa->uuid}";
         });
-        if ($archivos) {
-            Storage::delete($archivos); // logo e icono
+        // Solo la carpeta de esta empresa: sin uuid válido la ruta sería la de todas.
+        if (Str::isUuid(basename($carpeta))) {
+            Storage::deleteDirectory($carpeta); // logo, icono e imágenes de productos
         }
     }
 

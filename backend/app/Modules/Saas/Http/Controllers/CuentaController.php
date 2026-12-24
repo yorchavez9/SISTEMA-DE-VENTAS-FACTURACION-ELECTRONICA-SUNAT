@@ -65,9 +65,6 @@ final class CuentaController extends Controller
         $cuenta = $this->cuenta($request);
         $activa = $request->validate(['activa' => ['required', 'boolean']])['activa'];
         $empresa = $cuenta->empresas()->findOrFail($id);
-        if ($activa && $empresa->estado !== Empresa::ESTADO_ACTIVA) {
-            DB::transaction(fn () => $this->limites->exigirEmpresaActiva($cuenta));
-        }
 
         return response()->json(['data' => $this->gestion->cambiarEstado($cuenta, $empresa, (bool) $activa, $request->user())->only(['id', 'estado'])]);
     }

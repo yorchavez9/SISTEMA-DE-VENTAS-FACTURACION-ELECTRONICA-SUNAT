@@ -6,6 +6,7 @@ use App\Core\Tenancy\EmpresaContext;
 use Closure;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -40,6 +41,22 @@ final class IdempotencyMiddleware
 
         $empresaId = $this->context->id();
         $userId = $request->user()?->id;
+        // Dos clics simultáneos con la misma clave: el segundo espera su turno como «en proceso». Necesario además
+        // porque, sin empresa (panel de plataforma), el índice único no frena duplicados (NULL no se repite).
+        $candado = Cache::lock('idempotencia:'.sha1($empresaId.'|'.$userId.'|'.$clave), 120);
+        if (! $candado->get()) {
+            return $this->enProceso();
+        }
+
+        try {
+            return $this->procesar($request, $next, $empresaId, $userId, $clave);
+        } finally {
+            $candado->release();
+        }
+    }
+
+    private function procesar(Request $request, Closure $next, ?int $empresaId, ?int $userId, string $clave): Response
+    {
         $hash = hash('sha256', $request->method().'|'.$request->path().'|'.$request->getContent());
 
         $existente = DB::table('idempotency_keys')

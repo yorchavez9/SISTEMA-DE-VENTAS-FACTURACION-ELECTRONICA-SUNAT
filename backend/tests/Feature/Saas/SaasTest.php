@@ -237,9 +237,14 @@ class SaasTest extends TestCase
         ])->assertCreated();
         $this->getJson('/api/admin/cuentas')->assertJsonPath('data.0.saldo', '89.00');
         $this->getJson('/api/admin/metricas')->assertJsonPath('data.por_cobrar', '89.00');
-        $this->postJson("/api/admin/cuentas/{$cuenta->id}/pagos", ['fecha' => today()->addDay()->toDateString(), 'monto' => 50, 'medio' => 'yape'])->assertJsonValidationErrors('fecha');
-        $pago = $this->postJson("/api/admin/cuentas/{$cuenta->id}/pagos", ['fecha' => today()->toDateString(), 'monto' => '50.00', 'medio' => 'yape', 'referencia' => 'OP-9'])
-            ->assertCreated()->json('data.id');
+        $this->postJson("/api/admin/cuentas/{$cuenta->id}/pagos", ['fecha' => today()->toDateString(), 'monto' => 50, 'medio' => 'yape'])->assertStatus(428);
+        $this->postJson("/api/admin/cuentas/{$cuenta->id}/pagos", ['fecha' => today()->addDay()->toDateString(), 'monto' => 50, 'medio' => 'yape'], ['Idempotency-Key' => 'pago-1'])
+            ->assertJsonValidationErrors('fecha');
+        $datosPago = ['fecha' => today()->toDateString(), 'monto' => '50.00', 'medio' => 'yape', 'referencia' => 'OP-9'];
+        $pago = $this->postJson("/api/admin/cuentas/{$cuenta->id}/pagos", $datosPago, ['Idempotency-Key' => 'pago-2'])->assertCreated()->json('data.id');
+        // Doble clic: la misma clave devuelve el mismo pago, sin registrar otro.
+        $this->postJson("/api/admin/cuentas/{$cuenta->id}/pagos", $datosPago, ['Idempotency-Key' => 'pago-2'])->assertCreated()
+            ->assertHeader('Idempotent-Replayed', 'true')->assertJsonPath('data.id', $pago);
         $ficha()->assertJsonPath('data.saldo', '39.00')->assertJsonPath('data.pagos.0.medio', 'yape')->assertJsonCount(2, 'data.suscripciones');
         $this->deleteJson("/api/admin/cuentas/{$cuenta->id}/pagos/{$pago}")->assertOk();
         $ficha()->assertJsonPath('data.saldo', '89.00');

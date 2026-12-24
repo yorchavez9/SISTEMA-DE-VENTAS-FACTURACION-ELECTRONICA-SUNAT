@@ -107,7 +107,7 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'activo', 'superadmin'])->co
     Route::get('cuentas/{id}', 'cuenta')->whereNumber('id');
     Route::put('cuentas/{id}', 'actualizarCuenta')->whereNumber('id');
     Route::patch('cuentas/{id}/vigencia', 'vigencia')->whereNumber('id');
-    Route::post('cuentas/{id}/pagos', 'registrarPago')->whereNumber('id');
+    Route::post('cuentas/{id}/pagos', 'registrarPago')->whereNumber('id')->middleware('idempotente');
     Route::delete('cuentas/{id}/pagos/{pago}', 'eliminarPago')->whereNumber(['id', 'pago']);
     Route::get('modulos', 'modulos');
     Route::patch('cuentas/{id}/suspension', 'suspender')->whereNumber('id');

@@ -699,7 +699,9 @@ Revisión contra OWASP Top 10 / API Top 10. Aislamiento entre empresas: sin fuga
 - **Media.** El RUC es único en toda la plataforma también al agregar empresas a una cuenta.
 - **Media.** La cookie de sesión es solo https cuando `APP_URL` usa https.
 
-Pendiente: `openspout` tiene un aviso de agotamiento de memoria con archivos manipulados (la versión corregida exige PHP 8.4; mitigado por el tope de 2 MB de las importaciones); cabeceras y CSP del frontend en el servidor web de producción; doble registro de pagos SaaS por doble clic; carrera al activar empresas por encima del límite del plan; imágenes de productos que quedan al eliminar una empresa; códigos de recuperación cifrados (no con hash).
+Segunda tanda: pagos SaaS idempotentes (doble clic no duplica; candado también sin empresa), límite de empresas activas validado con la cuenta bloqueada, al eliminar una empresa se borra su carpeta de archivos (logo, icono, fotos), códigos de recuperación guardados como hash y consumidos con bloqueo.
+
+Pendiente: `openspout` tiene un aviso de agotamiento de memoria con archivos manipulados (la versión corregida exige PHP 8.4; mitigado por el tope de 2 MB de las importaciones); cabeceras y CSP del frontend en el servidor web de producción.
 
 ## 14. Matriz de pruebas
 

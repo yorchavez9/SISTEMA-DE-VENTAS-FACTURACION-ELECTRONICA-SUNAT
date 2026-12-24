@@ -154,8 +154,8 @@ export const plataformaApi = {
   vigencia: async (id: number, fin: string) => {
     await http.patch(`/admin/cuentas/${id}/vigencia`, { fin })
   },
-  registrarPago: async (id: number, input: unknown) => {
-    await http.post(`/admin/cuentas/${id}/pagos`, input)
+  registrarPago: async (id: number, input: unknown, idempotencyKey: string) => {
+    await http.post(`/admin/cuentas/${id}/pagos`, input, { headers: { 'Idempotency-Key': idempotencyKey } })
   },
   eliminarPago: async (id: number, pago: number) => {
     await http.delete(`/admin/cuentas/${id}/pagos/${pago}`)

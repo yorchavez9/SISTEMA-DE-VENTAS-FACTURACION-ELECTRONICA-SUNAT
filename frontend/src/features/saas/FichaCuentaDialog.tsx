@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { mensajeError } from '@/lib/errors'
+import { nuevaIdempotencyKey } from '@/lib/http'
 import { formatFecha, formatFechaHora, formatLimite, formatMoneda, hoyLima } from '@/lib/format'
 
 type Pago = FichaCuenta['pagos'][number]
@@ -296,13 +297,23 @@ function PagoDialog({ cuenta, onCerrar }: { cuenta: FichaCuenta; onCerrar: () =>
     resolver: zodResolver(pagoSchema),
     defaultValues: { fecha: hoyLima(), monto: debe, medio: 'transferencia', referencia: '', nota: '' },
   })
+  // Un doble clic no registra el pago dos veces. Tras un error se usa otra clave (los datos pueden cambiar).
+  const clave = useRef(nuevaIdempotencyKey())
+  const guardar = async (v: z.infer<typeof pagoSchema>) => {
+    try {
+      await plataformaApi.registrarPago(cuenta.id, { ...v, referencia: v.referencia || null, nota: v.nota || null }, clave.current)
+    } catch (e) {
+      clave.current = nuevaIdempotencyKey()
+      throw e
+    }
+  }
   return (
     <FormDialog
       form={form}
       queryKey={saasKeys.plataforma}
       titulo="Registrar pago"
       descripcion={`${cuenta.nombre}${Number(cuenta.saldo) > 0 ? ` debe ${formatMoneda(cuenta.saldo)}` : ' está al día'}. El pago no cambia la vigencia: para renovar, asigne el plan.`}
-      guardar={(v) => plataformaApi.registrarPago(cuenta.id, { ...v, referencia: v.referencia || null, nota: v.nota || null })}
+      guardar={guardar}
       onCerrar={onCerrar}
     >
       <CampoTexto control={form.control} name="fecha" label="Fecha" type="date" max={hoyLima()} />
