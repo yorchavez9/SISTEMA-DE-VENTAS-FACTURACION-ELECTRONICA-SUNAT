@@ -35,6 +35,7 @@ import {
   PackageXIcon,
   ReceiptIcon,
   XCircleIcon,
+  InboxIcon,
 } from 'lucide-react'
 import type { Dashboard } from '@/features/reportes/api'
 import { METODOS } from '@/features/caja/api'
@@ -122,8 +123,14 @@ export function Delta({ actual, anterior, inverso = false, className }: { actual
   )
 }
 
-function Vacio({ children }: { children: ReactNode }) {
-  return <p className="text-muted-foreground flex h-full min-h-24 items-center justify-center text-center text-sm">{children}</p>
+/** Estado vacío de un bloque: icono primario y texto, como el de las tablas. */
+function Vacio({ children, icono: Icono = InboxIcon }: { children: ReactNode; icono?: LucideIcon }) {
+  return (
+    <div className="text-muted-foreground flex h-full min-h-24 flex-col items-center justify-center gap-2 text-center text-sm">
+      <Icono className="text-primary size-6" aria-hidden />
+      <p>{children}</p>
+    </div>
+  )
 }
 
 /** Lista con barra de proporción: un solo color, la longitud lleva el dato. */
@@ -528,7 +535,7 @@ export function StockBajo({ s }: { s: NonNullable<Dashboard['stock_bajo']> }) {
   return (
     <Bloque titulo="Stock bajo" descripcion={s.cantidad > 0 ? `${s.cantidad} en o bajo el mínimo` : undefined} enlace="/inventario/stock" icono={BoxesIcon} className="xl:col-span-4">
       {s.productos.length === 0 ? (
-        <Vacio>Ningún producto bajo su stock mínimo.</Vacio>
+        <Vacio icono={CheckCircle2Icon}>Ningún producto bajo su stock mínimo.</Vacio>
       ) : (
         <ul className="grid gap-3">
           {s.productos.map((p) => {

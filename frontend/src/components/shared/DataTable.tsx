@@ -12,7 +12,19 @@ import {
   type SortingState,
   type Table as TablaTanstack,
 } from '@tanstack/react-table'
-import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, ChevronLeftIcon, ChevronRightIcon, InboxIcon, MinusIcon, PlusIcon, SearchIcon } from 'lucide-react'
+import {
+  ArrowDownIcon,
+  ArrowUpDownIcon,
+  ArrowUpIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  InboxIcon,
+  MinusIcon,
+  PlusIcon,
+  SearchIcon,
+  SearchXIcon,
+  XIcon,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -345,7 +357,18 @@ function Vista<T>({
           {buscador !== false && (
             <div className="relative w-full sm:max-w-xs">
               <SearchIcon className="text-muted-foreground absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
-              <Input value={busqueda} onChange={(e) => alBuscar(e.target.value)} placeholder={buscador} className="pl-8" />
+              <Input value={busqueda} onChange={(e) => alBuscar(e.target.value)} placeholder={buscador} className={cn('pl-8', busqueda && 'pr-8')} />
+              {busqueda && (
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  className="absolute top-1/2 right-1.5 -translate-y-1/2"
+                  onClick={() => alBuscar('')}
+                  aria-label="Limpiar búsqueda"
+                >
+                  <XIcon />
+                </Button>
+              )}
             </div>
           )}
           {toolbar}
@@ -400,10 +423,21 @@ function Vista<T>({
             ) : filas.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={totalCeldas} className="h-32 text-center whitespace-normal">
-                  <div className="text-muted-foreground flex flex-col items-center gap-2">
-                    <InboxIcon className="size-6" />
-                    {vacio}
-                  </div>
+                  {/* Con una búsqueda escrita, el vacío es «sin resultados», no «todavía no hay registros». */}
+                  {busqueda.trim() ? (
+                    <div className="text-muted-foreground flex flex-col items-center gap-2">
+                      <SearchXIcon className="text-primary size-6" />
+                      <span>Ningún resultado para «{busqueda.trim()}».</span>
+                      <Button variant="ghost" size="sm" onClick={() => alBuscar('')}>
+                        Limpiar búsqueda
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="text-muted-foreground flex flex-col items-center gap-2">
+                      <InboxIcon className="text-primary size-6" />
+                      {vacio}
+                    </div>
+                  )}
                 </TableCell>
               </TableRow>
             ) : (
