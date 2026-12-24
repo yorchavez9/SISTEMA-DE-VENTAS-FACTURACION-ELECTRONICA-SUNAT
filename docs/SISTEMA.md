@@ -7,7 +7,7 @@
 | Versión del documento | 1.0 · 24/12/2026 |
 | Alcance | Funcionamiento del sistema construido: arquitectura, módulos, flujos, seguridad y operación |
 | Público | Desarrolladores, soporte técnico y responsables de producto |
-| Documentos relacionados | [`PLAN_MAESTRO.md`](PLAN_MAESTRO.md) (diseño, decisiones y análisis de la API) · [`DESPLIEGUE.md`](DESPLIEGUE.md) (producción) · [`README.md`](../README.md) (arranque local) |
+| Documentos relacionados | [`MANUAL_USUARIO.md`](MANUAL_USUARIO.md) (uso, pantalla por pantalla) · [`PLAN_MAESTRO.md`](PLAN_MAESTRO.md) (diseño, decisiones y análisis de la API) · [`DESPLIEGUE.md`](DESPLIEGUE.md) (producción) · [`README.md`](../README.md) (arranque local) |
 
 > Este documento describe **cómo funciona** el sistema. El *porqué* de cada decisión está en el plan maestro, y los pasos de instalación en producción, en la guía de despliegue. Si cambia el comportamiento de un módulo, actualice su sección aquí y anote el cambio en el [historial](#16-historial-del-documento).
 

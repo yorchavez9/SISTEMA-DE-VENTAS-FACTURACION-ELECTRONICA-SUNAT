@@ -1,6 +1,6 @@
 # Sistema de Ventas y Facturación Electrónica SUNAT (SaaS)
 
-Cómo funciona el sistema: [`docs/SISTEMA.md`](docs/SISTEMA.md) · Plan maestro: [`docs/PLAN_MAESTRO.md`](docs/PLAN_MAESTRO.md) · Producción: [`docs/DESPLIEGUE.md`](docs/DESPLIEGUE.md).
+Manual de usuario: [`docs/MANUAL_USUARIO.md`](docs/MANUAL_USUARIO.md) · Cómo funciona el sistema: [`docs/SISTEMA.md`](docs/SISTEMA.md) · Plan maestro: [`docs/PLAN_MAESTRO.md`](docs/PLAN_MAESTRO.md) · Producción: [`docs/DESPLIEGUE.md`](docs/DESPLIEGUE.md).
 
 | Carpeta | Stack |
 |---|---|
