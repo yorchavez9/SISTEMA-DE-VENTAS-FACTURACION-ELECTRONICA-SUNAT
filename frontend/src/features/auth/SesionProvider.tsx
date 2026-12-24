@@ -46,6 +46,7 @@ export function SesionProvider({ children }: { children: ReactNode }) {
       },
       verificarDosPasos: async (input) => aplicarSesion(await api.verificarDosPasos(input)),
       registrar: async (input) => aplicarSesion(await api.registrar(input)),
+      instalar: async (input) => aplicarSesion(await api.instalarSuperadmin(input)),
       cerrarSesion: async () => {
         try {
           await api.logout()

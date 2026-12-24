@@ -23,7 +23,7 @@ npm install
 npm run dev                                          # http://localhost:5173 (proxy /api y /sanctum → :8000)
 ```
 
-Sin datos de ejemplo: la cuenta, la empresa y su configuración se crean desde el registro (`/registro`). En desarrollo existe `superadmin@sistema.test` (contraseña `Password123`) para el panel de plataforma.
+Sin datos de ejemplo: la cuenta, la empresa y su configuración se crean desde el registro (`/registro`). El superadmin del panel de plataforma se crea la primera vez que se abre el sistema (pantalla `/instalacion`, solo mientras no exista ninguno; en producción pide el `INSTALACION_TOKEN` del `.env`).
 
 Pruebas: `cd backend && php artisan test` · Calidad: `vendor/bin/pint`, `cd frontend && npm run lint && npm run build`.
 

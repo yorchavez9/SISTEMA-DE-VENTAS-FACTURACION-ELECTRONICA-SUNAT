@@ -120,4 +120,7 @@ return [
     */
     'superadmin_dos_pasos' => (bool) env('SUPERADMIN_DOS_PASOS', true),
 
+    // Token para crear el primer superadmin desde la pantalla de instalación (obligatorio en producción).
+    'instalacion_token' => env('INSTALACION_TOKEN'),
+
 ];

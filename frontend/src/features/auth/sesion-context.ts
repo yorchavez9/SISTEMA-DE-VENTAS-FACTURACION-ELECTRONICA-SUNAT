@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import type { CodigoDosPasos, LoginInput, RegistroInput } from './api'
+import type { CodigoDosPasos, InstalacionInput, LoginInput, RegistroInput } from './api'
 import type { EmpresaActiva, Sesion } from '@/types/api'
 
 export interface SesionContextValue {
@@ -10,6 +10,8 @@ export interface SesionContextValue {
   iniciarSesion: (input: LoginInput) => Promise<'dos_pasos' | void>
   verificarDosPasos: (input: CodigoDosPasos) => Promise<void>
   registrar: (input: RegistroInput) => Promise<void>
+  /** Primer arranque: crea el superadmin y entra con él. */
+  instalar: (input: InstalacionInput) => Promise<void>
   cerrarSesion: () => Promise<void>
   seleccionarEmpresa: (id: number) => Promise<void>
   impersonar: (cuentaId: number) => Promise<void>

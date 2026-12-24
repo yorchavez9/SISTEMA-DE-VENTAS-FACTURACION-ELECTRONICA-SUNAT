@@ -4,6 +4,7 @@ use App\Modules\Auditoria\Http\Controllers\AuditoriaController;
 use App\Modules\Auth\Http\Controllers\AuthController;
 use App\Modules\Auth\Http\Controllers\CuentaUsuarioController;
 use App\Modules\Auth\Http\Controllers\DosPasosController;
+use App\Modules\Auth\Http\Controllers\InstalacionController;
 use App\Modules\Caja\Http\Controllers\CuentaBancariaController;
 use App\Modules\Caja\Http\Controllers\TurnoController;
 use App\Modules\Catalogo\Http\Controllers\ClasificacionController;
@@ -87,6 +88,10 @@ Route::prefix('auth')->group(function () {
 // Fotos de productos: URL firmada (la genera el servidor), sin sesión, para <img> con caché
 Route::get('media/productos/{empresa}/{archivo}', [ProductoController::class, 'imagen'])->name('productos.imagen')
     ->middleware('signed:relative')->where(['empresa' => '[0-9a-f-]{36}', 'archivo' => '[A-Za-z0-9]{40}\.webp']);
+
+// Primer arranque: crear el superadmin (solo mientras no exista ninguno)
+Route::get('instalacion', [InstalacionController::class, 'estado']);
+Route::post('instalacion/superadmin', [InstalacionController::class, 'superadmin'])->middleware('throttle:registro');
 
 // Registro público
 Route::get('saas/planes', [RegistroController::class, 'planes']);

@@ -21,8 +21,8 @@ class SeedersTest extends TestCase
 
         // Sin cuentas ni empresas de ejemplo: se crean desde el registro.
         $this->assertSame(0, Empresa::withoutGlobalScopes()->count());
-        $this->assertSame(1, User::query()->count());
-        $this->assertTrue(User::query()->where('email', 'superadmin@sistema.test')->value('es_superadmin'));
+        // Tampoco un superadmin con clave fija: se crea en la pantalla de instalación.
+        $this->assertSame(0, User::query()->count());
         $this->assertSame(3, PlanSaas::query()->count());
         $this->assertGreaterThan(0, TasaTributaria::query()->count());
     }

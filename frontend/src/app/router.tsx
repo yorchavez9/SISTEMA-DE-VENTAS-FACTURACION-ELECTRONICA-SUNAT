@@ -5,6 +5,7 @@ import { RequireAuth, RequirePermiso } from '@/features/auth/guards'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { OlvidePage, RestablecerPage } from '@/features/auth/PasswordPages'
 import { RegistroPage } from '@/features/auth/RegistroPage'
+import { InstalacionPage } from '@/features/auth/InstalacionPage'
 import { ConfiguracionInicio, ConfiguracionLayout } from '@/features/configuracion/ConfiguracionLayout'
 import { NotFoundPage } from '@/components/shared/NotFoundPage'
 
@@ -67,6 +68,7 @@ const NuevaGuiaPage = lazy(() => import('@/features/guias/NuevaGuiaPage').then((
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
   { path: '/registro', element: <RegistroPage /> },
+  { path: '/instalacion', element: <InstalacionPage /> },
   { path: '/olvide', element: <OlvidePage /> },
   { path: '/restablecer', element: <RestablecerPage /> },
   {

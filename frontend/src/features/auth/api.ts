@@ -80,6 +80,24 @@ export async function registrar(input: RegistroInput): Promise<Sesion> {
   return (await http.post<{ data: Sesion }>('/saas/registro', input)).data.data
 }
 
+/** Primer arranque: ¿falta crear el superadmin? En producción se pide además el token del servidor. */
+export async function estadoInstalacion(): Promise<{ requiere_superadmin: boolean; requiere_token: boolean }> {
+  return (await http.get<{ data: { requiere_superadmin: boolean; requiere_token: boolean } }>('/instalacion')).data.data
+}
+
+export interface InstalacionInput {
+  name: string
+  email: string
+  password: string
+  password_confirmation: string
+  token?: string
+}
+
+export async function instalarSuperadmin(input: InstalacionInput): Promise<Sesion> {
+  await csrf()
+  return (await http.post<{ data: Sesion }>('/instalacion/superadmin', input)).data.data
+}
+
 export async function olvidePassword(email: string): Promise<string> {
   await csrf()
   return (await http.post<{ message: string }>('/auth/olvide', { email })).data.message

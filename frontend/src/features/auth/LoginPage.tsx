@@ -4,7 +4,9 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { CircleAlertIcon, CircleCheckIcon, LockIcon, MailIcon, ShieldCheckIcon } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
 import { SegundoPaso } from './SegundoPaso'
+import { estadoInstalacion } from './api'
 import { BotonEnviar, PublicShell } from './PublicShell'
 import { useSesion } from './sesion-context'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -27,6 +29,7 @@ export function LoginPage() {
   const correoVerificado = new URLSearchParams(location.search).get('correo') === 'verificado'
   const [error, setError] = useState<string | null>(null)
   const [dosPasos, setDosPasos] = useState(false)
+  const instalacion = useQuery({ queryKey: ['instalacion'], queryFn: estadoInstalacion, staleTime: Infinity, retry: false })
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: { email: '', password: '', remember: false },
@@ -38,6 +41,7 @@ export function LoginPage() {
   }
 
   if (sesion) return <Navigate to="/" replace />
+  if (instalacion.data?.requiere_superadmin) return <Navigate to="/instalacion" replace />
   if (dosPasos) return <SegundoPaso onListo={irAlInicio} onVolver={() => setDosPasos(false)} />
 
   const onSubmit = form.handleSubmit(async (values) => {

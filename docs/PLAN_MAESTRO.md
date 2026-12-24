@@ -701,6 +701,8 @@ Revisión contra OWASP Top 10 / API Top 10. Aislamiento entre empresas: sin fuga
 
 Segunda tanda: pagos SaaS idempotentes (doble clic no duplica; candado también sin empresa), límite de empresas activas validado con la cuenta bloqueada, al eliminar una empresa se borra su carpeta de archivos (logo, icono, fotos), códigos de recuperación guardados como hash y consumidos con bloqueo.
 
+Primer arranque: ya no hay superadmin con clave fija en el seeder. Mientras no exista ninguno, el login lleva a `/instalacion`, donde se crea (contraseña de 12+ con mayúsculas, minúsculas y números; en producción, además, el `INSTALACION_TOKEN` del `.env`); con un candado, solo una vez. Después pide activar los dos pasos.
+
 Pendiente: `openspout` tiene un aviso de agotamiento de memoria con archivos manipulados (la versión corregida exige PHP 8.4; mitigado por el tope de 2 MB de las importaciones); cabeceras y CSP del frontend en el servidor web de producción.
 
 ## 14. Matriz de pruebas
