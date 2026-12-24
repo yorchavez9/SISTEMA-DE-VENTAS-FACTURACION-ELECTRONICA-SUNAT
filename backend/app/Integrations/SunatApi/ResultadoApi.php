@@ -4,8 +4,8 @@ namespace App\Integrations\SunatApi;
 
 /**
  * Clasificación de la respuesta de la API de facturación (plan §12.1).
- * Los códigos de cupo y duplicado no están documentados en la colección: se asumen 402 y 409
- * hasta que el proveedor confirme (plan §2.2).
+ * Cupo agotado (429) y suscripción vencida (403) se reconocen por su codigo_error, como los envía
+ * CheckDocumentLimit de la API: sin él, un 429 sería una caída pasajera y un 403 credenciales malas.
  */
 enum ResultadoApi: string
 {
@@ -18,9 +18,13 @@ enum ResultadoApi: string
     case Transitorio = 'transitorio';
     case Desconocido = 'desconocido';
 
-    public static function desdeHttp(int $status, ?string $estado): self
+    /** Códigos de error con los que la API niega la emisión por el plan. */
+    private const CODIGOS_CUPO = ['limite_alcanzado', 'suscripcion_vencida'];
+
+    public static function desdeHttp(int $status, ?string $estado, ?string $codigoError = null): self
     {
         return match (true) {
+            in_array($codigoError, self::CODIGOS_CUPO, true) => self::Cupo,
             $status >= 200 && $status < 300 && $estado !== 'error' => self::Ok,
             $status === 401, $status === 403 => self::Credenciales,
             $status === 402 => self::Cupo,

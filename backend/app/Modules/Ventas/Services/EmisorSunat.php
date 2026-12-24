@@ -167,7 +167,8 @@ final class EmisorSunat
 
     private function fallo(Comprobante $c, SunatApiResponse $r): bool
     {
-        // Solo un rechazo de los datos necesita intervención; credenciales, cupo o caídas se reintentan.
+        // Solo un rechazo de los datos es definitivo; con credenciales, cupo o caídas la venta queda por enviar
+        // (el cupo agotado no se reintenta solo: se envía desde el Monitor tras mejorar el plan).
         $definitivo = in_array($r->resultado, [ResultadoApi::Validacion, ResultadoApi::Duplicado], true);
         $detalle = collect($r->errores ?? [])->flatten()->filter(fn ($m) => is_string($m))->implode(' ');
         $c->update([

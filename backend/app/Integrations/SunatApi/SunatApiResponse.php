@@ -48,6 +48,7 @@ final class SunatApiResponse
         return match ($this->resultado) {
             ResultadoApi::Credenciales => 'Credenciales de la API inválidas o sin permisos.',
             ResultadoApi::Transitorio => 'La API de facturación no está disponible. Se reintentará.',
+            ResultadoApi::Cupo => 'Se alcanzó el límite del plan de la API de facturación.',
             ResultadoApi::NoEncontrado => 'Recurso no encontrado en la API de facturación.',
             default => 'Error en la API de facturación.',
         };

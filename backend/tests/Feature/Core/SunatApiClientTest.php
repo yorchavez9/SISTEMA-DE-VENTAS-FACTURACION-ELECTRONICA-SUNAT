@@ -86,6 +86,26 @@ class SunatApiClientTest extends TestCase
         $this->assertSame(ResultadoApi::Validacion, $client->get('/d')->resultado);
     }
 
+    public function test_limite_del_plan_no_se_confunde_con_caida_ni_credenciales(): void
+    {
+        $this->configurar();
+        $client = app(SunatApiFactory::class)->actual();
+
+        // Respuestas de CheckDocumentLimit en la API; un 429 de throttle sin codigo_error sigue siendo pasajero.
+        Http::fake([
+            self::URL.'/cupo' => Http::response(['estado' => 'error', 'mensaje' => 'Has alcanzado el limite de documentos SUNAT (20/20 por mes).', 'codigo_error' => 'limite_alcanzado'], 429),
+            self::URL.'/vencida' => Http::response(['estado' => 'error', 'codigo_error' => 'suscripcion_vencida'], 403),
+            self::URL.'/throttle' => Http::response(['message' => 'Too Many Attempts.'], 429),
+        ]);
+
+        $cupo = $client->get('/cupo');
+        $this->assertSame(ResultadoApi::Cupo, $cupo->resultado);
+        $this->assertFalse($cupo->esReintentable());
+        $this->assertStringContainsString('20/20', $cupo->mensajeError());
+        $this->assertSame(ResultadoApi::Cupo, $client->get('/vencida')->resultado);
+        $this->assertTrue($client->get('/throttle')->esReintentable());
+    }
+
     public function test_error_de_conexion_es_transitorio(): void
     {
         $this->configurar();

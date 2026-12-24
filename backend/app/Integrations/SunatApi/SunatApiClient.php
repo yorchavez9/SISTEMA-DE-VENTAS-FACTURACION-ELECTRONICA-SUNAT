@@ -132,7 +132,8 @@ final class SunatApiClient
         $json = is_array($json) ? $json : null;
 
         $estado = $json['estado'] ?? null;
-        $resultado = ResultadoApi::desdeHttp($respuesta->status(), is_string($estado) ? $estado : null);
+        $codigo = $json['codigo_error'] ?? null;
+        $resultado = ResultadoApi::desdeHttp($respuesta->status(), is_string($estado) ? $estado : null, is_string($codigo) ? $codigo : null);
 
         return new SunatApiResponse(
             resultado: $resultado,
