@@ -45,22 +45,22 @@ function Perfil({ empresa }: { empresa: Empresa }) {
     <form onSubmit={enviar} noValidate>
       <fieldset disabled={!editable} className="grid">
         <Seccion titulo="Identidad">
-          <div className="grid gap-8 md:grid-cols-2">
+          <div className="grid gap-8 @md:grid-cols-2">
             <Logo tieneLogo={empresa.tiene_logo} editable={editable} />
             <IconoSistema empresa={empresa} editable={editable} />
           </div>
           <Campos>
-            <div className="grid gap-1.5 md:col-span-2">
+            <div className="grid gap-1.5 @md:col-span-2">
               <span className="text-sm font-medium">RUC</span>
               <span className="text-muted-foreground text-sm tabular-nums">{empresa.ruc}</span>
             </div>
-            <CampoTexto control={control} name="razon_social" label="Razón social" className="md:col-span-2" />
-            <CampoTexto control={control} name="nombre_comercial" label="Nombre comercial" className="md:col-span-2" />
+            <CampoTexto control={control} name="razon_social" label="Razón social" className="@md:col-span-2" />
+            <CampoTexto control={control} name="nombre_comercial" label="Nombre comercial" className="@md:col-span-2" />
           </Campos>
         </Seccion>
 
         <Seccion titulo="Contacto" descripcion="Hasta 5 teléfonos y 5 correos. El primero es el principal; todos salen en los comprobantes.">
-          <div className="grid gap-6 md:grid-cols-2">
+          <div className="grid gap-6 @md:grid-cols-2">
             <ListaContacto
               titulo="Teléfonos"
               filas={telefonos.fields}
@@ -86,11 +86,11 @@ function Perfil({ empresa }: { empresa: Empresa }) {
 
         <Seccion titulo="Dirección fiscal" descripcion="La registrada en SUNAT.">
           <Campos>
-            <CampoTexto control={control} name="direccion" label="Dirección" className="md:col-span-2" />
+            <CampoTexto control={control} name="direccion" label="Dirección" className="@md:col-span-2" />
             <CampoUbigeo
               control={control}
               name="ubigeo"
-              className="md:col-span-2"
+              className="@md:col-span-2"
               alElegir={(n) => {
                 setValue('departamento', n.departamento, { shouldDirty: true })
                 setValue('provincia', n.provincia, { shouldDirty: true })
@@ -428,7 +428,7 @@ function DatosPago({ empresa }: { empresa: Empresa }) {
             <span className="text-sm font-medium">Cuentas bancarias</span>
             {cuentas.fields.length === 0 && <p className="text-muted-foreground text-sm">Ninguna.</p>}
             {cuentas.fields.map((f, i) => (
-              <div key={f.id} className="panel grid gap-4 rounded-xl p-4 md:grid-cols-3">
+              <div key={f.id} className="panel grid gap-4 rounded-xl p-4 @xl:grid-cols-3">
                 <CampoTexto control={control} name={`cuentas_bancarias.${i}.banco`} label="Banco" placeholder="BCP" />
                 <CampoTexto control={control} name={`cuentas_bancarias.${i}.tipo_cuenta`} label="Tipo de cuenta" placeholder="Corriente" />
                 <CampoSelect
@@ -444,7 +444,7 @@ function DatosPago({ empresa }: { empresa: Empresa }) {
                 <CampoTexto control={control} name={`cuentas_bancarias.${i}.cci`} label="CCI (opcional)" inputMode="numeric" />
                 <CampoTexto control={control} name={`cuentas_bancarias.${i}.titular`} label="Titular (opcional)" />
                 {editable && (
-                  <Button type="button" variant="ghost" size="sm" className="justify-self-start md:col-span-3" onClick={() => cuentas.remove(i)}>
+                  <Button type="button" variant="ghost" size="sm" className="justify-self-start @xl:col-span-3" onClick={() => cuentas.remove(i)}>
                     <Trash2Icon />
                     Quitar cuenta
                   </Button>
@@ -467,7 +467,7 @@ function DatosPago({ empresa }: { empresa: Empresa }) {
             <span className="mt-2 text-sm font-medium">Billeteras digitales</span>
             {billeteras.fields.length === 0 && <p className="text-muted-foreground text-sm">Ninguna.</p>}
             {billeteras.fields.map((f, i) => (
-              <div key={f.id} className="panel grid gap-4 rounded-xl p-4 md:grid-cols-3">
+              <div key={f.id} className="panel grid gap-4 rounded-xl p-4 @xl:grid-cols-3">
                 <CampoSelect
                   control={control}
                   name={`billeteras_digitales.${i}.tipo`}
@@ -482,7 +482,7 @@ function DatosPago({ empresa }: { empresa: Empresa }) {
                 <CampoTexto control={control} name={`billeteras_digitales.${i}.numero`} label="Número" inputMode="tel" placeholder="987 654 321" />
                 <CampoTexto control={control} name={`billeteras_digitales.${i}.titular`} label="Titular (opcional)" />
                 {editable && (
-                  <Button type="button" variant="ghost" size="sm" className="justify-self-start md:col-span-3" onClick={() => billeteras.remove(i)}>
+                  <Button type="button" variant="ghost" size="sm" className="justify-self-start @xl:col-span-3" onClick={() => billeteras.remove(i)}>
                     <Trash2Icon />
                     Quitar billetera
                   </Button>

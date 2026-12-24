@@ -20,6 +20,8 @@ import { cn } from '@/lib/utils'
 /**
  * Bloque de ajustes: a la izquierda qué es y para qué sirve; a la derecha, sus campos.
  * Sin cards ni líneas: las secciones se separan con espacio y jerarquía tipográfica.
+ * Las columnas dependen del ancho del bloque (container queries), no de la pantalla: en tablet la barra lateral
+ * le quita espacio y un md: de pantalla dejaba los campos sin ancho. Dentro, use @md:/@xl: en lugar de md:.
  */
 export function Seccion({
   titulo,
@@ -35,20 +37,20 @@ export function Seccion({
   children: ReactNode
 }) {
   return (
-    <section className={cn('grid gap-x-10 gap-y-4 py-6 md:grid-cols-[minmax(0,13rem)_minmax(0,1fr)]', className)}>
+    <section className={cn('grid gap-x-10 gap-y-4 py-6 @2xl:grid-cols-[minmax(0,13rem)_minmax(0,1fr)]', className)}>
       <header className="grid content-start gap-1">
         <h2 className="text-[0.95rem] font-semibold tracking-tight">{titulo}</h2>
         {descripcion && <p className="text-muted-foreground text-sm text-pretty">{descripcion}</p>}
         {acciones && <div className="flex flex-wrap gap-2 pt-2">{acciones}</div>}
       </header>
-      <div className="grid min-w-0 content-start gap-5">{children}</div>
+      <div className="@container grid min-w-0 content-start gap-5">{children}</div>
     </section>
   )
 }
 
-/** Campos en dos columnas en pantallas medianas; los largos ocupan las dos (`md:col-span-2`). */
+/** Campos en dos columnas cuando el bloque tiene ancho; los largos ocupan las dos (`@md:col-span-2`). */
 export function Campos({ children }: { children: ReactNode }) {
-  return <div className="grid gap-5 md:grid-cols-2">{children}</div>
+  return <div className="grid gap-5 @md:grid-cols-2">{children}</div>
 }
 
 /** Estado legible de un ajuste: punto + texto, nunca solo color. */

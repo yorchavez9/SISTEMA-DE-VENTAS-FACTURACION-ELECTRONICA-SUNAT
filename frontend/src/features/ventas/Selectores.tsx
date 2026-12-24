@@ -113,7 +113,7 @@ export function BuscadorCliente({ id, cliente, vacio, rol = 'cliente', onElegir 
   return (
     <Buscador
       trigger={
-        <Button id={id} type="button" variant="outline" className="min-w-0 flex-1 justify-between font-normal">
+        <Button id={id} type="button" variant="outline" className="min-w-0 grow justify-between font-normal">
           <span className="truncate">{cliente ? `${cliente.num_doc} · ${cliente.razon_social}` : vacio}</span>
           <ChevronsUpDownIcon className="opacity-50" />
         </Button>

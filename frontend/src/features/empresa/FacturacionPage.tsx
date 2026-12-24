@@ -81,7 +81,7 @@ function useErrorFormulario<T extends FieldValues>(form: UseFormReturn<T>) {
 
 function Enviar({ pendiente, children }: { pendiente: boolean; children: ReactNode }) {
   return (
-    <div className="flex justify-end md:col-span-2">
+    <div className="flex justify-end @md:col-span-2">
       <Button type="submit" disabled={pendiente}>
         {pendiente && <Loader2Icon className="animate-spin" />}
         {children}
@@ -93,8 +93,8 @@ function Enviar({ pendiente, children }: { pendiente: boolean; children: ReactNo
 /** Subtítulo dentro de un formulario largo. */
 function Grupo({ titulo, descripcion, children }: { titulo: string; descripcion?: string; children: ReactNode }) {
   return (
-    <fieldset className="grid gap-4 md:col-span-2 md:grid-cols-2">
-      <legend className="mb-1 grid gap-0.5 md:col-span-2">
+    <fieldset className="grid gap-4 @md:col-span-2 @md:grid-cols-2">
+      <legend className="mb-1 grid gap-0.5 @md:col-span-2">
         <span className="text-muted-foreground text-xs font-medium tracking-wide uppercase">{titulo}</span>
         {descripcion && <span className="text-muted-foreground text-xs">{descripcion}</span>}
       </legend>
@@ -106,7 +106,7 @@ function Grupo({ titulo, descripcion, children }: { titulo: string; descripcion?
 /** La URL de la API casi nunca cambia: queda plegada como opción avanzada. */
 function Avanzado({ children }: { children: ReactNode }) {
   return (
-    <Collapsible className="md:col-span-2">
+    <Collapsible className="@md:col-span-2">
       <CollapsibleTrigger className="focus-ring text-muted-foreground hover:text-foreground group flex items-center gap-1 rounded-md text-xs font-medium transition-colors">
         <ChevronDownIcon className="size-3.5 transition-transform group-data-[state=open]:rotate-180" />
         Opciones avanzadas
@@ -300,10 +300,10 @@ function Conectar({ i }: { i: Integracion }) {
   })
 
   return (
-    <form onSubmit={form.handleSubmit((v) => m.mutate(v))} noValidate className="grid gap-4 md:grid-cols-2">
+    <form onSubmit={form.handleSubmit((v) => m.mutate(v))} noValidate className="grid gap-4 @md:grid-cols-2">
       <CampoTexto control={form.control} name="api_key" label="API key" autoComplete="off" spellCheck={false} placeholder={i.api_key ?? undefined} />
       <CampoSecreto control={form.control} name="api_secret" label="API secret" />
-      <p className="text-muted-foreground text-xs md:col-span-2">Deben pertenecer al RUC de esta empresa. Se guardan cifradas.</p>
+      <p className="text-muted-foreground text-xs @md:col-span-2">Deben pertenecer al RUC de esta empresa. Se guardan cifradas.</p>
       <Avanzado>
         <CampoTexto control={form.control} name="api_base_url" label="URL de la API" />
       </Avanzado>
@@ -356,14 +356,14 @@ function Registrar({ i, empresa, onCredenciales }: { i: Integracion; empresa: Em
   const { control } = form
 
   return (
-    <form onSubmit={form.handleSubmit((v) => m.mutate(v))} noValidate className="grid gap-7 md:grid-cols-2">
-      <p className="text-muted-foreground text-sm md:col-span-2">La clave SOL y el certificado no se guardan en este sistema.</p>
+    <form onSubmit={form.handleSubmit((v) => m.mutate(v))} noValidate className="grid gap-7 @md:grid-cols-2">
+      <p className="text-muted-foreground text-sm @md:col-span-2">La clave SOL y el certificado no se guardan en este sistema.</p>
       <Grupo titulo="Dirección fiscal">
-        <CampoTexto control={control} name="direccion" label="Dirección" className="md:col-span-2" />
+        <CampoTexto control={control} name="direccion" label="Dirección" className="@md:col-span-2" />
         <CampoUbigeo
           control={control}
           name="ubigeo"
-          className="md:col-span-2"
+          className="@md:col-span-2"
           alElegir={(n) => {
             form.setValue('departamento', n.departamento, { shouldDirty: true })
             form.setValue('provincia', n.provincia, { shouldDirty: true })
@@ -389,7 +389,7 @@ function Registrar({ i, empresa, onCredenciales }: { i: Integracion; empresa: Em
           control={control}
           name="plan"
           label="Plan de la API"
-          className="md:col-span-2"
+          className="@md:col-span-2"
           opciones={[
             { value: 'free', label: 'Gratis' },
             { value: 'pro', label: 'Profesional' },
@@ -615,7 +615,7 @@ function Certificado({ i }: { i: Integracion }) {
         <span className="text-sm">{i.cert_vence_at ? `Vence el ${i.cert_vence_at}` : 'Sin certificado cargado desde aquí'}</span>
         <Estado activo={i.certificado_configurado} si="Cargado" no="Pendiente" />
       </div>
-      <form onSubmit={form.handleSubmit((v) => m.mutate(v))} noValidate className="grid gap-4 md:grid-cols-2">
+      <form onSubmit={form.handleSubmit((v) => m.mutate(v))} noValidate className="grid gap-4 @md:grid-cols-2">
         <CampoArchivo
           key={version}
           control={form.control}
@@ -676,7 +676,7 @@ function UsuarioSol({ i }: { i: Integracion }) {
         </span>
         <Estado activo={conClave} si="Clave cargada" no="Sin clave" />
       </div>
-      <form onSubmit={form.handleSubmit((v) => m.mutate(v))} noValidate className="grid gap-4 md:grid-cols-2">
+      <form onSubmit={form.handleSubmit((v) => m.mutate(v))} noValidate className="grid gap-4 @md:grid-cols-2">
         <CampoTexto
           control={form.control}
           name="sol_user"
@@ -753,7 +753,7 @@ function Guias({ i }: { i: Integracion }) {
         <span className="text-sm">Credenciales GRE</span>
         <Estado activo={i.gre_configurado} si="Configuradas" no="Sin configurar" />
       </div>
-      <form onSubmit={form.handleSubmit((v) => m.mutate(v))} noValidate className="grid gap-4 md:grid-cols-2">
+      <form onSubmit={form.handleSubmit((v) => m.mutate(v))} noValidate className="grid gap-4 @md:grid-cols-2">
         <CampoTexto
           control={form.control}
           name="client_id"
@@ -821,7 +821,7 @@ function Regimen({ i }: { i: Integracion }) {
   return (
     <form onSubmit={form.handleSubmit((v) => m.mutate(v))} noValidate>
       <Seccion titulo="Régimen" descripcion={i.tasa_igv_vigente === null ? undefined : `IGV vigente: ${i.tasa_igv_vigente}%`}>
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-4 @md:grid-cols-2">
           <CampoSelect control={form.control} name="tax_regime" label="Régimen" opciones={REGIMENES} />
           {esRus && (
             <CampoSelect
@@ -905,7 +905,7 @@ function PlanApi() {
                 .join(' · ')}
               acciones={s?.estado && <Badge variant={s.estado === 'active' ? 'secondary' : 'outline'}>{ESTADOS_SUSCRIPCION[s.estado] ?? s.estado}</Badge>}
             >
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 @md:grid-cols-2">
                 {contadores.map(([k, c]) => {
                   const excedido = !c.unlimited && c.limit !== undefined && c.current !== undefined && c.current >= c.limit
                   const pct = !c.unlimited && c.limit && c.current !== undefined ? Math.min((c.current / c.limit) * 100, 100) : null

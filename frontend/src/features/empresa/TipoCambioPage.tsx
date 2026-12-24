@@ -65,7 +65,7 @@ export function TipoCambioPage() {
                 <Estado activo={!!deHoy} si="Registrado" no="Sin registrar" />
               </div>
               {editable && (
-                <form onSubmit={form.handleSubmit((v) => guardar.mutate(v))} noValidate className="grid items-start gap-4 sm:grid-cols-[1fr_1fr_auto]">
+                <form onSubmit={form.handleSubmit((v) => guardar.mutate(v))} noValidate className="grid items-start gap-4 @md:grid-cols-[1fr_1fr_auto]">
                   <CampoTexto control={form.control} name="fecha" label="Fecha" type="date" max={hoyLima()} />
                   <CampoTexto control={form.control} name="venta" label="Soles por US$ 1" inputMode="decimal" placeholder="3.7520" />
                   <Button type="submit" className="sm:mt-[1.375rem]" disabled={guardar.isPending}>
