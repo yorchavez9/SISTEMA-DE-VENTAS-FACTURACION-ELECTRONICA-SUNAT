@@ -181,7 +181,7 @@ function Accesos() {
       {accesos.map((a) => (
         <Button key={a.ruta} asChild size="sm" variant={a.principal ? 'default' : 'outline'}>
           <Link to={a.ruta}>
-            <a.icono />
+            <a.icono className={a.principal ? undefined : 'text-primary'} />
             {a.titulo}
           </Link>
         </Button>

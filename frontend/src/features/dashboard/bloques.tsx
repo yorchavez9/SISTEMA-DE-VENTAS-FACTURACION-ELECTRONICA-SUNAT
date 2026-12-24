@@ -1,9 +1,31 @@
 import type { ComponentType, ReactNode } from 'react'
+import type { LucideIcon } from 'lucide-react'
 import { Link } from 'react-router'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts'
 import {
+  ActivityIcon,
   AlertTriangleIcon,
   ArrowDownRightIcon,
+  BellRingIcon,
+  BoxesIcon,
+  CalendarDaysIcon,
+  CalendarIcon,
+  CalendarRangeIcon,
+  CreditCardIcon,
+  FileTextIcon,
+  HandCoinsIcon,
+  LandmarkIcon,
+  PackageIcon,
+  PiggyBankIcon,
+  ShieldCheckIcon,
+  ShoppingBagIcon,
+  ShoppingCartIcon,
+  StoreIcon,
+  SunIcon,
+  TagsIcon,
+  TrendingUpIcon,
+  UsersIcon,
+  WalletIcon,
   ArrowUpRightIcon,
   CheckCircle2Icon,
   ChevronRightIcon,
@@ -32,26 +54,36 @@ const porcentaje = (v: number) => `${v > 0 ? '+' : ''}${v.toLocaleString('es-PE'
 
 /* ---------- Piezas comunes ---------- */
 
+/** Icono de los bloques: color primario, sin fondo. */
+export function Chip({ icono: Icono, className }: { icono: LucideIcon; className?: string }) {
+  return <Icono className={cn('text-primary size-5 shrink-0', className)} aria-hidden />
+}
+
 /** Card con encabezado, acceso al detalle y contenido. */
 export function Bloque({
   titulo,
   descripcion,
   enlace,
+  icono,
   className,
   children,
 }: {
   titulo: string
   descripcion?: ReactNode
   enlace?: string
+  icono?: LucideIcon
   className?: string
   children: ReactNode
 }) {
   return (
     <Card className={cn('animate-in fade-in-0 slide-in-from-bottom-1 duration-500', className)}>
       <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0">
-        <div className="grid gap-1">
-          <CardTitle>{titulo}</CardTitle>
-          {descripcion && <CardDescription>{descripcion}</CardDescription>}
+        <div className="flex min-w-0 items-center gap-3">
+          {icono && <Chip icono={icono} />}
+          <div className="grid min-w-0 gap-1">
+            <CardTitle>{titulo}</CardTitle>
+            {descripcion && <CardDescription>{descripcion}</CardDescription>}
+          </div>
         </div>
         {enlace && (
           <Link
@@ -95,7 +127,13 @@ function Vacio({ children }: { children: ReactNode }) {
 }
 
 /** Lista con barra de proporción: un solo color, la longitud lleva el dato. */
-function Ranking({ filas, vacio }: { filas: { clave: string | number; nombre: string; detalle?: string; total: string }[]; vacio: string }) {
+function Ranking({
+  filas,
+  vacio,
+}: {
+  filas: { clave: string | number; nombre: string; detalle?: string; total: string }[]
+  vacio: string
+}) {
   if (!filas.length) return <Vacio>{vacio}</Vacio>
   const max = Math.max(...filas.map((f) => Math.abs(Number(f.total))), 1)
 
@@ -104,13 +142,15 @@ function Ranking({ filas, vacio }: { filas: { clave: string | number; nombre: st
       {filas.map((f, i) => (
         <li key={f.clave} className="group grid grid-cols-[minmax(0,1fr)] gap-1.5">
           <div className="flex items-baseline gap-2 text-sm">
-            <span className="text-muted-foreground w-4 shrink-0 text-xs tabular-nums">{i + 1}</span>
+            <span className={cn('w-5 shrink-0 text-xs tabular-nums', i < 3 ? 'text-primary font-semibold' : 'text-muted-foreground')}>
+              {i + 1}
+            </span>
             <span className="min-w-0 flex-1 truncate" title={f.nombre}>
               {f.nombre}
             </span>
             <span className="font-medium tabular-nums">{formatMoneda(f.total)}</span>
           </div>
-          <div className="ml-6 flex items-center gap-2">
+          <div className="ml-7 flex items-center gap-2">
             <div className="bg-muted h-1.5 flex-1 overflow-hidden rounded-full">
               <div
                 className="bg-primary/80 group-hover:bg-primary h-full rounded-full transition-[width,background-color] duration-700"
@@ -144,6 +184,7 @@ export function Principal({ d }: { d: Dashboard }) {
       <CardHeader className="grid gap-5 sm:grid-cols-[1fr_auto]">
         <div className="grid gap-2">
           <CardDescription className="flex items-center gap-2">
+            <Chip icono={TrendingUpIcon} className="size-4" />
             Ventas del periodo
             {d.alcance === 'propias' && <Badge variant="outline">Solo sus ventas</Badge>}
           </CardDescription>
@@ -154,12 +195,12 @@ export function Principal({ d }: { d: Dashboard }) {
           <p className="text-muted-foreground text-xs">Frente a {formatMoneda(anterior.total)} del periodo anterior · montos en soles</p>
         </div>
         <dl className="grid grid-cols-3 gap-x-6 gap-y-3 self-end sm:grid-cols-1 sm:text-right">
-          <Dato titulo="Comprobantes" valor={actual.documentos.toLocaleString('es-PE')} />
-          <Dato titulo="Ticket promedio" valor={formatMoneda(actual.ticket)} />
+          <Dato icono={ReceiptIcon} titulo="Comprobantes" valor={actual.documentos.toLocaleString('es-PE')} />
+          <Dato icono={ShoppingBagIcon} titulo="Ticket promedio" valor={formatMoneda(actual.ticket)} />
           {margen !== null ? (
-            <Dato titulo="Utilidad" valor={formatMoneda(actual.utilidad!)} detalle={`${margen.toLocaleString('es-PE', { maximumFractionDigits: 1 })} % margen${actual.sin_costo ? ' *' : ''}`} />
+            <Dato icono={PiggyBankIcon} titulo="Utilidad" valor={formatMoneda(actual.utilidad!)} detalle={`${margen.toLocaleString('es-PE', { maximumFractionDigits: 1 })} % margen${actual.sin_costo ? ' *' : ''}`} />
           ) : (
-            conCompras && <Dato titulo="Compras" valor={formatMoneda(d.compras!.actual.total)} />
+            conCompras && <Dato icono={ShoppingCartIcon} titulo="Compras" valor={formatMoneda(d.compras!.actual.total)} />
           )}
         </dl>
       </CardHeader>
@@ -195,10 +236,13 @@ function valorTooltip(valor: unknown, nombre: unknown) {
   )
 }
 
-function Dato({ titulo, valor, detalle }: { titulo: string; valor: string; detalle?: string }) {
+function Dato({ icono: Icono, titulo, valor, detalle }: { icono: LucideIcon; titulo: string; valor: string; detalle?: string }) {
   return (
     <div className="grid gap-0.5">
-      <dt className="text-muted-foreground text-xs">{titulo}</dt>
+      <dt className="text-muted-foreground flex items-center gap-1.5 text-xs sm:justify-end">
+        <Icono className="text-primary size-3.5" aria-hidden />
+        {titulo}
+      </dt>
       <dd className="font-semibold tabular-nums">{valor}</dd>
       {detalle && <dd className="text-muted-foreground text-xs">{detalle}</dd>}
     </div>
@@ -206,16 +250,18 @@ function Dato({ titulo, valor, detalle }: { titulo: string; valor: string; detal
 }
 
 const ACUMULADOS = { hoy: 'Hoy', semana: 'Esta semana', mes: 'Este mes', anio: 'Este año' } as const
+const ICONOS_ACUMULADO: Record<keyof typeof ACUMULADOS, LucideIcon> = { hoy: SunIcon, semana: CalendarDaysIcon, mes: CalendarRangeIcon, anio: CalendarIcon }
 
 /** Ritmo de ventas a la fecha, cada tramo contra el equivalente anterior. No depende del periodo elegido. */
 export function Ritmo({ d }: { d: Dashboard }) {
   return (
-    <Bloque titulo="Ritmo de ventas" descripcion="A la fecha, frente al tramo anterior" className="xl:col-span-4">
+    <Bloque titulo="Ritmo de ventas" descripcion="A la fecha, frente al tramo anterior" icono={TrendingUpIcon} className="xl:col-span-4">
       <ul className="grid gap-1">
         {(Object.keys(ACUMULADOS) as (keyof typeof ACUMULADOS)[]).map((k) => {
           const a = d.acumulados[k]
           return (
             <li key={k} className="hover:bg-muted/60 -mx-2 flex items-center gap-3 rounded-md px-2 py-2 transition-colors">
+              <Chip icono={ICONOS_ACUMULADO[k]} />
               <div className="grid min-w-0 flex-1">
                 <span className="text-muted-foreground text-xs">{ACUMULADOS[k]}</span>
                 <span className="font-semibold tabular-nums">{formatMoneda(a.total)}</span>
@@ -245,7 +291,7 @@ export function Atencion({ d }: { d: Dashboard }) {
     avisos.push({ icono: Clock3Icon, texto: `${d.sunat.en_proceso} comprobante(s) en proceso`, detalle: 'Esperando respuesta de SUNAT', enlace: '/facturacion/monitor' })
 
   return (
-    <Bloque titulo="Requiere atención" className="xl:col-span-4">
+    <Bloque titulo="Requiere atención" icono={BellRingIcon} className="xl:col-span-4">
       {avisos.length === 0 ? (
         <div className="text-muted-foreground flex min-h-24 items-center justify-center gap-2 text-sm">
           <CheckCircle2Icon className="size-4 text-emerald-600 dark:text-emerald-400" /> Todo en orden
@@ -255,9 +301,7 @@ export function Atencion({ d }: { d: Dashboard }) {
           {avisos.map((a) => (
             <li key={a.texto}>
               <Link to={a.enlace} className="focus-ring hover:bg-muted/60 -mx-2 flex items-center gap-3 rounded-md px-2 py-2 transition-colors">
-                <span className={cn('grid size-8 shrink-0 place-items-center rounded-md', a.grave ? 'bg-destructive/10 text-destructive' : 'bg-primary/10 text-primary')}>
-                  <a.icono className="size-4" />
-                </span>
+                <a.icono className="text-primary size-5 shrink-0" aria-hidden />
                 <span className="grid min-w-0 flex-1">
                   <span className="truncate text-sm font-medium">{a.texto}</span>
                   <span className="text-muted-foreground text-xs">{a.detalle}</span>
@@ -276,7 +320,7 @@ const ESTADOS = [
   { clave: 'aceptados', titulo: 'Aceptados', icono: CheckCircle2Icon, color: 'oklch(0.696 0.17 162.48)' },
   { clave: 'en_proceso', titulo: 'En proceso', icono: Clock3Icon, color: 'oklch(0.769 0.188 70.08)' },
   { clave: 'observados', titulo: 'Rechazados o con error', icono: AlertTriangleIcon, color: 'var(--destructive)' },
-  { clave: 'anulados', titulo: 'Anulados', icono: CircleSlashIcon, color: 'var(--chart-4)' },
+  { clave: 'anulados', titulo: 'Anulados', icono: CircleSlashIcon, color: 'var(--muted-foreground)' },
 ] as const
 
 const enteros = (v: number) => v.toLocaleString('es-PE')
@@ -288,7 +332,7 @@ export function Sunat({ s }: { s: NonNullable<Dashboard['sunat']> }) {
   const tasa = validos > 0 ? `${((s.aceptados / validos) * 100).toLocaleString('es-PE', { maximumFractionDigits: 1 })} %` : '-'
 
   return (
-    <Bloque titulo="Comprobantes electrónicos" descripcion={`Estado ante SUNAT · ${enteros(total)} emitidos`} enlace="/facturacion/monitor" className="xl:col-span-4">
+    <Bloque titulo="Comprobantes electrónicos" descripcion={`Estado ante SUNAT · ${enteros(total)} emitidos`} enlace="/facturacion/monitor" icono={ShieldCheckIcon} className="xl:col-span-4">
       {total === 0 ? (
         <Vacio>No se emitieron comprobantes electrónicos.</Vacio>
       ) : (
@@ -349,7 +393,7 @@ export function PorTipo({ d }: { d: Dashboard }) {
   const neto = d.por_tipo.reduce((s, t) => s + Number(t.total), 0)
 
   return (
-    <Bloque titulo="Por tipo de comprobante" descripcion="Ventas del periodo" enlace="/ventas/comprobantes" className="xl:col-span-4">
+    <Bloque titulo="Por tipo de comprobante" descripcion="Ventas del periodo" enlace="/ventas/comprobantes" icono={FileTextIcon} className="xl:col-span-4">
       {positivos.length === 0 ? (
         <Vacio>Sin ventas en el periodo.</Vacio>
       ) : (
@@ -376,7 +420,7 @@ export function PorTipo({ d }: { d: Dashboard }) {
 export function Metodos({ d }: { d: Dashboard }) {
   const total = d.metodos.reduce((s, m) => s + Number(m.total), 0)
   return (
-    <Bloque titulo="Métodos de pago" descripcion="Neto cobrado en caja" enlace="/caja" className="xl:col-span-4">
+    <Bloque titulo="Métodos de pago" descripcion="Neto cobrado en caja" enlace="/caja" icono={WalletIcon} className="xl:col-span-4">
       {d.metodos.length === 0 ? (
         <Vacio>Sin cobros en caja en el periodo.</Vacio>
       ) : (
@@ -397,7 +441,7 @@ export function Metodos({ d }: { d: Dashboard }) {
 
 export function Sucursales({ filas }: { filas: NonNullable<Dashboard['por_sucursal']> }) {
   return (
-    <Bloque titulo="Rendimiento por sucursal" className="xl:col-span-4">
+    <Bloque titulo="Rendimiento por sucursal" icono={StoreIcon} className="xl:col-span-4">
       <Barras vacio="Sin ventas en el periodo." filas={filas.map((s) => ({ nombre: s.nombre, total: Number(s.total), detalle: `${s.documentos} comprobantes` }))} />
     </Bloque>
   )
@@ -405,8 +449,15 @@ export function Sucursales({ filas }: { filas: NonNullable<Dashboard['por_sucurs
 
 export function TopProductos({ d }: { d: Dashboard }) {
   return (
-    <Bloque titulo="Productos más vendidos" enlace={d.alcance === 'empresa' ? '/reportes/comerciales' : undefined} className="md:col-span-2 xl:col-span-5">
+    <Bloque
+      titulo="Productos más vendidos"
+      enlace={d.alcance === 'empresa' ? '/reportes/comerciales' : undefined}
+      icono={PackageIcon}
+     
+      className="md:col-span-2 xl:col-span-5"
+    >
       <Ranking
+       
         vacio="Sin ventas en el periodo."
         filas={d.top_productos.map((p) => ({ clave: p.clave ?? p.nombre, nombre: p.nombre, total: p.total, detalle: `${formatCantidad(p.cantidad)} ${p.unidad}` }))}
       />
@@ -416,7 +467,7 @@ export function TopProductos({ d }: { d: Dashboard }) {
 
 export function Categorias({ d }: { d: Dashboard }) {
   return (
-    <Bloque titulo="Categorías con más demanda" className="xl:col-span-3">
+    <Bloque titulo="Categorías con más demanda" icono={TagsIcon} className="xl:col-span-3">
       <Ranking vacio="Sin ventas en el periodo." filas={d.categorias.map((c) => ({ clave: c.nombre, nombre: c.nombre, total: c.total }))} />
     </Bloque>
   )
@@ -424,7 +475,7 @@ export function Categorias({ d }: { d: Dashboard }) {
 
 export function Clientes({ d }: { d: Dashboard }) {
   return (
-    <Bloque titulo="Clientes frecuentes" className="xl:col-span-4">
+    <Bloque titulo="Clientes frecuentes" icono={UsersIcon} className="xl:col-span-4">
       <Ranking vacio="Sin ventas en el periodo." filas={d.top_clientes.map((c) => ({ clave: c.clave, nombre: c.nombre, total: c.total, detalle: `${c.documentos} compras` }))} />
     </Bloque>
   )
@@ -433,14 +484,18 @@ export function Clientes({ d }: { d: Dashboard }) {
 /** Compras del periodo y saldos pendientes. */
 export function Finanzas({ d }: { d: Dashboard }) {
   const filas = [
-    d.compras && { titulo: 'Compras del periodo', valor: d.compras.actual.total, extra: <Delta actual={d.compras.actual.total} anterior={d.compras.anterior.total} inverso />, enlace: '/compras' },
+    d.compras && { icono: ShoppingCartIcon, titulo: 'Compras del periodo', valor: d.compras.actual.total, extra: <Delta actual={d.compras.actual.total} anterior={d.compras.anterior.total} inverso />, enlace: '/compras' },
     d.por_cobrar && {
+      icono: HandCoinsIcon,
+     
       titulo: 'Por cobrar',
       valor: d.por_cobrar.total,
       extra: <span className="text-muted-foreground text-xs">{d.por_cobrar.documentos} doc.</span>,
       enlace: '/cuentas/cobrar',
     },
     d.por_pagar && {
+      icono: CreditCardIcon,
+     
       titulo: 'Por pagar',
       valor: d.por_pagar.total,
       extra: <span className="text-muted-foreground text-xs">{d.por_pagar.documentos} doc.</span>,
@@ -450,11 +505,12 @@ export function Finanzas({ d }: { d: Dashboard }) {
   if (!filas.length) return null
 
   return (
-    <Bloque titulo="Compras y saldos" className="xl:col-span-4">
+    <Bloque titulo="Compras y saldos" icono={LandmarkIcon} className="xl:col-span-4">
       <ul className="grid gap-1">
         {filas.map((f) => (
           <li key={f.titulo}>
             <Link to={f.enlace} className="focus-ring hover:bg-muted/60 -mx-2 flex items-center gap-3 rounded-md px-2 py-2 transition-colors">
+              <Chip icono={f.icono} />
               <span className="grid min-w-0 flex-1">
                 <span className="text-muted-foreground text-xs">{f.titulo}</span>
                 <span className="font-semibold tabular-nums">{formatMoneda(f.valor)}</span>
@@ -470,7 +526,7 @@ export function Finanzas({ d }: { d: Dashboard }) {
 
 export function StockBajo({ s }: { s: NonNullable<Dashboard['stock_bajo']> }) {
   return (
-    <Bloque titulo="Stock bajo" descripcion={s.cantidad > 0 ? `${s.cantidad} en o bajo el mínimo` : undefined} enlace="/inventario/stock" className="xl:col-span-4">
+    <Bloque titulo="Stock bajo" descripcion={s.cantidad > 0 ? `${s.cantidad} en o bajo el mínimo` : undefined} enlace="/inventario/stock" icono={BoxesIcon} className="xl:col-span-4">
       {s.productos.length === 0 ? (
         <Vacio>Ningún producto bajo su stock mínimo.</Vacio>
       ) : (
@@ -501,7 +557,7 @@ export function StockBajo({ s }: { s: NonNullable<Dashboard['stock_bajo']> }) {
 
 export function Recientes({ filas }: { filas: NonNullable<Dashboard['recientes']> }) {
   return (
-    <Bloque titulo="Actividad reciente" enlace="/ventas/comprobantes" className="md:col-span-2 xl:col-span-4">
+    <Bloque titulo="Actividad reciente" enlace="/ventas/comprobantes" icono={ActivityIcon} className="md:col-span-2 xl:col-span-4">
       {filas.length === 0 ? (
         <Vacio>Aún no hay comprobantes.</Vacio>
       ) : (
@@ -510,9 +566,7 @@ export function Recientes({ filas }: { filas: NonNullable<Dashboard['recientes']
             const estado = ESTADOS_SUNAT[c.sunat_estado as EstadoSunat]
             return (
               <li key={c.id} className="-mx-2 flex items-center gap-3 rounded-md px-2 py-1.5">
-                <span className="bg-primary/10 text-primary grid size-8 shrink-0 place-items-center rounded-md">
-                  <ReceiptIcon className="size-4" />
-                </span>
+                <Chip icono={ReceiptIcon} />
                 <span className="grid min-w-0 flex-1 leading-tight">
                   <span className="truncate text-sm font-medium">
                     {c.numero} <span className="text-muted-foreground font-normal">· {c.cliente_nombre}</span>
