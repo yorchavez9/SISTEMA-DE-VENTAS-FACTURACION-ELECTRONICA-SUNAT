@@ -114,4 +114,10 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    /*
+    | El panel de plataforma controla todas las cuentas (suplantar, suspender, planes): sin verificación
+    | en dos pasos activa, el superadmin solo puede entrar a activarla.
+    */
+    'superadmin_dos_pasos' => (bool) env('SUPERADMIN_DOS_PASOS', true),
+
 ];

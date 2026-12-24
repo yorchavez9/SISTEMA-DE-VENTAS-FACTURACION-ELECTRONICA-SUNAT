@@ -25,7 +25,8 @@ export function SeguridadPage() {
   const [qr, setQr] = useState<{ qr: string; secreto: string } | null>(null)
   const [codigos, setCodigos] = useState<string[] | null>(null)
 
-  const refrescar = () => qc.invalidateQueries({ queryKey: CLAVE })
+  // La sesión dice si hay dos pasos: el panel de plataforma lo exige.
+  const refrescar = () => Promise.all([qc.invalidateQueries({ queryKey: CLAVE }), qc.invalidateQueries({ queryKey: ['sesion'] })])
 
   return (
     <div className="grid max-w-2xl gap-6">

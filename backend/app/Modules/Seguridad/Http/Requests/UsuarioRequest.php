@@ -23,6 +23,7 @@ final class UsuarioRequest extends FormRequest
                 Rule::unique('users', 'email')->ignore($usuarioId),
             ],
             'password' => [$creando ? 'required' : 'nullable', 'string', Password::min(8)->letters()->numbers()],
+            'password_actual' => ['nullable', 'string', 'max:255'],
             'rol_id' => [
                 'required', 'integer',
                 Rule::exists('roles', 'id')

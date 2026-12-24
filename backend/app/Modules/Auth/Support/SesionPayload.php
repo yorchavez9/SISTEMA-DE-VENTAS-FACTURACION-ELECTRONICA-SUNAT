@@ -38,6 +38,7 @@ final class SesionPayload
                 'es_superadmin' => $user->es_superadmin,
                 'es_propietario' => $user->cuenta !== null && $user->cuenta->owner_user_id === $user->id,
                 'correo_verificado' => $user->hasVerifiedEmail(),
+                'dos_pasos' => $user->tieneDosPasos(),
             ],
             // Soporte dentro de la cuenta: el nombre real de quien está operando.
             'impersonador' => ($id = Impersonacion::impersonadorId()) ? User::query()->whereKey($id)->value('name') : null,

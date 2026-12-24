@@ -45,10 +45,11 @@ final class CuentaController extends Controller
     {
         $cuenta = $this->cuenta($request);
         $d = $request->validate([
-            'ruc' => ['required', 'string', new RucValido, Rule::unique('empresas', 'ruc')->where('cuenta_id', $cuenta->id)],
+            // Único en toda la plataforma, como en el registro: nadie ocupa el RUC de otra empresa.
+            'ruc' => ['required', 'string', new RucValido, Rule::unique('empresas', 'ruc')],
             'razon_social' => ['required', 'string', 'max:200'],
             'nombre_comercial' => ['nullable', 'string', 'max:200'],
-        ], ['ruc.unique' => 'Ya tiene una empresa con ese RUC.']);
+        ], ['ruc.unique' => 'Ese RUC ya está registrado en la plataforma. Si es suyo, contacte a soporte.']);
 
         $empresa = DB::transaction(function () use ($cuenta, $d, $crear, $request): Empresa {
             $this->limites->exigirEmpresa($cuenta);

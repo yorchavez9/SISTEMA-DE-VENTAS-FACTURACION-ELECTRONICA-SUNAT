@@ -11,11 +11,13 @@ use App\Models\User;
 use App\Modules\Saas\Support\LimitesPlan;
 use App\Modules\Seguridad\Http\Requests\UsuarioRequest;
 use App\Modules\Seguridad\Http\Resources\UsuarioResource;
+use App\Modules\Seguridad\Support\Delegacion;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Role;
 
@@ -28,6 +30,7 @@ final class UsuarioController extends Controller
     public function __construct(
         private readonly EmpresaContext $context,
         private readonly LimitesPlan $limites,
+        private readonly Delegacion $delegacion,
     ) {}
 
     public function index(Request $request): AnonymousResourceCollection
@@ -47,8 +50,10 @@ final class UsuarioController extends Controller
     public function store(UsuarioRequest $request): JsonResponse
     {
         $empresa = $this->empresa();
+        $rol = $this->rol($request->integer('rol_id'));
+        $this->delegacion->exigirRol($request->user(), $rol);
 
-        $user = DB::transaction(function () use ($request, $empresa): User {
+        $user = DB::transaction(function () use ($request, $empresa, $rol): User {
             if ($request->validated('estado') === User::ESTADO_ACTIVO) {
                 $this->limites->exigirUsuario($empresa->cuenta);
             }
@@ -58,7 +63,7 @@ final class UsuarioController extends Controller
             $user->save();
 
             $empresa->usuarios()->attach($user->id, ['estado' => $request->validated('estado')]);
-            $user->syncRoles([$this->rol($request->integer('rol_id'))]);
+            $user->syncRoles([$rol]);
             $this->asignarAlmacenes($request, $user);
 
             return $user;
@@ -70,10 +75,13 @@ final class UsuarioController extends Controller
     public function update(UsuarioRequest $request, int $usuario): UsuarioResource
     {
         $user = $this->buscar($usuario);
+        $rol = $this->rol($request->integer('rol_id'));
+        $this->delegacion->exigirUsuario($request->user(), $user);
+        $this->delegacion->exigirRol($request->user(), $rol);
         $this->protegerCambiosCriticos($request, $user);
         $this->protegerIdentidad($request, $user);
 
-        DB::transaction(function () use ($request, $user): void {
+        DB::transaction(function () use ($request, $user, $rol): void {
             $datos = $request->safe()->only(['name', 'email']);
             if ($request->filled('password')) {
                 $datos['password'] = $request->validated('password');
@@ -85,7 +93,7 @@ final class UsuarioController extends Controller
 
             $this->empresa()->usuarios()->updateExistingPivot($user->id, ['estado' => $request->validated('estado')]);
             $user->unsetRelation('roles');
-            $user->syncRoles([$this->rol($request->integer('rol_id'))]);
+            $user->syncRoles([$rol]);
             $this->asignarAlmacenes($request, $user);
         });
 
@@ -112,6 +120,7 @@ final class UsuarioController extends Controller
         $d = $request->validate(['usuario_id' => ['required', 'integer'], 'rol_id' => ['required', 'integer']]);
         $empresa = $this->empresa();
         $rol = $this->rol((int) $d['rol_id']);
+        $this->delegacion->exigirRol($request->user(), $rol);
         $user = User::query()->deCuenta($empresa->cuenta_id)->where('estado', User::ESTADO_ACTIVO)->findOrFail($d['usuario_id']);
 
         DB::transaction(function () use ($empresa, $user, $rol): void {
@@ -136,6 +145,7 @@ final class UsuarioController extends Controller
             abort(422, 'No puede quitarse el acceso a sí mismo.');
         }
         abort_if($this->esPropietario($user), 422, 'No se puede quitar el acceso al propietario de la cuenta.');
+        $this->delegacion->exigirUsuario($request->user(), $user);
 
         DB::transaction(function () use ($user): void {
             $user->syncRoles([]);
@@ -194,6 +204,11 @@ final class UsuarioController extends Controller
     {
         $cambia = $request->filled('password') || $user->name !== $request->validated('name') || $user->email !== $request->validated('email');
         $actor = $request->user();
+        // Con una sesión robada no se puede fijar otra contraseña ni otro correo (y luego usar «olvidé»).
+        $credenciales = $request->filled('password') || $user->email !== $request->validated('email');
+        if ($actor->id === $user->id && $credenciales && ! Hash::check((string) $request->input('password_actual'), $user->password)) {
+            throw ValidationException::withMessages(['password_actual' => 'Ingrese su contraseña actual para cambiar su correo o contraseña.']);
+        }
         if (! $cambia || $actor->id === $user->id || $this->esPropietario($actor)) {
             return;
         }

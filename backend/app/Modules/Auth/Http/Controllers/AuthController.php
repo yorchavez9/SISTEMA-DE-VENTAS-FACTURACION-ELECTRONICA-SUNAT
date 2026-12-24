@@ -75,6 +75,9 @@ final class AuthController extends Controller
 
     public function logout(Request $request): JsonResponse
     {
+        if ($request->user()) {
+            activity('auth')->causedBy($request->user())->event('logout')->log('Cierre de sesión');
+        }
         Auth::guard('web')->logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();

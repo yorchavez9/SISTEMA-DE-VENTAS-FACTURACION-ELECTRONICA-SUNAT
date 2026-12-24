@@ -6,7 +6,9 @@ use App\Integrations\SunatApi\Exceptions\UrlNoPermitidaException;
 
 /**
  * Valida la URL de API ingresada por el cliente (anti-SSRF, plan §2.3):
- * solo https, host en lista blanca (si existe) y todas sus IP públicas.
+ * solo https, host en lista blanca (si existe) y todas sus IP públicas (IPv4 e IPv6). destino() además devuelve
+ * la IP validada para fijarla en la conexión: así un DNS que cambia entre validar y conectar (rebinding) no
+ * puede desviar la petición a la red interna.
  */
 final class UrlGuard
 {
@@ -15,10 +17,25 @@ final class UrlGuard
 
     public function __construct(?\Closure $resolver = null)
     {
-        $this->resolver = $resolver ?? static fn (string $host): array => gethostbynamel($host) ?: [];
+        $this->resolver = $resolver ?? static function (string $host): array {
+            $registros = @dns_get_record($host, DNS_A | DNS_AAAA) ?: [];
+            $ips = array_values(array_filter(array_map(fn (array $r) => $r['ip'] ?? $r['ipv6'] ?? null, $registros)));
+
+            return $ips !== [] ? $ips : (gethostbynamel($host) ?: []);
+        };
     }
 
     public function validar(string $url): string
+    {
+        return $this->destino($url)['url'];
+    }
+
+    /**
+     * URL validada y, si el host es un nombre, la resolución a fijar en cURL (CURLOPT_RESOLVE).
+     *
+     * @return array{url: string, resolve: list<string>}
+     */
+    public function destino(string $url): array
     {
         $url = rtrim(trim($url), '/');
         $partes = parse_url($url);
@@ -40,7 +57,7 @@ final class UrlGuard
         }
 
         if ($permitirPrivados) {
-            return $url;
+            return ['url' => $url, 'resolve' => []];
         }
 
         $ips = filter_var($host, FILTER_VALIDATE_IP) ? [$host] : ($this->resolver)($host);
@@ -55,6 +72,12 @@ final class UrlGuard
             }
         }
 
-        return $url;
+        if (filter_var($host, FILTER_VALIDATE_IP)) {
+            return ['url' => $url, 'resolve' => []];
+        }
+        $puerto = $partes['port'] ?? ($esquema === 'https' ? 443 : 80);
+        $ip = str_contains($ips[0], ':') ? "[{$ips[0]}]" : $ips[0];
+
+        return ['url' => $url, 'resolve' => ["{$host}:{$puerto}:{$ip}"]];
     }
 }

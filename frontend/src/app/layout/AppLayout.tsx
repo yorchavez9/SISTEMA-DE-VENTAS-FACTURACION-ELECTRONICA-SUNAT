@@ -62,7 +62,14 @@ export function AppLayout() {
               </AlertDescription>
             </Alert>
           )}
-          {sesion?.user.es_superadmin && pathname !== '/plataforma' && pathname !== '/seguridad' ? (
+          {sesion?.user.es_superadmin && !sesion.user.dos_pasos && pathname === '/seguridad' && (
+            <Alert className="mb-4">
+              <AlertDescription>Para usar el panel de plataforma, active primero la verificación en dos pasos.</AlertDescription>
+            </Alert>
+          )}
+          {sesion?.user.es_superadmin && !sesion.user.dos_pasos && pathname !== '/seguridad' ? (
+            <Navigate to="/seguridad" replace />
+          ) : sesion?.user.es_superadmin && pathname !== '/plataforma' && pathname !== '/seguridad' ? (
             <Navigate to="/plataforma" replace />
           ) : empresa || sesion?.user.es_superadmin || pathname === '/cuenta' || pathname === '/seguridad' ? (
             <Suspense fallback={<CargandoPagina />}>

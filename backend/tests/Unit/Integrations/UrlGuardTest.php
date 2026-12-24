@@ -28,6 +28,15 @@ class UrlGuardTest extends TestCase
         );
     }
 
+    public function test_fija_la_ip_validada_para_que_el_dns_no_cambie_al_conectar(): void
+    {
+        $this->assertSame(
+            ['url' => 'https://sunat.kodevo.es/api/v1', 'resolve' => ['sunat.kodevo.es:443:93.184.216.34']],
+            $this->guard(['93.184.216.34'])->destino('https://sunat.kodevo.es/api/v1'),
+        );
+        $this->assertSame(['api.ejemplo.pe:8443:[2606:4700::1]'], $this->guard(['2606:4700::1'])->destino('https://api.ejemplo.pe:8443')['resolve']);
+    }
+
     public static function urlsInvalidas(): array
     {
         return [
@@ -38,6 +47,8 @@ class UrlGuardTest extends TestCase
             'credenciales en url' => ['https://u:p@api.ejemplo.pe', ['93.184.216.34']],
             'sin resolver' => ['https://no-existe.ejemplo.pe', []],
             'basura' => ['no es url', []],
+            'ipv6 interna detrás de A pública' => ['https://mixto.ejemplo.pe', ['93.184.216.34', 'fd00::1']],
+            'ipv6 loopback' => ['https://seis.ejemplo.pe', ['::1']],
         ];
     }
 

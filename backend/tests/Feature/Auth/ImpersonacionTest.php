@@ -6,6 +6,7 @@ use App\Models\Actividad;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
+use PragmaRX\Google2FA\Google2FA;
 use Tests\TestCase;
 
 class ImpersonacionTest extends TestCase
@@ -16,7 +17,7 @@ class ImpersonacionTest extends TestCase
     {
         ['owner' => $owner, 'empresa' => $empresa] = $this->crearEscenario();
         $soporte = User::factory()->create(['name' => 'Soporte Uno']);
-        $soporte->forceFill(['es_superadmin' => true])->save();
+        $soporte->forceFill(['es_superadmin' => true, 'two_factor_secret' => 'JBSWY3DPEHPK3PXP', 'two_factor_confirmed_at' => now()])->save();
         $this->withHeader('Origin', 'http://localhost:5173');
 
         // Un usuario de una empresa no puede.
@@ -26,7 +27,8 @@ class ImpersonacionTest extends TestCase
         $this->postJson('/api/auth/logout');
         Auth::forgetGuards();
 
-        $this->postJson('/api/auth/login', ['email' => $soporte->email, 'password' => 'password'])->assertOk();
+        $this->postJson('/api/auth/login', ['email' => $soporte->email, 'password' => 'password'])->assertJsonPath('data.requiere_dos_pasos', true);
+        $this->postJson('/api/auth/dos-pasos', ['codigo' => (new Google2FA)->getCurrentOtp('JBSWY3DPEHPK3PXP')])->assertOk();
         $this->postJson('/api/admin/cuentas/999/impersonar')->assertNotFound();
         $this->postJson("/api/admin/cuentas/{$owner->cuenta_id}/impersonar")->assertOk()
             ->assertJsonPath('data.user.id', $owner->id)->assertJsonPath('data.impersonador', 'Soporte Uno')
@@ -56,7 +58,7 @@ class ImpersonacionTest extends TestCase
     {
         ['owner' => $owner] = $this->crearEscenario();
         $soporte = User::factory()->create();
-        $soporte->forceFill(['es_superadmin' => true])->save();
+        $soporte->forceFill(['es_superadmin' => true, 'two_factor_secret' => 'JBSWY3DPEHPK3PXP', 'two_factor_confirmed_at' => now()])->save();
         $owner->forceFill(['estado' => User::ESTADO_INACTIVO])->save();
 
         $this->actingAs($soporte)->postJson("/api/admin/cuentas/{$owner->cuenta_id}/impersonar")->assertUnprocessable();

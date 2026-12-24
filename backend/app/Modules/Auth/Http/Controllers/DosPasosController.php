@@ -97,6 +97,7 @@ final class DosPasosController extends Controller
             : $this->dosPasos->verificar($u->two_factor_secret, (string) $d['codigo'], $u->id));
         if (! $valido) {
             RateLimiter::hit($clave, 300);
+            activity('auth')->event('dos_pasos_fallido')->withProperties(['user_id' => $p['id'], 'ip' => $request->ip()])->log('Código de verificación en dos pasos incorrecto');
             throw ValidationException::withMessages([isset($d['recuperacion']) ? 'recuperacion' : 'codigo' => 'El código no es válido.']);
         }
 

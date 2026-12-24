@@ -1,5 +1,6 @@
 <?php
 
+use App\Core\Http\CabecerasSeguridad;
 use App\Core\Http\EnsureCuentaVigente;
 use App\Core\Http\EnsureSuperadmin;
 use App\Core\Http\EnsureUserIsActive;
@@ -26,6 +27,9 @@ return Application::configure(basePath: dirname(__DIR__))
     ])
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->statefulApi();
+        // Tope general por usuario (o IP sin sesión) en toda la API: limiter 'api' de AppServiceProvider.
+        $middleware->throttleApi();
+        $middleware->append(CabecerasSeguridad::class);
 
         $middleware->alias([
             'empresa' => ResolveEmpresa::class,

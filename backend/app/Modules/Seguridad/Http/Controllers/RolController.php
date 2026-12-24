@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\Seguridad\Http\Requests\RolRequest;
 use App\Modules\Seguridad\Http\Resources\RolResource;
 use App\Modules\Seguridad\Support\CatalogoPermisos;
+use App\Modules\Seguridad\Support\Delegacion;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,6 +21,7 @@ final class RolController extends Controller
     public function __construct(
         private readonly EmpresaContext $context,
         private readonly CatalogoPermisos $catalogo,
+        private readonly Delegacion $delegacion,
     ) {}
 
     public function index(Request $request): AnonymousResourceCollection
@@ -41,6 +43,7 @@ final class RolController extends Controller
 
     public function store(RolRequest $request): JsonResponse
     {
+        $this->delegacion->exigirPermisos($request->user(), $request->validated('permisos'));
         $rol = DB::transaction(function () use ($request): Role {
             $rol = Role::create([
                 'name' => $request->validated('name'),
@@ -62,6 +65,8 @@ final class RolController extends Controller
         $modelo = $this->buscar($rol);
         $this->protegerAdministrador($modelo);
         $anteriores = $modelo->permissions->pluck('name')->all();
+        // Ni sumar permisos que no tiene, ni tocar un rol que tiene más que él.
+        $this->delegacion->exigirPermisos($request->user(), [...$anteriores, ...$request->validated('permisos')]);
 
         DB::transaction(function () use ($request, $modelo): void {
             $modelo->update(['name' => $request->validated('name')]);

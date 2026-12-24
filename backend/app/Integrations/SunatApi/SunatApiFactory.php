@@ -43,7 +43,9 @@ final class SunatApiFactory
      */
     public function conCredenciales(Empresa $empresa, string $baseUrl, string $apiKey, string $apiSecret): SunatApiClient
     {
-        return new SunatApiClient($empresa->id, $this->urlGuard->validar($baseUrl), $apiKey, $apiSecret);
+        $destino = $this->urlGuard->destino($baseUrl);
+
+        return new SunatApiClient($empresa->id, $destino['url'], $apiKey, $apiSecret, $destino['resolve']);
     }
 
     /** Cliente sin credenciales para los endpoints públicos de la API. */

@@ -24,6 +24,8 @@ final class SunatApiClient
         private readonly string $baseUrl,
         private readonly string $apiKey,
         private readonly string $apiSecret,
+        /** @var list<string> IP validada por UrlGuard, fijada en la conexión (anti DNS rebinding). */
+        private readonly array $resolve = [],
     ) {}
 
     /** @param array<string, mixed> $query */
@@ -109,6 +111,7 @@ final class SunatApiClient
     private function http(string $correlationId): PendingRequest
     {
         return Http::baseUrl($this->baseUrl)
+            ->withOptions($this->resolve === [] ? [] : ['curl' => [CURLOPT_RESOLVE => $this->resolve]])
             ->acceptJson()
             ->withHeaders(array_filter([
                 // Vacías solo en endpoints públicos (/registro, /credenciales/recuperar).

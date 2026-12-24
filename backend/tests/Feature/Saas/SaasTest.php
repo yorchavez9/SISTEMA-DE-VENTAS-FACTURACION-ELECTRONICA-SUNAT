@@ -48,7 +48,7 @@ class SaasTest extends TestCase
     private function superadmin(): User
     {
         $u = User::factory()->create();
-        $u->forceFill(['es_superadmin' => true])->save();
+        $u->forceFill(['es_superadmin' => true, 'two_factor_secret' => 'JBSWY3DPEHPK3PXP', 'two_factor_confirmed_at' => now()])->save();
 
         return $u;
     }

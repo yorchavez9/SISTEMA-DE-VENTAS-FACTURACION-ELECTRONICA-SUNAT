@@ -26,7 +26,7 @@ const base = z.object({
   almacenes: z.array(z.number()),
 })
 const schemaCrear = base.extend({ password: passwordSchema })
-const schemaEditar = base.extend({ password: z.union([z.literal(''), passwordSchema]) })
+const schemaEditar = base.extend({ password: z.union([z.literal(''), passwordSchema]), password_actual: z.string().max(255).optional() })
 type FormValues = z.infer<typeof schemaEditar>
 
 interface Props {
@@ -44,7 +44,8 @@ export function UsuarioFormDialog({ abierto, onAbiertoChange, usuario }: Props) 
     queryFn: () => seguridadApi.roles({ per_page: 100, sort: 'name' }),
     enabled: abierto,
   })
-  const { puede } = useSesion()
+  const { puede, sesion } = useSesion()
+  const esUnoMismo = editando && usuario.id === sesion?.user.id
   // Sin permiso para ver almacenes, la lista no se muestra ni se envía (queda como estaba).
   const almacenes = useQuery({
     queryKey: [...organizacionKeys.almacenes, 'usuario'],
@@ -64,6 +65,7 @@ export function UsuarioFormDialog({ abierto, onAbiertoChange, usuario }: Props) 
       name: usuario?.name ?? '',
       email: usuario?.email ?? '',
       password: '',
+      password_actual: '',
       rol_id: usuario?.rol?.id ?? 0,
       estado: usuario?.estado ?? 'activo',
       almacenes: usuario?.almacenes ?? [],
@@ -75,7 +77,12 @@ export function UsuarioFormDialog({ abierto, onAbiertoChange, usuario }: Props) 
   const guardar = useMutation({
     mutationFn: (v: FormValues) => {
       const { almacenes: elegidos, ...resto } = v
-      const input = { ...resto, password: v.password || undefined, ...(almacenes.data && !bloqueado && { almacenes: elegidos }) }
+      const input = {
+        ...resto,
+        password: v.password || undefined,
+        password_actual: v.password_actual || undefined,
+        ...(almacenes.data && !bloqueado && { almacenes: elegidos }),
+      }
       return editando ? seguridadApi.actualizarUsuario(usuario.id, input) : seguridadApi.crearUsuario(input, idempotencyKey.current)
     },
     onSuccess: () => {
@@ -116,6 +123,14 @@ export function UsuarioFormDialog({ abierto, onAbiertoChange, usuario }: Props) 
               {editando && <FieldDescription>Déjela vacía para no cambiarla.</FieldDescription>}
               <FieldError errors={[errores.password]} />
             </Field>
+            {esUnoMismo && (
+              <Field data-invalid={!!errores.password_actual}>
+                <FieldLabel htmlFor="password_actual">Contraseña actual</FieldLabel>
+                <Input id="password_actual" type="password" autoComplete="current-password" {...form.register('password_actual')} />
+                <FieldDescription>Necesaria solo si cambia su correo o su contraseña.</FieldDescription>
+                <FieldError errors={[errores.password_actual]} />
+              </Field>
+            )}
             <div className="grid grid-cols-2 gap-4">
               <Field data-invalid={!!errores.rol_id}>
                 <FieldLabel>Rol</FieldLabel>

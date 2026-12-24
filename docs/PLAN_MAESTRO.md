@@ -684,6 +684,23 @@ Valores sembrados en tablas globales (`detraccion_bienes`, `percepcion_regimenes
 
 ---
 
+### Auditoría de seguridad (2026-12-24)
+
+Revisión contra OWASP Top 10 / API Top 10. Aislamiento entre empresas: sin fugas (contexto validado, scopes, reglas `exists` filtradas, jobs con contexto, archivos por empresa). Corregido y con pruebas (`tests/Feature/Seguridad/EndurecimientoTest.php`, `UrlGuardTest`):
+
+- **Alta.** Escalada de privilegios: con `usuarios.crear/editar` o `roles.crear/editar` se podía crear un Administrador, cambiar la clave de un Administrador o sumarse permisos. Ahora nadie otorga ni gestiona permisos que no tiene (`Seguridad/Support/Delegacion`); el Administrador sigue pudiendo todo.
+- **Alta.** El panel de plataforma exige verificación en dos pasos al superadmin (`auth.superadmin_dos_pasos`, `SUPERADMIN_DOS_PASOS`); sin ella, solo puede entrar a activarla.
+- **Media.** SSRF por DNS rebinding e IPv6 en la URL de la API: se validan registros A y AAAA y la IP validada se fija en la conexión (CURLOPT_RESOLVE).
+- **Media.** Fuerza bruta contra un correo desde muchas IP: tope de 20 fallos por correo en 15 minutos; fallos, bloqueos, códigos de dos pasos erróneos y cierres de sesión quedan en la auditoría (sin contraseñas).
+- **Media.** Tope general de 240 peticiones por minuto por usuario (o IP) en toda la API.
+- **Media.** Cabeceras de seguridad en todas las respuestas (nosniff, X-Frame-Options, Referrer-Policy, Permissions-Policy, CSP de la API, HSTS en https).
+- **Media.** Cambiar el propio correo o contraseña pide la contraseña actual.
+- **Media.** Inyección de fórmulas en los Excel exportados: el texto se escribe siempre como texto.
+- **Media.** El RUC es único en toda la plataforma también al agregar empresas a una cuenta.
+- **Media.** La cookie de sesión es solo https cuando `APP_URL` usa https.
+
+Pendiente: `openspout` tiene un aviso de agotamiento de memoria con archivos manipulados (la versión corregida exige PHP 8.4; mitigado por el tope de 2 MB de las importaciones); cabeceras y CSP del frontend en el servidor web de producción; doble registro de pagos SaaS por doble clic; carrera al activar empresas por encima del límite del plan; imágenes de productos que quedan al eliminar una empresa; códigos de recuperación cifrados (no con hash).
+
 ## 14. Matriz de pruebas
 
 ### 14.1 Técnicas
