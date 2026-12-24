@@ -52,6 +52,18 @@ class ImpersonacionTest extends TestCase
         Auth::forgetGuards();
         $this->getJson('/api/admin/cuentas')->assertOk();
         $this->assertDatabaseHas('activity_log', ['event' => 'impersonacion_fin', 'causer_id' => $soporte->id, 'empresa_id' => $empresa->id]);
+
+        // La sesión de soporte dura un tiempo: al vencer se cierra todo y hay que volver a entrar.
+        $this->postJson("/api/admin/cuentas/{$owner->cuenta_id}/impersonar")->assertOk();
+        Auth::forgetGuards();
+        $this->travel(59)->minutes();
+        $this->getJson('/api/auth/me')->assertJsonPath('data.user.id', $owner->id);
+        Auth::forgetGuards();
+        $this->travel(2)->minutes();
+        $this->getJson('/api/auth/me')->assertUnauthorized()->assertJsonPath('code', 'soporte_vencido');
+        Auth::forgetGuards();
+        $this->getJson('/api/admin/cuentas')->assertUnauthorized();
+        $this->assertSame(2, Actividad::query()->where('event', 'impersonacion_fin')->count());
     }
 
     public function test_no_entra_a_una_cuenta_suspendida(): void

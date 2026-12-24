@@ -123,4 +123,7 @@ return [
     // Token para crear el primer superadmin desde la pantalla de instalación (obligatorio en producción).
     'instalacion_token' => env('INSTALACION_TOKEN'),
 
+    // Minutos que dura una sesión de soporte del superadmin dentro de la cuenta de un cliente.
+    'impersonacion_minutos' => (int) env('IMPERSONACION_MINUTOS', 60),
+
 ];

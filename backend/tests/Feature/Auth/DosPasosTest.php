@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Auth;
 
+use App\Modules\Auth\Support\DosPasos;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use PragmaRX\Google2FA\Google2FA;
@@ -82,13 +83,20 @@ class DosPasosTest extends TestCase
         $this->enviar('dos-pasos', ['codigo' => $this->codigo($owner->two_factor_secret)])->assertJsonValidationErrors(['codigo' => 'Vuelva a ingresar']);
     }
 
-    public function test_desactivar_pide_la_contrasena(): void
+    public function test_desactivar_o_renovar_pide_contrasena_y_codigo(): void
     {
         ['owner' => $owner] = $this->crearEscenario();
-        $owner->forceFill(['two_factor_secret' => 'ABC', 'two_factor_confirmed_at' => now(), 'two_factor_recovery_codes' => ['a']])->save();
+        $secreto = (new Google2FA)->generateSecretKey(32);
+        $owner->forceFill(['two_factor_secret' => $secreto, 'two_factor_confirmed_at' => now(), 'two_factor_recovery_codes' => [DosPasos::huella('abcde-12345')]])->save();
         $this->actingAs($owner);
-        $this->enviar('dos-pasos/desactivar', ['password' => 'mala'])->assertJsonValidationErrors('password');
-        $this->enviar('dos-pasos/desactivar', ['password' => 'password'])->assertOk();
+        $this->enviar('dos-pasos/desactivar', ['password' => 'mala', 'codigo' => $this->codigo($secreto)])->assertJsonValidationErrors('password');
+        // Con la sesión y la contraseña robadas no basta.
+        $this->enviar('dos-pasos/desactivar', ['password' => 'password'])->assertJsonValidationErrors('codigo');
+        $this->enviar('dos-pasos/codigos', ['password' => 'password', 'codigo' => '000000'])->assertJsonValidationErrors('codigo');
+        $this->assertTrue($owner->fresh()->tieneDosPasos());
+        // Un código de recuperación también sirve para renovar.
+        $this->enviar('dos-pasos/codigos', ['password' => 'password', 'codigo' => 'ABCDE-12345'])->assertOk()->assertJsonCount(8, 'data.codigos');
+        $this->enviar('dos-pasos/desactivar', ['password' => 'password', 'codigo' => $this->codigo($secreto)])->assertOk();
         $this->assertFalse($owner->fresh()->tieneDosPasos());
     }
 }

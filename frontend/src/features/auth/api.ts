@@ -25,9 +25,10 @@ export const dosPasosApi = {
   estado: async () => (await http.get<{ data: { activo: boolean; codigos_restantes: number } }>('/auth/dos-pasos')).data.data,
   activar: async (password: string) => (await http.post<{ data: { qr: string; secreto: string } }>('/auth/dos-pasos/activar', { password })).data.data,
   confirmar: async (codigo: string) => (await http.post<{ data: { codigos: string[] } }>('/auth/dos-pasos/confirmar', { codigo })).data.data.codigos,
-  codigos: async (password: string) => (await http.post<{ data: { codigos: string[] } }>('/auth/dos-pasos/codigos', { password })).data.data.codigos,
-  desactivar: async (password: string) => {
-    await http.post('/auth/dos-pasos/desactivar', { password })
+  codigos: async (password: string, codigo: string) =>
+    (await http.post<{ data: { codigos: string[] } }>('/auth/dos-pasos/codigos', { password, codigo })).data.data.codigos,
+  desactivar: async (password: string, codigo: string) => {
+    await http.post('/auth/dos-pasos/desactivar', { password, codigo })
   },
 }
 

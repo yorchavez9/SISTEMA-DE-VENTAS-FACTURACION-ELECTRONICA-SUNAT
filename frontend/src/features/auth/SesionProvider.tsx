@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
 import * as api from './api'
 import { SesionContext, type SesionContextValue } from './sesion-context'
 import { setEmpresaActivaId, setOnNoAutenticado } from '@/lib/http'
@@ -30,7 +31,10 @@ export function SesionProvider({ children }: { children: ReactNode }) {
   )
 
   useEffect(() => {
-    setOnNoAutenticado(() => aplicarSesion(null))
+    setOnNoAutenticado((aviso) => {
+      aplicarSesion(null)
+      if (aviso) toast.info(aviso)
+    })
   }, [aplicarSesion])
 
   const value = useMemo<SesionContextValue>(() => {

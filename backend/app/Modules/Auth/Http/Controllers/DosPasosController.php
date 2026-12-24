@@ -59,6 +59,7 @@ final class DosPasosController extends Controller
         $this->exigirContrasena($request);
         $u = $request->user();
         abort_unless($u->tieneDosPasos(), 422, 'La verificación en dos pasos no está activa.');
+        $this->exigirCodigo($request);
         $codigos = $this->dosPasos->nuevosCodigosRecuperacion();
         $u->forceFill(['two_factor_recovery_codes' => $this->dosPasos->resguardar($codigos)])->save();
         activity('auth')->causedBy($u)->performedOn($u)->event('updated')->log('Códigos de recuperación renovados');
@@ -70,6 +71,9 @@ final class DosPasosController extends Controller
     {
         $this->exigirContrasena($request);
         $u = $request->user();
+        if ($u->tieneDosPasos()) {
+            $this->exigirCodigo($request);
+        }
         $u->forceFill(['two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null])->save();
         activity('auth')->causedBy($u)->performedOn($u)->event('updated')->log('Verificación en dos pasos desactivada');
 
@@ -110,5 +114,22 @@ final class DosPasosController extends Controller
     private function exigirContrasena(Request $request): void
     {
         $request->validate(['password' => ['required', 'current_password']], [], ['password' => 'contraseña']);
+    }
+
+    /**
+     * Quitar o renovar la protección pide también el código del teléfono (o uno de recuperación): con la sesión y la
+     * contraseña robadas no basta para desactivarla ni para llevarse códigos nuevos.
+     */
+    private function exigirCodigo(Request $request): void
+    {
+        $codigo = (string) $request->validate(['codigo' => ['required', 'string', 'max:20']], [], ['codigo' => 'código'])['codigo'];
+        $u = $request->user();
+        $valido = preg_match('/^\d{6}$/', $codigo)
+            ? $this->dosPasos->verificar($u->two_factor_secret, $codigo, $u->id)
+            : $this->dosPasos->usarRecuperacion($u, $codigo);
+        if (! $valido) {
+            activity('auth')->causedBy($u)->event('dos_pasos_fallido')->withProperties(['ip' => $request->ip()])->log('Código incorrecto al cambiar la verificación en dos pasos');
+            throw ValidationException::withMessages(['codigo' => 'El código no es válido.']);
+        }
     }
 }

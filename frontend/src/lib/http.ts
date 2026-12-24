@@ -12,13 +12,14 @@ export const http = axios.create({
 })
 
 let empresaActivaId: number | null = null
-let onNoAutenticado: (() => void) | null = null
+/** Recibe el aviso del servidor cuando conviene mostrarlo (p. ej. la sesión de soporte terminó por tiempo). */
+let onNoAutenticado: ((aviso?: string) => void) | null = null
 
 export function setEmpresaActivaId(id: number | null) {
   empresaActivaId = id
 }
 
-export function setOnNoAutenticado(handler: () => void) {
+export function setOnNoAutenticado(handler: (aviso?: string) => void) {
   onNoAutenticado = handler
 }
 
@@ -32,7 +33,10 @@ http.interceptors.response.use(
   (error: AxiosError) => {
     const status = error.response?.status
     const url = error.config?.url ?? ''
-    if ((status === 401 || status === 419) && !url.startsWith('/auth/login')) onNoAutenticado?.()
+    if ((status === 401 || status === 419) && !url.startsWith('/auth/login')) {
+      const data = error.response?.data as { code?: string; message?: string } | undefined
+      onNoAutenticado?.(data?.code === 'soporte_vencido' ? data.message : undefined)
+    }
     return Promise.reject(error)
   },
 )

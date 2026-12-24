@@ -4,6 +4,7 @@ use App\Core\Http\CabecerasSeguridad;
 use App\Core\Http\EnsureCuentaVigente;
 use App\Core\Http\EnsureSuperadmin;
 use App\Core\Http\EnsureUserIsActive;
+use App\Core\Http\LimitarImpersonacion;
 use App\Core\Idempotency\IdempotencyMiddleware;
 use App\Core\Tenancy\ResolveEmpresa;
 use App\Core\Tenancy\SinEmpresaActivaException;
@@ -30,6 +31,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // Tope general por usuario (o IP sin sesión) en toda la API: limiter 'api' de AppServiceProvider.
         $middleware->throttleApi();
         $middleware->append(CabecerasSeguridad::class);
+        $middleware->api(append: [LimitarImpersonacion::class]);
 
         $middleware->alias([
             'empresa' => ResolveEmpresa::class,

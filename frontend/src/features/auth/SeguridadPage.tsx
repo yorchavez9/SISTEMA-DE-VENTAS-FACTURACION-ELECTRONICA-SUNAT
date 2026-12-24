@@ -72,11 +72,11 @@ export function SeguridadPage() {
         <ContrasenaDialog
           accion={accion}
           onCerrar={() => setAccion(null)}
-          onListo={async (password) => {
+          onListo={async (password, codigo) => {
             if (accion === 'activar') setQr(await dosPasosApi.activar(password))
-            else if (accion === 'codigos') setCodigos(await dosPasosApi.codigos(password))
+            else if (accion === 'codigos') setCodigos(await dosPasosApi.codigos(password, codigo))
             else {
-              await dosPasosApi.desactivar(password)
+              await dosPasosApi.desactivar(password, codigo)
               toast.success('Verificación en dos pasos desactivada.')
               refrescar()
             }
@@ -111,9 +111,20 @@ export function SeguridadPage() {
 const TITULOS: Record<Accion, string> = { activar: 'Activar', codigos: 'Nuevos códigos de recuperación', desactivar: 'Desactivar' }
 
 /** Las acciones sobre la verificación en dos pasos piden la contraseña actual. */
-function ContrasenaDialog({ accion, onCerrar, onListo }: { accion: Accion; onCerrar: () => void; onListo: (password: string) => Promise<void> }) {
+function ContrasenaDialog({
+  accion,
+  onCerrar,
+  onListo,
+}: {
+  accion: Accion
+  onCerrar: () => void
+  onListo: (password: string, codigo: string) => Promise<void>
+}) {
   const [password, setPassword] = useState('')
-  const m = useMutation({ mutationFn: () => onListo(password), onError: (e) => toast.error(mensajeError(e)) })
+  const [codigo, setCodigo] = useState('')
+  // Quitar o renovar la protección pide también el código: con la sesión y la contraseña robadas no basta.
+  const pideCodigo = accion !== 'activar'
+  const m = useMutation({ mutationFn: () => onListo(password, codigo.trim()), onError: (e) => toast.error(mensajeError(e)) })
   return (
     <Dialog open onOpenChange={(o) => !o && onCerrar()}>
       <DialogContent className="sm:max-w-sm">
@@ -121,7 +132,7 @@ function ContrasenaDialog({ accion, onCerrar, onListo }: { accion: Accion; onCer
           <DialogTitle>{TITULOS[accion]}</DialogTitle>
           <DialogDescription>
             {accion === 'codigos' ? 'Los códigos anteriores dejarán de servir. ' : accion === 'desactivar' ? 'Bastará la contraseña para entrar. ' : ''}Confirme
-            con su contraseña.
+            con su contraseña{pideCodigo ? ' y el código de su aplicación' : ''}.
           </DialogDescription>
         </DialogHeader>
         <form
@@ -143,8 +154,25 @@ function ContrasenaDialog({ accion, onCerrar, onListo }: { accion: Accion; onCer
               onChange={(e) => setPassword(e.target.value)}
             />
           </Field>
+          {pideCodigo && (
+            <Field>
+              <FieldLabel htmlFor="codigo-dos-pasos">Código de su aplicación</FieldLabel>
+              <Input
+                placeholder="6 dígitos o un código de recuperación"
+                id="codigo-dos-pasos"
+                autoComplete="one-time-code"
+                inputMode="text"
+                value={codigo}
+                onChange={(e) => setCodigo(e.target.value)}
+              />
+            </Field>
+          )}
           <DialogFooter>
-            <Button type="submit" variant={accion === 'desactivar' ? 'destructive' : 'default'} disabled={m.isPending || password === ''}>
+            <Button
+              type="submit"
+              variant={accion === 'desactivar' ? 'destructive' : 'default'}
+              disabled={m.isPending || password === '' || (pideCodigo && codigo.trim() === '')}
+            >
               {m.isPending && <Loader2Icon className="animate-spin" />}
               Continuar
             </Button>

@@ -703,6 +703,8 @@ Segunda tanda: pagos SaaS idempotentes (doble clic no duplica; candado también 
 
 Primer arranque: ya no hay superadmin con clave fija en el seeder. Mientras no exista ninguno, el login lleva a `/instalacion`, donde se crea (contraseña de 12+ con mayúsculas, minúsculas y números; en producción, además, el `INSTALACION_TOKEN` del `.env`); con un candado, solo una vez. Después pide activar los dos pasos.
 
+Tercera tanda: desactivar los dos pasos o renovar los códigos de recuperación pide la contraseña y además el código de la aplicación (o uno de recuperación). La sesión de soporte del superadmin dentro de una cuenta dura `IMPERSONACION_MINUTOS` (60 por defecto): al vencer se cierra toda la sesión y queda en la auditoría. No se exige el correo confirmado hasta tener correo de producción (bloquearía a los clientes).
+
 Pendiente: `openspout` tiene un aviso de agotamiento de memoria con archivos manipulados (la versión corregida exige PHP 8.4; mitigado por el tope de 2 MB de las importaciones); cabeceras y CSP del frontend en el servidor web de producción.
 
 ## 14. Matriz de pruebas

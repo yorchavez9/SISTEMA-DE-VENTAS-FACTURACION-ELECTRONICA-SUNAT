@@ -15,6 +15,8 @@ final class Impersonacion
 {
     public const SESION = 'impersonador_id';
 
+    public const INICIO = 'impersonacion_inicio';
+
     public static function impersonadorId(): ?int
     {
         $request = request();
@@ -35,7 +37,28 @@ final class Impersonacion
         $this->registrar($superadmin, $destino, 'impersonacion_inicio', "Soporte ({$superadmin->name}) entró como {$destino->name}");
         Auth::guard('web')->login($destino);
         $request->session()->regenerate();
-        $request->session()->put(self::SESION, $superadmin->id);
+        $request->session()->put([self::SESION => $superadmin->id, self::INICIO => now()->getTimestamp()]);
+    }
+
+    /** Sin hora de inicio (sesiones anteriores) también se considera vencida. */
+    public static function vencida(Request $request): bool
+    {
+        $inicio = $request->session()->get(self::INICIO);
+
+        return ! is_int($inicio) || now()->getTimestamp() - $inicio > config('auth.impersonacion_minutos') * 60;
+    }
+
+    /** Se acabó el tiempo: se cierra toda la sesión y el superadmin vuelve a entrar con sus dos pasos. */
+    public function expirar(Request $request): void
+    {
+        $superadmin = User::query()->find(self::impersonadorId());
+        $destino = $request->user();
+        if ($superadmin && $destino) {
+            $this->registrar($superadmin, $destino, 'impersonacion_fin', "Soporte ({$superadmin->name}) salió de la sesión de {$destino->name}: se acabó el tiempo");
+        }
+        Auth::guard('web')->logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
     }
 
     public function terminar(Request $request): User
@@ -47,7 +70,7 @@ final class Impersonacion
         /** @var User $destino */
         $destino = $request->user();
         $this->registrar($superadmin, $destino, 'impersonacion_fin', "Soporte ({$superadmin->name}) salió de la sesión de {$destino->name}");
-        $request->session()->forget(self::SESION);
+        $request->session()->forget([self::SESION, self::INICIO]);
         Auth::guard('web')->login($superadmin);
         $request->session()->regenerate();
 
