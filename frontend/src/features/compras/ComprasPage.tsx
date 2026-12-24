@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { PlusIcon } from 'lucide-react'
+import { EyeIcon, PlusIcon } from 'lucide-react'
 import { CompraDialog } from './CompraDialog'
 import { comprasApi, comprasKeys, TIPOS_COMPRA, type Compra } from './api'
 import { useSesion } from '@/features/auth/sesion-context'
@@ -52,8 +52,8 @@ export function ComprasPage() {
       id: 'acciones',
       header: '',
       cell: ({ row }) => (
-        <Button variant="outline" size="sm" onClick={() => setParams({ ver: String(row.original.id) }, { replace: true })}>
-          Ver
+        <Button variant="ghost" size="icon-sm" aria-label="Ver detalle" onClick={() => setParams({ ver: String(row.original.id) }, { replace: true })}>
+          <EyeIcon />
         </Button>
       ),
     },

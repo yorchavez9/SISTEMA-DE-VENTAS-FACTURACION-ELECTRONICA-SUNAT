@@ -42,7 +42,7 @@ export function AvisosCuenta() {
           )}
           {sinConfirmar && (
             <span className="flex flex-wrap items-center gap-x-2">
-              Confirme su correo <span className="text-foreground">{email}</span>
+              Confirme su correo <span className="text-foreground hidden sm:inline">{email}</span>
               <button
                 type="button"
                 className="text-primary font-medium underline-offset-4 hover:underline disabled:opacity-50"

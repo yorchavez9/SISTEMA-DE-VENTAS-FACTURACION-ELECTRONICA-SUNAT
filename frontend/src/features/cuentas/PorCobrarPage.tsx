@@ -71,7 +71,7 @@ export function PorCobrarPage() {
       cell: ({ row: { original: c } }) => (
         <Button variant="outline" size="sm" onClick={() => setParams({ ver: String(c.id) }, { replace: true })}>
           <HandCoinsIcon />
-          Ver
+          Cobrar
         </Button>
       ),
     },

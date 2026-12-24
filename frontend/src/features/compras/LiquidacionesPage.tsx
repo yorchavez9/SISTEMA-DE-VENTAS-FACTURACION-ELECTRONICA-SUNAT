@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { PlusIcon } from 'lucide-react'
+import { EyeIcon, PlusIcon } from 'lucide-react'
 import { ESTADOS_LIQUIDACION, liquidacionesApi, liquidacionesKeys, type EstadoLiquidacion, type Liquidacion } from './liquidacionesApi'
 import { LiquidacionDialog } from './LiquidacionDialog'
 import { RetencionesDialog } from './LiquidacionAcciones'
@@ -48,8 +48,8 @@ export function LiquidacionesPage() {
       id: 'acciones',
       header: '',
       cell: ({ row }) => (
-        <Button variant="outline" size="sm" onClick={() => setParams({ ver: String(row.original.id) }, { replace: true })}>
-          Ver
+        <Button variant="ghost" size="icon-sm" aria-label="Ver detalle" onClick={() => setParams({ ver: String(row.original.id) }, { replace: true })}>
+          <EyeIcon />
         </Button>
       ),
     },

@@ -70,7 +70,8 @@ export function PantallaCompleta() {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label={titulo} aria-pressed={activa} onClick={alternar}>
+        {/* En el teléfono no aporta y quita espacio a la empresa; en tablet y PC sí (caja en pantalla completa). */}
+        <Button variant="ghost" size="icon" className="hidden sm:inline-flex" aria-label={titulo} aria-pressed={activa} onClick={alternar}>
           {activa ? <MinimizeIcon /> : <MaximizeIcon />}
         </Button>
       </TooltipTrigger>

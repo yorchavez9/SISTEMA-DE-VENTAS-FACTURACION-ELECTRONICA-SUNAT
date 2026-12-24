@@ -42,6 +42,8 @@ export function TercerosPage() {
         id: 'razon_social',
         header: 'Nombre',
         sortKey: 'razon_social',
+        // En el teléfono se busca por nombre: es la columna que queda visible.
+        movil: 'titulo',
         cell: ({ row: { original: t } }) => (
           <div className="grid leading-tight">
             <span className="font-medium">{t.razon_social}</span>

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { FileTextIcon, PlusIcon, PrinterIcon } from 'lucide-react'
+import { EyeIcon, FileTextIcon, PlusIcon, PrinterIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { cotizacionesApi, SITUACIONES, ventasKeys, type Cotizacion, type CotizacionDetalle, type EstadoCotizacion, type Situacion } from './api'
 import { RegistroApi } from './RegistroApi'
@@ -72,8 +72,8 @@ export function CotizacionesPage() {
       id: 'acciones',
       header: '',
       cell: ({ row }) => (
-        <Button variant="outline" size="sm" onClick={() => setParams({ ver: String(row.original.id) }, { replace: true })}>
-          Ver
+        <Button variant="ghost" size="icon-sm" aria-label="Ver detalle" onClick={() => setParams({ ver: String(row.original.id) }, { replace: true })}>
+          <EyeIcon />
         </Button>
       ),
     },

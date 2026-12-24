@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { EyeIcon } from 'lucide-react'
 import { useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { CompraDialog } from './CompraDialog'
@@ -57,8 +58,8 @@ export function PorPagarPage() {
       id: 'acciones',
       header: '',
       cell: ({ row }) => (
-        <Button variant="outline" size="sm" onClick={() => setParams({ ver: String(row.original.id) }, { replace: true })}>
-          Ver
+        <Button variant="ghost" size="icon-sm" aria-label="Ver detalle" onClick={() => setParams({ ver: String(row.original.id) }, { replace: true })}>
+          <EyeIcon />
         </Button>
       ),
     },

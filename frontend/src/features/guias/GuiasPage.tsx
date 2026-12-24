@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { PlusIcon } from 'lucide-react'
+import { EyeIcon, PlusIcon } from 'lucide-react'
 import { ESTADOS_GUIA, guiasApi, guiasKeys, MOTIVOS, type EstadoGuia, type Guia } from './api'
 import { GuiaDialog } from './GuiaDialog'
 import { useSesion } from '@/features/auth/sesion-context'
@@ -59,8 +59,8 @@ export function GuiasPage() {
       id: 'acciones',
       header: '',
       cell: ({ row }) => (
-        <Button variant="outline" size="sm" onClick={() => setParams({ ver: String(row.original.id) }, { replace: true })}>
-          Ver
+        <Button variant="ghost" size="icon-sm" aria-label="Ver detalle" onClick={() => setParams({ ver: String(row.original.id) }, { replace: true })}>
+          <EyeIcon />
         </Button>
       ),
     },

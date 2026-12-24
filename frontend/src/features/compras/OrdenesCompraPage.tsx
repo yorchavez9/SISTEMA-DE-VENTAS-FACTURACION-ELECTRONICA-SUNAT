@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router'
 import { useFieldArray, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery } from '@tanstack/react-query'
-import { PlusIcon, PrinterIcon, Trash2Icon } from 'lucide-react'
+import { EyeIcon, PlusIcon, PrinterIcon, Trash2Icon } from 'lucide-react'
 import { z } from 'zod'
 import { comprasApi, comprasKeys, ordenesApi, ordenesKeys, type OrdenCompra, type OrdenCompraDetalle } from './api'
 import { useSesion } from '@/features/auth/sesion-context'
@@ -96,8 +96,8 @@ export function OrdenesCompraPage() {
       id: 'acciones',
       header: '',
       cell: ({ row }) => (
-        <Button variant="outline" size="sm" onClick={() => setParams({ ver: String(row.original.id) }, { replace: true })}>
-          Ver
+        <Button variant="ghost" size="icon-sm" aria-label="Ver detalle" onClick={() => setParams({ ver: String(row.original.id) }, { replace: true })}>
+          <EyeIcon />
         </Button>
       ),
     },
