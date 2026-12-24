@@ -25,6 +25,8 @@ npm run dev                                          # http://localhost:5173 (pr
 
 Sin datos de ejemplo: la cuenta, la empresa y su configuración se crean desde el registro (`/registro`). El superadmin del panel de plataforma se crea la primera vez que se abre el sistema (pantalla `/instalacion`, solo mientras no exista ninguno; en producción pide el `INSTALACION_TOKEN` del `.env`).
 
+Producción: ver [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md) y comprobar con `php artisan sistema:verificar-produccion`.
+
 Pruebas: `cd backend && php artisan test` · Calidad: `vendor/bin/pint`, `cd frontend && npm run lint && npm run build`.
 
 Tras cambiar `backend/config/permisos.php`: `php artisan permisos:sincronizar`.

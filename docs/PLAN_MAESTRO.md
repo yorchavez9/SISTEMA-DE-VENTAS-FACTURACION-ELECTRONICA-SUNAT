@@ -707,7 +707,9 @@ Tercera tanda: desactivar los dos pasos o renovar los códigos de recuperación 
 
 Recuperación de cuenta: «¿La olvidó?» responde igual exista o no el correo (y envía después de responder, sin diferencia de tiempo); el enlace vence en 60 min y es de un solo uso; el token se quita de la barra de direcciones. Al restablecer se cierran las sesiones, llega un aviso al correo y los dos pasos se siguen pidiendo; el superadmin, con la regla de 12+. Cambiarle la contraseña a otro cierra sus sesiones y le avisa. Perdió el teléfono y los códigos: al usuario se los quita el propietario o el administrador de su única empresa; al propietario, soporte (ficha de la cuenta); ambos con su contraseña, auditado y con aviso. Superadmin sin acceso: `php artisan superadmin:recuperar {email}` en el servidor.
 
-Pendiente: `openspout` tiene un aviso de agotamiento de memoria con archivos manipulados (la versión corregida exige PHP 8.4; mitigado por el tope de 2 MB de las importaciones); cabeceras y CSP del frontend en el servidor web de producción.
+Producción: guía `docs/DESPLIEGUE.md` (Nginx en un solo dominio, cabeceras y CSP del frontend, cola, cron, actualización), `php artisan sistema:verificar-produccion` (falla si falta algo obligatorio) y `backend/scripts/respaldo.sh` (base + archivos, atómico, 30 días). El script de `index.html` pasó a `public/icono-inicial.js` para que la CSP no necesite excepciones.
+
+Pendiente: `openspout` tiene un aviso de agotamiento de memoria con archivos manipulados (la versión corregida exige PHP 8.4; mitigado por el tope de 2 MB de las importaciones); aplicar la CSP (empieza en modo informe) tras revisarla en el servidor.
 
 ## 14. Matriz de pruebas
 
