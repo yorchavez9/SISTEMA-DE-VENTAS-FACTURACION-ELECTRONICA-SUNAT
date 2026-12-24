@@ -23,7 +23,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { mensajeError } from '@/lib/errors'
-import { formatFecha, formatFechaHora, formatMoneda } from '@/lib/format'
+import { formatFecha, formatFechaHora, formatMoneda, plural } from '@/lib/format'
 import { NotaDebitoDialog } from '@/features/ventas/NotaDebitoDialog'
 import { nuevaIdempotencyKey } from '@/lib/http'
 
@@ -81,7 +81,11 @@ export function PorCobrarPage() {
     <>
       <PageHeader
         titulo="Cuentas por cobrar"
-        descripcion={r ? `${formatMoneda(r.total)} por cobrar · ${r.documentos} comprobantes · ${r.clientes} clientes.` : 'Ventas al crédito con saldo.'}
+        descripcion={
+          r
+            ? `${formatMoneda(r.total)} por cobrar · ${plural(r.documentos, 'comprobante')} · ${plural(r.clientes, 'cliente')}.`
+            : 'Ventas al crédito con saldo.'
+        }
       />
       {resumen.error ? (
         <Alert variant="destructive">
@@ -269,7 +273,7 @@ const columnasCuotas = (moneda: CuentaDetalle['moneda']): DataTableColumn<Cuenta
     header: 'Vence',
     cell: ({ row: { original: x } }) => (
       <>
-        {formatFecha(x.fecha_pago)} {x.dias_atraso > 0 && <Badge variant="destructive">{x.dias_atraso} días de atraso</Badge>}
+        {formatFecha(x.fecha_pago)} {x.dias_atraso > 0 && <Badge variant="destructive">{plural(x.dias_atraso, 'día')} de atraso</Badge>}
       </>
     ),
   },

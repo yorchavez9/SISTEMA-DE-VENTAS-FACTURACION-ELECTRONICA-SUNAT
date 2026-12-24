@@ -12,7 +12,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { mensajeError } from '@/lib/errors'
-import { formatFecha } from '@/lib/format'
+import { formatFecha, plural } from '@/lib/format'
 
 const ABIERTOS: EstadoSunat[] = ['error', 'rechazado', 'por_enviar', 'pendiente', 'enviado']
 
@@ -44,7 +44,7 @@ export function MonitorPage() {
             )}
             {uso && (
               <Badge variant="outline">
-                {uso.unlimited || uso.limit === null ? `${uso.current} documentos este mes` : `${uso.current} de ${uso.limit} documentos este mes`}
+                {uso.unlimited || uso.limit === null ? `${plural(uso.current, 'documento')} este mes` : `${uso.current} de ${uso.limit} documentos este mes`}
               </Badge>
             )}
           </>

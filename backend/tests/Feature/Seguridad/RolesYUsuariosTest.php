@@ -5,6 +5,7 @@ namespace Tests\Feature\Seguridad;
 use App\Core\Tenancy\EmpresaContext;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -93,6 +94,22 @@ class RolesYUsuariosTest extends TestCase
         $this->assertSame($empresa->cuenta_id, $nuevo->cuenta_id);
 
         $this->getJson('/api/usuarios', $h)->assertOk()->assertJsonCount(2, 'data');
+    }
+
+    public function test_listado_devuelve_el_id_del_usuario_y_no_el_de_empresa_user(): void
+    {
+        ['owner' => $owner, 'empresa' => $empresa] = $this->crearEscenario();
+        // Se rehace el vínculo para que el id de empresa_user deje de coincidir con el del usuario.
+        $empresa->usuarios()->detach($owner->id);
+        $empresa->usuarios()->attach($owner->id, ['estado' => 'activo']);
+        $pivot = DB::table('empresa_user')->where('user_id', $owner->id)->value('id');
+        $this->assertNotSame($owner->id, $pivot);
+
+        $this->actingAs($owner)->getJson('/api/usuarios', $this->headersEmpresa($empresa))->assertOk()
+            ->assertJsonPath('data.0.id', $owner->id)
+            ->assertJsonPath('data.0.rol.name', 'Administrador')
+            ->assertJsonPath('data.0.es_propietario', true)
+            ->assertJsonPath('data.0.estado', 'activo');
     }
 
     public function test_no_puede_desactivarse_ni_quitarse_a_si_mismo(): void

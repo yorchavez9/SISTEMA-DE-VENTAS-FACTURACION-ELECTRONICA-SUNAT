@@ -17,7 +17,8 @@ final class UsuarioResource extends JsonResource
             'id' => $this->id,
             'name' => $this->name,
             'email' => $this->email,
-            'estado' => $this->pivot?->estado ?? $this->estado,
+            // Estado en esta empresa: del pivot (detalle) o de la columna estado_empresa (listado).
+            'estado' => $this->pivot?->estado ?? $this->estado_empresa ?? $this->estado,
             'rol' => $rol ? ['id' => $rol->id, 'name' => $rol->name] : null,
             'dos_pasos' => $this->tieneDosPasos(),
             'es_propietario' => $this->id === $this->cuenta?->owner_user_id,

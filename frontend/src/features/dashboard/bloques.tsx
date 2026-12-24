@@ -43,7 +43,7 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart'
 import { cn } from '@/lib/utils'
-import { formatCantidad, formatFechaHora, formatMoneda } from '@/lib/format'
+import { formatCantidad, formatFechaHora, formatMoneda, plural } from '@/lib/format'
 import { etiquetaFecha, variacion } from './periodos'
 import { Dona } from './Dona'
 
@@ -442,7 +442,7 @@ export function Metodos({ d }: { d: Dashboard }) {
 export function Sucursales({ filas }: { filas: NonNullable<Dashboard['por_sucursal']> }) {
   return (
     <Bloque titulo="Rendimiento por sucursal" icono={StoreIcon} className="xl:col-span-4">
-      <Barras vacio="Sin ventas en el periodo." filas={filas.map((s) => ({ nombre: s.nombre, total: Number(s.total), detalle: `${s.documentos} comprobantes` }))} />
+      <Barras vacio="Sin ventas en el periodo." filas={filas.map((s) => ({ nombre: s.nombre, total: Number(s.total), detalle: plural(s.documentos, 'comprobante') }))} />
     </Bloque>
   )
 }
@@ -476,7 +476,7 @@ export function Categorias({ d }: { d: Dashboard }) {
 export function Clientes({ d }: { d: Dashboard }) {
   return (
     <Bloque titulo="Clientes frecuentes" icono={UsersIcon} className="xl:col-span-4">
-      <Ranking vacio="Sin ventas en el periodo." filas={d.top_clientes.map((c) => ({ clave: c.clave, nombre: c.nombre, total: c.total, detalle: `${c.documentos} compras` }))} />
+      <Ranking vacio="Sin ventas en el periodo." filas={d.top_clientes.map((c) => ({ clave: c.clave, nombre: c.nombre, total: c.total, detalle: plural(c.documentos, 'compra') }))} />
     </Bloque>
   )
 }

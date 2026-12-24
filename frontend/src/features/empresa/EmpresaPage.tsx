@@ -174,7 +174,7 @@ function Logo({ tieneLogo, editable }: { tieneLogo: boolean; editable: boolean }
   })
 
   return (
-    <div className="grid gap-3">
+    <div className="grid content-start gap-3">
       <div>
         <p className="text-sm font-medium">Logo de los comprobantes</p>
         <p className="text-muted-foreground text-xs">Aparece en los PDF de facturas, boletas y demás comprobantes.</p>
@@ -245,7 +245,7 @@ function IconoSistema({ empresa, editable }: { empresa: Empresa; editable: boole
     )
 
   return (
-    <div className="grid gap-3">
+    <div className="grid content-start gap-3">
       <div>
         <p className="text-sm font-medium">Icono del sistema</p>
         <p className="text-muted-foreground text-xs">Se ve en el menú lateral y en la pestaña del navegador.</p>

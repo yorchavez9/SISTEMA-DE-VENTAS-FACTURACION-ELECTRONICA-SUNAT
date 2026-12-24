@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { mensajeError } from '@/lib/errors'
-import { formatFecha, formatMoneda } from '@/lib/format'
+import { formatFecha, formatMoneda, plural } from '@/lib/format'
 
 export function PorPagarPage() {
   const [params, setParams] = useSearchParams()
@@ -48,7 +48,7 @@ export function PorPagarPage() {
       cell: ({ row: { original: c } }) => (
         <div className="grid leading-tight">
           <span>{formatFecha(c.fecha_vencimiento)}</span>
-          {c.dias_atraso > 0 && <span className="text-destructive text-xs">{c.dias_atraso} días de atraso</span>}
+          {c.dias_atraso > 0 && <span className="text-destructive text-xs">{plural(c.dias_atraso, 'día')} de atraso</span>}
         </div>
       ),
     },
@@ -69,7 +69,11 @@ export function PorPagarPage() {
     <>
       <PageHeader
         titulo="Cuentas por pagar"
-        descripcion={r ? `${formatMoneda(r.total)} por pagar · ${r.documentos} compras · ${r.proveedores} proveedores.` : 'Compras con saldo.'}
+        descripcion={
+          r
+            ? `${formatMoneda(r.total)} por pagar · ${plural(r.documentos, 'compra')} · ${plural(r.proveedores, 'proveedor', 'proveedores')}.`
+            : 'Compras con saldo.'
+        }
       />
       {resumen.error ? (
         <Alert variant="destructive">

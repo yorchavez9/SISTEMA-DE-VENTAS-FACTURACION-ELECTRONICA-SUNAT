@@ -87,7 +87,7 @@ export function ConfiguracionLayout() {
         </nav>
       </aside>
 
-      <div key={actual?.ruta} className="animate-in fade-in-0 slide-in-from-bottom-1 grid min-w-0 content-start gap-2 duration-300 lg:max-w-4xl">
+      <div key={actual?.ruta} className="animate-in fade-in-0 slide-in-from-bottom-1 grid min-w-0 grid-cols-1 content-start gap-2 duration-300 lg:max-w-4xl">
         <Suspense fallback={<CargandoPagina />}>
           <Outlet />
         </Suspense>

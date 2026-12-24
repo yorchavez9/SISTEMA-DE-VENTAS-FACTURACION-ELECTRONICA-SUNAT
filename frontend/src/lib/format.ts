@@ -42,3 +42,8 @@ export function formatCosto(valor: string | null | undefined): string {
 export function formatLimite(valor: number | null): string {
   return valor === null ? 'Ilimitado' : valor.toLocaleString('es-PE')
 }
+
+/** «1 compra», «3 compras». El plural por defecto agrega «s»; pase otro para los irregulares. */
+export function plural(n: number | string, singular: string, pluralForma = `${singular}s`): string {
+  return `${n} ${Number(n) === 1 ? singular : pluralForma}`
+}

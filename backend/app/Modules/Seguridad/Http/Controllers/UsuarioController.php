@@ -37,7 +37,10 @@ final class UsuarioController extends Controller
 
     public function index(Request $request): AnonymousResourceCollection
     {
-        $query = $this->usuarios()->getQuery()->with(['roles', 'cuenta:id,owner_user_id', 'almacenes:id']);
+        // getQuery() pierde el select de la relación: sin él, id, estado y fechas de empresa_user pisan los del usuario.
+        $query = $this->usuarios()->getQuery()
+            ->select('users.*', 'empresa_user.estado as estado_empresa')
+            ->with(['roles', 'cuenta:id,owner_user_id', 'almacenes:id']);
 
         return UsuarioResource::collection(
             ListQuery::paginate($query, $request, ['users.name', 'users.email'], ['name', 'email', 'created_at'], 'name')

@@ -6,7 +6,8 @@ import { BotonExcel } from './TablaReporte'
 import { KardexSunatReporte } from './KardexSunatReporte'
 import { useSesion } from '@/features/auth/sesion-context'
 import { http } from '@/lib/http'
-import { guardarArchivo, TIPOS_COMPROBANTE } from '@/features/ventas/api'
+import { ESTADOS_SUNAT, guardarArchivo, TIPOS_COMPROBANTE, type EstadoSunat } from '@/features/ventas/api'
+import { Badge } from '@/components/ui/badge'
 import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -17,7 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { mensajeError } from '@/lib/errors'
-import { formatFecha, formatMoneda, hoyLima } from '@/lib/format'
+import { formatFecha, formatMoneda, hoyLima, plural } from '@/lib/format'
 
 /** Lo que devuelve la API se muestra como texto: no se confía en su forma más allá de lo verificado. */
 type Datos = Record<string, unknown>
@@ -187,7 +188,7 @@ function Registro({ d }: { d: Datos }) {
     ['mto_imp_venta', 'Total'],
   ]
   const columnas: DataTableColumn<Datos>[] = [
-    { id: 'fecha', header: 'Fecha', cell: ({ row }) => formatFecha(texto(row.original.fecha_emision)), footer: `Total (${texto(total.cantidad)} documentos)` },
+    { id: 'fecha', header: 'Fecha', cell: ({ row }) => formatFecha(texto(row.original.fecha_emision)), footer: `Total (${documentos(total.cantidad)})` },
     {
       id: 'comprobante',
       header: 'Comprobante',
@@ -219,13 +220,13 @@ function Registro({ d }: { d: Datos }) {
       ),
       footer: () => <span className="tabular-nums">{soles(total[k])}</span>,
     })),
-    { id: 'sunat', header: 'SUNAT', cell: ({ row }) => texto(row.original.estado_sunat) },
+    { id: 'sunat', header: 'SUNAT', cell: ({ row }) => <EstadoSunatApi valor={texto(row.original.estado_sunat)} /> },
   ]
   return (
     <>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {Object.entries(obj(d.totales_por_tipo)).map(([t, v]) => (
-          <Kpi key={t} titulo={TIPOS[t as keyof typeof TIPOS] ?? t} valor={soles(obj(v).mto_imp_venta)} detalle={`${texto(obj(v).cantidad)} documentos`} />
+          <Kpi key={t} titulo={TIPOS[t as keyof typeof TIPOS] ?? t} valor={soles(obj(v).mto_imp_venta)} detalle={documentos(obj(v).cantidad)} />
         ))}
       </div>
       <DataTable datos={docs} columns={columnas} vacio="La API no tiene comprobantes en ese periodo." />
@@ -411,6 +412,14 @@ function ArchivosXml({ desde, hasta }: { desde: string; hasta: string }) {
     </>
   )
 }
+
+/** El estado viene de la API como texto: si es uno conocido se muestra con la misma etiqueta que en Comprobantes. */
+function EstadoSunatApi({ valor }: { valor: string }) {
+  const e = ESTADOS_SUNAT[valor as EstadoSunat] as (typeof ESTADOS_SUNAT)[EstadoSunat] | undefined
+  return e ? <Badge variant={e.variante}>{e.titulo}</Badge> : valor
+}
+
+const documentos = (n: unknown) => plural(texto(n), 'documento')
 
 function Kpi({ titulo, valor, detalle }: { titulo: string; valor: string; detalle: string }) {
   return (

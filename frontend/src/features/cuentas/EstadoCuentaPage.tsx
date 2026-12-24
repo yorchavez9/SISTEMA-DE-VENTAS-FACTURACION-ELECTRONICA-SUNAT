@@ -6,7 +6,7 @@ import { cobrarApi, cuentasKeys, TRAMOS } from './api'
 import { TIPOS_COMPROBANTE } from '@/features/ventas/api'
 import { Button } from '@/components/ui/button'
 import { mensajeError } from '@/lib/errors'
-import { formatFecha, formatMoneda } from '@/lib/format'
+import { formatFecha, formatMoneda, plural } from '@/lib/format'
 
 /** Estado de cuenta del cliente en A4, sin el menú. El navegador lo imprime o lo guarda como PDF. */
 export function EstadoCuentaPage() {
@@ -76,7 +76,7 @@ export function EstadoCuentaPage() {
                     <td>{formatFecha(c.fecha_pago)}</td>
                     <td className="text-right tabular-nums">{formatMoneda(c.monto, d.moneda)}</td>
                     <td className="text-right tabular-nums">{formatMoneda(c.saldo, d.moneda)}</td>
-                    <td className="text-right tabular-nums">{c.dias_atraso > 0 ? `${c.dias_atraso} días` : ''}</td>
+                    <td className="text-right tabular-nums">{c.dias_atraso > 0 ? plural(c.dias_atraso, 'día') : ''}</td>
                   </tr>
                 )),
               )}
