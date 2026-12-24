@@ -4,6 +4,7 @@ import * as api from './api'
 import { SesionContext, type SesionContextValue } from './sesion-context'
 import { setEmpresaActivaId, setOnNoAutenticado } from '@/lib/http'
 import type { Sesion } from '@/types/api'
+import { olvidarIconoEmpresa } from '@/features/empresa/icono'
 
 const SESION_KEY = ['sesion'] as const
 
@@ -49,6 +50,7 @@ export function SesionProvider({ children }: { children: ReactNode }) {
         try {
           await api.logout()
         } finally {
+          olvidarIconoEmpresa()
           aplicarSesion(null)
         }
       },
