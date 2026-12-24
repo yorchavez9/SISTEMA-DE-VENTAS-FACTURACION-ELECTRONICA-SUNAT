@@ -4,7 +4,6 @@ import { toast } from 'sonner'
 import { reenviarVerificacion } from '@/features/auth/api'
 import { useSesion } from '@/features/auth/sesion-context'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Button } from '@/components/ui/button'
 import { mensajeError } from '@/lib/errors'
 import { formatFecha } from '@/lib/format'
 
@@ -19,6 +18,8 @@ export function AvisosCuenta() {
   const cuenta = sesion?.cuenta
   if (!cuenta) return null
   const { es_propietario, correo_verificado, email } = sesion.user
+  const prueba = cuenta.estado === 'trial' && es_propietario
+  const sinConfirmar = es_propietario && !correo_verificado
 
   return (
     <>
@@ -28,27 +29,31 @@ export function AvisosCuenta() {
           <AlertDescription>Puede consultar y descargar su información, pero no registrar cambios hasta renovar.</AlertDescription>
         </Alert>
       )}
-      {cuenta.estado === 'trial' && es_propietario && (
-        <Alert>
-          <AlertDescription>
+      {(prueba || sinConfirmar) && (
+        // Una sola franja delgada: los avisos informativos no deben empujar el trabajo hacia abajo.
+        <div className="bg-muted/40 text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border px-3 py-1.5 text-sm">
+          {prueba && (
             <span>
               Prueba gratis hasta el {formatFecha(cuenta.vence)}.{' '}
-              <Link to="/cuenta" className="underline">
+              <Link to="/cuenta" className="text-primary font-medium underline-offset-4 hover:underline">
                 Ver mi plan
               </Link>
             </span>
-          </AlertDescription>
-        </Alert>
-      )}
-      {es_propietario && !correo_verificado && (
-        <Alert>
-          <AlertDescription className="flex flex-wrap items-center gap-2">
-            Confirme su correo {email} con el enlace que le enviamos.
-            <Button variant="outline" size="sm" onClick={() => reenviar.mutate()} disabled={reenviar.isPending}>
-              Reenviar
-            </Button>
-          </AlertDescription>
-        </Alert>
+          )}
+          {sinConfirmar && (
+            <span className="flex flex-wrap items-center gap-x-2">
+              Confirme su correo <span className="text-foreground">{email}</span>
+              <button
+                type="button"
+                className="text-primary font-medium underline-offset-4 hover:underline disabled:opacity-50"
+                onClick={() => reenviar.mutate()}
+                disabled={reenviar.isPending}
+              >
+                Reenviar enlace
+              </button>
+            </span>
+          )}
+        </div>
       )}
     </>
   )

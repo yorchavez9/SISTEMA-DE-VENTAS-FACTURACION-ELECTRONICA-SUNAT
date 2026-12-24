@@ -46,7 +46,7 @@ final class LiquidacionController extends Controller
     /** Lo que necesita el formulario: series L, almacenes permitidos y el lugar por defecto (el de su sucursal). */
     public function opciones(Request $request, AlmacenesPermitidos $permitidos): JsonResponse
     {
-        $almacenes = $permitidos->filtrar($request->user(), Almacen::query()->where('activo', true)->with('sucursal:id,direccion,ubigeo')->orderBy('nombre')->get());
+        $almacenes = $permitidos->filtrar(Almacen::query()->where('activo', true), $request->user())->with('sucursal:id,direccion,ubigeo')->orderBy('nombre')->get();
 
         return response()->json(['data' => [
             'puede_emitir' => (bool) EmpresaIntegracion::query()->first()?->estaVerificada() && $this->context->require()->tax_regime !== 'rus',

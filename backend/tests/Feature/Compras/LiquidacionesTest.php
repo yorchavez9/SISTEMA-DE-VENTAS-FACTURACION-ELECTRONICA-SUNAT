@@ -158,6 +158,10 @@ class LiquidacionesTest extends TestCase
 
     public function test_emite_liquidacion_ingresa_stock_y_guarda_las_retenciones_de_la_api(): void
     {
+        // El formulario carga series y almacenes con su dirección (punto de acopio por defecto).
+        $this->llamar('GET', 'compras/liquidaciones/opciones')->assertOk()->assertJsonPath('data.series.0.serie', 'L001')
+            ->assertJsonStructure(['data' => ['puede_emitir', 'almacenes' => [['id', 'nombre', 'direccion', 'ubigeo']]]]);
+
         $id = $this->liquidar()->assertCreated()->json('data.id');
 
         $this->assertSame([

@@ -21,7 +21,20 @@ export function ComprobantesPage() {
 
   return (
     <>
-      <PageHeader titulo="Comprobantes" descripcion="Facturas, boletas y notas emitidas, con su estado en SUNAT." />
+      <PageHeader
+        titulo="Comprobantes"
+        descripcion="Facturas, boletas y notas emitidas, con su estado en SUNAT."
+        acciones={
+          puede('ventas.crear') && (
+            <Button asChild>
+              <Link to="/ventas/nueva">
+                <PlusIcon />
+                Nueva venta
+              </Link>
+            </Button>
+          )
+        }
+      />
       <TablaComprobantes
         filtros={{
           tipo: tipo === TODOS ? undefined : tipo,
@@ -59,14 +72,6 @@ export function ComprobantesPage() {
             </Select>
             <Input type="date" className="w-40" aria-label="Desde" value={desde} onChange={(e) => setDesde(e.target.value)} />
             <Input type="date" className="w-40" aria-label="Hasta" value={hasta} onChange={(e) => setHasta(e.target.value)} />
-            {puede('ventas.crear') && (
-              <Button asChild className="ml-auto">
-                <Link to="/ventas/nueva">
-                  <PlusIcon />
-                  Nueva venta
-                </Link>
-              </Button>
-            )}
           </>
         }
       />

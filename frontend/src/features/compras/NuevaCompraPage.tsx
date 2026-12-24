@@ -226,7 +226,7 @@ function Formulario({ o, orden }: { o: OpcionesCompra; orden: OrdenCompraDetalle
               />
               <div className="grid grid-cols-[6rem_1fr] gap-2">
                 <CampoTexto control={control} name="serie" label="Serie" placeholder="F001" maxLength={4} autoComplete="off" />
-                <CampoTexto control={control} name="correlativo" label="Número" inputMode="numeric" maxLength={10} autoComplete="off" />
+                <CampoTexto control={control} name="correlativo" label="Número" inputMode="numeric" maxLength={10} autoComplete="off" placeholder="Ej.: 123" />
               </div>
               <CampoTexto control={control} name="fecha_emision" label="Fecha de emisión" type="date" max={hoyLima()} />
               <CampoSelect

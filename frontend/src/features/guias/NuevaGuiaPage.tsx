@@ -501,7 +501,14 @@ function Formulario({
                             { value: '4', label: 'Carnet de extranjería' },
                           ]}
                         />
-                        <CampoTexto control={control} name={`conductores.${n}.num_doc`} label="Número" inputMode="numeric" maxLength={12} />
+                        <CampoTexto
+                          control={control}
+                          name={`conductores.${n}.num_doc`}
+                          label="Número"
+                          inputMode="numeric"
+                          maxLength={12}
+                          placeholder="12345678"
+                        />
                         <CampoTexto control={control} name={`conductores.${n}.nombres`} label="Nombres" maxLength={100} />
                         <CampoTexto control={control} name={`conductores.${n}.apellidos`} label="Apellidos" maxLength={100} />
                         <CampoTexto control={control} name={`conductores.${n}.licencia`} label="Licencia" maxLength={10} placeholder="Q12345678" />

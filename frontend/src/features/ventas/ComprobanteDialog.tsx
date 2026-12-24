@@ -173,7 +173,8 @@ function Detalle({ c }: { c: Comprobante }) {
           </AlertDescription>
         </Alert>
       )}
-      {c.tipo_comprobante === NOTA_VENTA && (
+      {/* Anulada sin llegar a la API: ya no hay nada que registrar ni reintentar. */}
+      {c.tipo_comprobante === NOTA_VENTA && !(c.estado === 'anulado' && c.nota_venta_api_id == null) && (
         <RegistroApi
           registrado={c.nota_venta_api_id != null}
           error={c.nota_venta_api_error}

@@ -440,7 +440,7 @@ function DatosPago({ empresa }: { empresa: Empresa }) {
                     { value: 'USD', label: 'Dólares' },
                   ]}
                 />
-                <CampoTexto control={control} name={`cuentas_bancarias.${i}.numero`} label="Número" inputMode="numeric" />
+                <CampoTexto control={control} name={`cuentas_bancarias.${i}.numero`} label="Número" inputMode="numeric" placeholder="Ej.: 191-1234567-0-12" />
                 <CampoTexto control={control} name={`cuentas_bancarias.${i}.cci`} label="CCI (opcional)" inputMode="numeric" />
                 <CampoTexto control={control} name={`cuentas_bancarias.${i}.titular`} label="Titular (opcional)" />
                 {editable && (
@@ -479,7 +479,7 @@ function DatosPago({ empresa }: { empresa: Empresa }) {
                     { value: 'otro', label: 'Otra' },
                   ]}
                 />
-                <CampoTexto control={control} name={`billeteras_digitales.${i}.numero`} label="Número" inputMode="tel" />
+                <CampoTexto control={control} name={`billeteras_digitales.${i}.numero`} label="Número" inputMode="tel" placeholder="987 654 321" />
                 <CampoTexto control={control} name={`billeteras_digitales.${i}.titular`} label="Titular (opcional)" />
                 {editable && (
                   <Button type="button" variant="ghost" size="sm" className="justify-self-start md:col-span-3" onClick={() => billeteras.remove(i)}>

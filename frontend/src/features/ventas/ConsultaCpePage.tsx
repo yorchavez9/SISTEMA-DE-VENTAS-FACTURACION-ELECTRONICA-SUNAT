@@ -67,7 +67,7 @@ export function ConsultaCpePage() {
               <CampoTexto control={form.control} name="ruc_emisor" label="RUC del emisor" inputMode="numeric" maxLength={11} />
               <CampoSelect control={form.control} name="tipo_doc" label="Tipo" opciones={TIPOS.map((t) => ({ value: t, label: TIPOS_COMPROBANTE[t] }))} />
               <CampoTexto control={form.control} name="serie" label="Serie" maxLength={4} autoComplete="off" />
-              <CampoTexto control={form.control} name="correlativo" label="Número" inputMode="numeric" maxLength={8} autoComplete="off" />
+              <CampoTexto control={form.control} name="correlativo" label="Número" inputMode="numeric" maxLength={8} autoComplete="off" placeholder="Ej.: 123" />
               <CampoTexto control={form.control} name="fecha_emision" label="Fecha de emisión" type="date" />
               <CampoTexto control={form.control} name="monto" label="Importe total (S/)" inputMode="decimal" autoComplete="off" />
               <div className="flex flex-wrap gap-2 sm:col-span-2">

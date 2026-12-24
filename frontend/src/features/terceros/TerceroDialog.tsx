@@ -138,7 +138,14 @@ export function TerceroDialog({ tercero: t, rol, onGuardado, onCerrar }: Props) 
       onCerrar={onCerrar}
     >
       <CampoSelect control={control} name="tipo_doc" label="Tipo de documento" opciones={TIPOS_DOC} />
-      <CampoTexto control={control} name="num_doc" label="Número" autoComplete="off" maxLength={15} />
+      <CampoTexto
+        control={control}
+        name="num_doc"
+        label="Número"
+        autoComplete="off"
+        maxLength={15}
+        placeholder={tipo === '6' ? '20123456789' : tipo === '1' ? '12345678' : 'Número de documento'}
+      />
       {consultable && (
         <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
           <Button
