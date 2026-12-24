@@ -7,7 +7,8 @@ import { mensajeError } from '@/lib/errors'
 
 /**
  * Cotizaciones y notas de venta se guardan primero en el sistema y luego se registran en la API.
- * Si la API falló, se muestra el motivo y se puede reintentar sin repetir el documento.
+ * Si la API falló, se muestra el motivo y se puede reintentar sin repetir el documento. Es un aviso, no un error:
+ * el documento vale igual en el sistema (se imprime y se factura sin la API).
  */
 export function RegistroApi({
   registrado,
@@ -30,10 +31,10 @@ export function RegistroApi({
   })
   if (!error) return null
   return (
-    <Alert variant="destructive">
-      <AlertTitle>{registrado ? 'La API no tiene el último cambio' : 'Sin registrar en la API'}</AlertTitle>
+    <Alert>
+      <AlertTitle>{registrado ? 'La API de facturación no tiene el último cambio' : 'Sin copia en la API de facturación'}</AlertTitle>
       <AlertDescription>
-        <p>{error} El documento está guardado en el sistema.</p>
+        <p>{error} El documento está guardado y vale en el sistema; puede imprimirlo y usarlo con normalidad.</p>
         {puedeReintentar && (
           <Button size="sm" variant="outline" className="mt-2" disabled={m.isPending} onClick={() => m.mutate()}>
             <RotateCwIcon className={m.isPending ? 'animate-spin' : undefined} />
