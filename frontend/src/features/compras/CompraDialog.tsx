@@ -97,7 +97,7 @@ export function CompraDialog({ id, onCerrar }: { id: number; onCerrar: () => voi
                 {c.forma_pago === 'credito' ? `al crédito, vence el ${formatFecha(c.fecha_vencimiento)}` : 'al contado'} · {c.almacen.nombre}
               </p>
               {c.estado === 'registrada' && (
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   {puede('facturacion.consultas') && ['01', '03', '07', '08'].includes(c.tipo_comprobante) && c.total !== undefined && (
                     <Button size="sm" variant="outline" asChild>
                       <Link
@@ -285,7 +285,7 @@ function Retenciones({ lista, compraId }: { lista: Retencion[]; compraId: number
               {(r.envio_error || r.sunat_mensaje) && `: ${r.envio_error ?? r.sunat_mensaje}`}
             </span>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {r.sunat_estado === 'error' && r.api_id === null && (
               <Button size="sm" variant="outline" disabled={reintentar.isPending} onClick={() => reintentar.mutate(r.id)}>
                 Reintentar

@@ -201,7 +201,7 @@ export function Catalogo({ buscador, almacenId, listaId, tc, enCarrito, onElegir
       ) : (
         <div className={cn('transition-opacity', ocupado && 'opacity-60')}>
           {vista === 'cuadricula' ? (
-            <ul className="grid grid-cols-[repeat(auto-fill,minmax(9.25rem,1fr))] gap-3">
+            <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(9.25rem,calc(50%-0.375rem)),1fr))] gap-3">
               {productos.map((p, i) => (
                 <Tarjeta key={p.id} p={p} listaId={listaId} tc={tc} cantidad={enCarrito.get(p.id)} prioridad={i < 12} deshabilitado={ocupado} onElegir={onElegir} />
               ))}
@@ -334,7 +334,7 @@ function Fila({ p, listaId, tc, cantidad, prioridad, deshabilitado, onElegir }: 
 
 function Cargando({ vista }: { vista: 'cuadricula' | 'lista' }) {
   return vista === 'cuadricula' ? (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(9.25rem,1fr))] gap-3" aria-busy>
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(9.25rem,calc(50%-0.375rem)),1fr))] gap-3" aria-busy>
       {Array.from({ length: 12 }, (_, i) => (
         <div key={i} className="grid gap-2.5 p-2">
           <Skeleton className="aspect-square rounded-xl" />
