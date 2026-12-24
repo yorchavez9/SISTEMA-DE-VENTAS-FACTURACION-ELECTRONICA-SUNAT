@@ -1,13 +1,19 @@
-import { lazy } from 'react'
+import { lazy, Suspense, type ReactNode } from 'react'
 import { createBrowserRouter } from 'react-router'
 import { AppLayout } from './layout/AppLayout'
 import { RequireAuth, RequirePermiso } from '@/features/auth/guards'
-import { LoginPage } from '@/features/auth/LoginPage'
-import { OlvidePage, RestablecerPage } from '@/features/auth/PasswordPages'
-import { RegistroPage } from '@/features/auth/RegistroPage'
-import { InstalacionPage } from '@/features/auth/InstalacionPage'
 import { ConfiguracionInicio, ConfiguracionLayout } from '@/features/configuracion/ConfiguracionLayout'
 import { NotFoundPage } from '@/components/shared/NotFoundPage'
+import { PantallaCarga } from '@/components/shared/PantallaCarga'
+
+// Las páginas de acceso también se descargan aparte: con ellas salen zod y react-hook-form del paquete inicial,
+// que quien ya tiene sesión no necesita para ver el panel.
+const LoginPage = lazy(() => import('@/features/auth/LoginPage').then((m) => ({ default: m.LoginPage })))
+const OlvidePage = lazy(() => import('@/features/auth/PasswordPages').then((m) => ({ default: m.OlvidePage })))
+const RestablecerPage = lazy(() => import('@/features/auth/PasswordPages').then((m) => ({ default: m.RestablecerPage })))
+const RegistroPage = lazy(() => import('@/features/auth/RegistroPage').then((m) => ({ default: m.RegistroPage })))
+const InstalacionPage = lazy(() => import('@/features/auth/InstalacionPage').then((m) => ({ default: m.InstalacionPage })))
+const acceso = (pagina: ReactNode) => <Suspense fallback={<PantallaCarga />}>{pagina}</Suspense>
 
 // Cada página se descarga al abrirla: la primera carga es más liviana.
 const SeguridadPage = lazy(() => import('@/features/auth/SeguridadPage').then((m) => ({ default: m.SeguridadPage })))
@@ -66,11 +72,11 @@ const GuiasPage = lazy(() => import('@/features/guias/GuiasPage').then((m) => ({
 const NuevaGuiaPage = lazy(() => import('@/features/guias/NuevaGuiaPage').then((m) => ({ default: m.NuevaGuiaPage })))
 
 export const router = createBrowserRouter([
-  { path: '/login', element: <LoginPage /> },
-  { path: '/registro', element: <RegistroPage /> },
-  { path: '/instalacion', element: <InstalacionPage /> },
-  { path: '/olvide', element: <OlvidePage /> },
-  { path: '/restablecer', element: <RestablecerPage /> },
+  { path: '/login', element: acceso(<LoginPage />) },
+  { path: '/registro', element: acceso(<RegistroPage />) },
+  { path: '/instalacion', element: acceso(<InstalacionPage />) },
+  { path: '/olvide', element: acceso(<OlvidePage />) },
+  { path: '/restablecer', element: acceso(<RestablecerPage />) },
   {
     element: <RequireAuth />,
     children: [

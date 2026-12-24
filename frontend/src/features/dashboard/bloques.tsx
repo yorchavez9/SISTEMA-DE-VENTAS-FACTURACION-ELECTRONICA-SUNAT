@@ -1,7 +1,6 @@
-import type { ComponentType, ReactNode } from 'react'
+import { lazy, Suspense, type ComponentProps, type ComponentType, type ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { Link } from 'react-router'
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts'
 import {
   ActivityIcon,
   AlertTriangleIcon,
@@ -42,11 +41,22 @@ import { METODOS } from '@/features/caja/api'
 import { ESTADOS_SUNAT, TIPOS_COMPROBANTE, type EstadoSunat } from '@/features/ventas/api'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart'
+import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { formatCantidad, formatFechaHora, formatMoneda, plural } from '@/lib/format'
-import { etiquetaFecha, variacion } from './periodos'
-import { Dona } from './Dona'
+import { variacion } from './periodos'
+
+// Los gráficos (recharts, ~240 kB) se descargan aparte: las cifras del tablero se ven sin esperarlos.
+const SerieVentas = lazy(() => import('./graficos').then((m) => ({ default: m.SerieVentas })))
+const BarrasGrafico = lazy(() => import('./graficos').then((m) => ({ default: m.BarrasGrafico })))
+const DonaGrafico = lazy(() => import('./Dona').then((m) => ({ default: m.Dona })))
+function Dona(props: ComponentProps<typeof DonaGrafico>) {
+  return (
+    <Suspense fallback={<Skeleton className="mx-auto size-40 rounded-full" />}>
+      <DonaGrafico {...props} />
+    </Suspense>
+  )
+}
 
 const compacto = new Intl.NumberFormat('es-PE', { notation: 'compact', maximumFractionDigits: 1 })
 /** S/ 1,234.50 hasta cinco cifras; luego S/ 12.3 mil. */
@@ -102,7 +112,17 @@ export function Bloque({
 }
 
 /** Variación frente al periodo anterior. `inverso`: subir es malo (gastos). */
-export function Delta({ actual, anterior, inverso = false, className }: { actual: string | number; anterior: string | number; inverso?: boolean; className?: string }) {
+export function Delta({
+  actual,
+  anterior,
+  inverso = false,
+  className,
+}: {
+  actual: string | number
+  anterior: string | number
+  inverso?: boolean
+  className?: string
+}) {
   const v = variacion(actual, anterior)
   if (v === null) return <span className={cn('text-muted-foreground text-xs whitespace-nowrap', className)}>Sin base previa</span>
   const plano = Math.abs(v) < 0.05
@@ -134,13 +154,7 @@ function Vacio({ children, icono: Icono = InboxIcon }: { children: ReactNode; ic
 }
 
 /** Lista con barra de proporción: un solo color, la longitud lleva el dato. */
-function Ranking({
-  filas,
-  vacio,
-}: {
-  filas: { clave: string | number; nombre: string; detalle?: string; total: string }[]
-  vacio: string
-}) {
+function Ranking({ filas, vacio }: { filas: { clave: string | number; nombre: string; detalle?: string; total: string }[]; vacio: string }) {
   if (!filas.length) return <Vacio>{vacio}</Vacio>
   const max = Math.max(...filas.map((f) => Math.abs(Number(f.total))), 1)
 
@@ -149,9 +163,7 @@ function Ranking({
       {filas.map((f, i) => (
         <li key={f.clave} className="group grid grid-cols-[minmax(0,1fr)] gap-1.5">
           <div className="flex items-baseline gap-2 text-sm">
-            <span className={cn('w-5 shrink-0 text-xs tabular-nums', i < 3 ? 'text-primary font-semibold' : 'text-muted-foreground')}>
-              {i + 1}
-            </span>
+            <span className={cn('w-5 shrink-0 text-xs tabular-nums', i < 3 ? 'text-primary font-semibold' : 'text-muted-foreground')}>{i + 1}</span>
             <span className="min-w-0 flex-1 truncate" title={f.nombre}>
               {f.nombre}
             </span>
@@ -173,11 +185,6 @@ function Ranking({
 }
 
 /* ---------- Bloques ---------- */
-
-const configSerie = {
-  ventas: { label: 'Ventas', color: 'var(--primary)' },
-  compras: { label: 'Compras', color: 'var(--muted-foreground)' },
-} satisfies ChartConfig
 
 /** Pieza principal: total del periodo, su comparación y la evolución de ventas (y compras). */
 export function Principal({ d }: { d: Dashboard }) {
@@ -205,41 +212,24 @@ export function Principal({ d }: { d: Dashboard }) {
           <Dato icono={ReceiptIcon} titulo="Comprobantes" valor={actual.documentos.toLocaleString('es-PE')} />
           <Dato icono={ShoppingBagIcon} titulo="Ticket promedio" valor={formatMoneda(actual.ticket)} />
           {margen !== null ? (
-            <Dato icono={PiggyBankIcon} titulo="Utilidad" valor={formatMoneda(actual.utilidad!)} detalle={`${margen.toLocaleString('es-PE', { maximumFractionDigits: 1 })} % margen${actual.sin_costo ? ' *' : ''}`} />
+            <Dato
+              icono={PiggyBankIcon}
+              titulo="Utilidad"
+              valor={formatMoneda(actual.utilidad!)}
+              detalle={`${margen.toLocaleString('es-PE', { maximumFractionDigits: 1 })} % margen${actual.sin_costo ? ' *' : ''}`}
+            />
           ) : (
             conCompras && <Dato icono={ShoppingCartIcon} titulo="Compras" valor={formatMoneda(d.compras!.actual.total)} />
           )}
         </dl>
       </CardHeader>
       <CardContent className="grid gap-2">
-        <ChartContainer config={configSerie} className="aspect-auto h-64 w-full sm:h-72">
-          <AreaChart data={puntos} margin={{ left: 4, right: 8, top: 8 }}>
-            <CartesianGrid vertical={false} strokeOpacity={0.5} />
-            <XAxis dataKey="clave" tickLine={false} axisLine={false} tickMargin={8} minTickGap={24} tickFormatter={etiquetaFecha} />
-            <YAxis tickLine={false} axisLine={false} width={44} tickFormatter={(v: number) => compacto.format(v)} />
-            <ChartTooltip
-              cursor={{ strokeOpacity: 0.4 }}
-              content={<ChartTooltipContent indicator="line" labelFormatter={(v) => etiquetaFecha(String(v))} formatter={valorTooltip} />}
-            />
-            {conCompras && (
-              <Area dataKey="compras" type="monotone" stroke="var(--color-compras)" strokeWidth={1.5} strokeOpacity={0.7} fill="transparent" dot={false} />
-            )}
-            <Area dataKey="ventas" type="monotone" stroke="var(--color-ventas)" strokeWidth={2} fill="var(--color-ventas)" fillOpacity={0.1} dot={false} activeDot={{ r: 4, strokeWidth: 2 }} />
-            {conCompras && <ChartLegend content={<ChartLegendContent />} />}
-          </AreaChart>
-        </ChartContainer>
+        <Suspense fallback={<Skeleton className="h-64 w-full sm:h-72" />}>
+          <SerieVentas puntos={puntos} conCompras={conCompras} />
+        </Suspense>
         {actual.sin_costo && <p className="text-muted-foreground text-xs">* Hay productos vendidos sin costo registrado: la utilidad está sobrestimada.</p>}
       </CardContent>
     </Card>
-  )
-}
-
-function valorTooltip(valor: unknown, nombre: unknown) {
-  return (
-    <div className="flex w-full items-center justify-between gap-4">
-      <span className="text-muted-foreground">{configSerie[nombre as keyof typeof configSerie]?.label ?? String(nombre)}</span>
-      <span className="font-medium tabular-nums">{formatMoneda(Number(valor))}</span>
-    </div>
   )
 }
 
@@ -287,15 +277,37 @@ export function Ritmo({ d }: { d: Dashboard }) {
 export function Atencion({ d }: { d: Dashboard }) {
   const avisos: { icono: ComponentType<{ className?: string }>; texto: string; detalle: string; enlace: string; grave?: boolean }[] = []
   if (d.sunat && d.sunat.por_atender > 0)
-    avisos.push({ icono: XCircleIcon, texto: `${d.sunat.por_atender} comprobante(s) rechazados o con error`, detalle: 'Revisar y corregir ante SUNAT', enlace: '/facturacion/monitor', grave: true })
+    avisos.push({
+      icono: XCircleIcon,
+      texto: `${d.sunat.por_atender} comprobante(s) rechazados o con error`,
+      detalle: 'Revisar y corregir ante SUNAT',
+      enlace: '/facturacion/monitor',
+      grave: true,
+    })
   if (d.por_cobrar && Number(d.por_cobrar.vencido) > 0)
-    avisos.push({ icono: Clock3Icon, texto: `${formatMoneda(d.por_cobrar.vencido)} por cobrar vencido`, detalle: 'Gestionar cobranza', enlace: '/cuentas/cobrar', grave: true })
+    avisos.push({
+      icono: Clock3Icon,
+      texto: `${formatMoneda(d.por_cobrar.vencido)} por cobrar vencido`,
+      detalle: 'Gestionar cobranza',
+      enlace: '/cuentas/cobrar',
+      grave: true,
+    })
   if (d.por_pagar && Number(d.por_pagar.vencido) > 0)
     avisos.push({ icono: Clock3Icon, texto: `${formatMoneda(d.por_pagar.vencido)} por pagar vencido`, detalle: 'Programar pagos', enlace: '/cuentas/pagar' })
   if (d.stock_bajo && d.stock_bajo.cantidad > 0)
-    avisos.push({ icono: PackageXIcon, texto: `${d.stock_bajo.cantidad} producto(s) en stock mínimo`, detalle: 'Reponer inventario', enlace: '/inventario/stock' })
+    avisos.push({
+      icono: PackageXIcon,
+      texto: `${d.stock_bajo.cantidad} producto(s) en stock mínimo`,
+      detalle: 'Reponer inventario',
+      enlace: '/inventario/stock',
+    })
   if (d.sunat && d.sunat.en_proceso > 0)
-    avisos.push({ icono: Clock3Icon, texto: `${d.sunat.en_proceso} comprobante(s) en proceso`, detalle: 'Esperando respuesta de SUNAT', enlace: '/facturacion/monitor' })
+    avisos.push({
+      icono: Clock3Icon,
+      texto: `${d.sunat.en_proceso} comprobante(s) en proceso`,
+      detalle: 'Esperando respuesta de SUNAT',
+      enlace: '/facturacion/monitor',
+    })
 
   return (
     <Bloque titulo="Requiere atención" icono={BellRingIcon} className="xl:col-span-4">
@@ -339,7 +351,13 @@ export function Sunat({ s }: { s: NonNullable<Dashboard['sunat']> }) {
   const tasa = validos > 0 ? `${((s.aceptados / validos) * 100).toLocaleString('es-PE', { maximumFractionDigits: 1 })} %` : '-'
 
   return (
-    <Bloque titulo="Comprobantes electrónicos" descripcion={`Estado ante SUNAT · ${enteros(total)} emitidos`} enlace="/facturacion/monitor" icono={ShieldCheckIcon} className="xl:col-span-4">
+    <Bloque
+      titulo="Comprobantes electrónicos"
+      descripcion={`Estado ante SUNAT · ${enteros(total)} emitidos`}
+      enlace="/facturacion/monitor"
+      icono={ShieldCheckIcon}
+      className="xl:col-span-4"
+    >
       {total === 0 ? (
         <Vacio>No se emitieron comprobantes electrónicos.</Vacio>
       ) : (
@@ -363,34 +381,14 @@ const COLOR_METODO: Record<string, string> = {
   transferencia: 'var(--chart-5)',
 }
 
-const configBarras = { total: { label: 'Total', color: 'var(--primary)' } } satisfies ChartConfig
-
 /** Barras horizontales de un solo color con tooltip. */
 function Barras({ filas, vacio }: { filas: { nombre: string; total: number; detalle?: string }[]; vacio: string }) {
   if (!filas.length) return <Vacio>{vacio}</Vacio>
 
   return (
-    <ChartContainer config={configBarras} className="aspect-auto w-full" style={{ height: filas.length * 40 + 8 }}>
-      <BarChart data={filas} layout="vertical" margin={{ left: 0, right: 8 }} barCategoryGap={10}>
-        <XAxis type="number" hide />
-        <YAxis type="category" dataKey="nombre" tickLine={false} axisLine={false} width={104} tickFormatter={(v: string) => (v.length > 15 ? `${v.slice(0, 14)}…` : v)} />
-        <ChartTooltip
-          cursor={{ fill: 'var(--muted)', opacity: 0.6 }}
-          content={
-            <ChartTooltipContent
-              hideIndicator
-              formatter={(v, _n, item) => (
-                <div className="grid gap-0.5">
-                  <span className="font-medium tabular-nums">{formatMoneda(Number(v))}</span>
-                  {item.payload?.detalle && <span className="text-muted-foreground">{item.payload.detalle}</span>}
-                </div>
-              )}
-            />
-          }
-        />
-        <Bar dataKey="total" fill="var(--color-total)" radius={4} maxBarSize={22} />
-      </BarChart>
-    </ChartContainer>
+    <Suspense fallback={<Skeleton className="w-full" style={{ height: filas.length * 40 + 8 }} />}>
+      <BarrasGrafico filas={filas} />
+    </Suspense>
   )
 }
 
@@ -408,7 +406,12 @@ export function PorTipo({ d }: { d: Dashboard }) {
           <Dona
             formato={compactoMoneda}
             centro={{ titulo: 'Neto', valor: compactoMoneda(neto) }}
-            segmentos={positivos.map((t) => ({ clave: t.tipo, nombre: TIPOS_COMPROBANTE[t.tipo] ?? t.tipo, valor: Number(t.total), color: COLOR_TIPO[t.tipo] ?? 'var(--chart-5)' }))}
+            segmentos={positivos.map((t) => ({
+              clave: t.tipo,
+              nombre: TIPOS_COMPROBANTE[t.tipo] ?? t.tipo,
+              valor: Number(t.total),
+              color: COLOR_TIPO[t.tipo] ?? 'var(--chart-5)',
+            }))}
           />
           {notas.map((t) => (
             <p key={t.tipo} className="text-muted-foreground flex justify-between text-xs">
@@ -449,7 +452,10 @@ export function Metodos({ d }: { d: Dashboard }) {
 export function Sucursales({ filas }: { filas: NonNullable<Dashboard['por_sucursal']> }) {
   return (
     <Bloque titulo="Rendimiento por sucursal" icono={StoreIcon} className="xl:col-span-4">
-      <Barras vacio="Sin ventas en el periodo." filas={filas.map((s) => ({ nombre: s.nombre, total: Number(s.total), detalle: plural(s.documentos, 'comprobante') }))} />
+      <Barras
+        vacio="Sin ventas en el periodo."
+        filas={filas.map((s) => ({ nombre: s.nombre, total: Number(s.total), detalle: plural(s.documentos, 'comprobante') }))}
+      />
     </Bloque>
   )
 }
@@ -460,13 +466,17 @@ export function TopProductos({ d }: { d: Dashboard }) {
       titulo="Productos más vendidos"
       enlace={d.alcance === 'empresa' ? '/reportes/comerciales' : undefined}
       icono={PackageIcon}
-     
+
       className="md:col-span-2 xl:col-span-5"
     >
       <Ranking
-       
         vacio="Sin ventas en el periodo."
-        filas={d.top_productos.map((p) => ({ clave: p.clave ?? p.nombre, nombre: p.nombre, total: p.total, detalle: `${formatCantidad(p.cantidad)} ${p.unidad}` }))}
+        filas={d.top_productos.map((p) => ({
+          clave: p.clave ?? p.nombre,
+          nombre: p.nombre,
+          total: p.total,
+          detalle: `${formatCantidad(p.cantidad)} ${p.unidad}`,
+        }))}
       />
     </Bloque>
   )
@@ -483,7 +493,10 @@ export function Categorias({ d }: { d: Dashboard }) {
 export function Clientes({ d }: { d: Dashboard }) {
   return (
     <Bloque titulo="Clientes frecuentes" icono={UsersIcon} className="xl:col-span-4">
-      <Ranking vacio="Sin ventas en el periodo." filas={d.top_clientes.map((c) => ({ clave: c.clave, nombre: c.nombre, total: c.total, detalle: plural(c.documentos, 'compra') }))} />
+      <Ranking
+        vacio="Sin ventas en el periodo."
+        filas={d.top_clientes.map((c) => ({ clave: c.clave, nombre: c.nombre, total: c.total, detalle: plural(c.documentos, 'compra') }))}
+      />
     </Bloque>
   )
 }
@@ -491,10 +504,16 @@ export function Clientes({ d }: { d: Dashboard }) {
 /** Compras del periodo y saldos pendientes. */
 export function Finanzas({ d }: { d: Dashboard }) {
   const filas = [
-    d.compras && { icono: ShoppingCartIcon, titulo: 'Compras del periodo', valor: d.compras.actual.total, extra: <Delta actual={d.compras.actual.total} anterior={d.compras.anterior.total} inverso />, enlace: '/compras' },
+    d.compras && {
+      icono: ShoppingCartIcon,
+      titulo: 'Compras del periodo',
+      valor: d.compras.actual.total,
+      extra: <Delta actual={d.compras.actual.total} anterior={d.compras.anterior.total} inverso />,
+      enlace: '/compras',
+    },
     d.por_cobrar && {
       icono: HandCoinsIcon,
-     
+
       titulo: 'Por cobrar',
       valor: d.por_cobrar.total,
       extra: <span className="text-muted-foreground text-xs">{d.por_cobrar.documentos} doc.</span>,
@@ -502,7 +521,7 @@ export function Finanzas({ d }: { d: Dashboard }) {
     },
     d.por_pagar && {
       icono: CreditCardIcon,
-     
+
       titulo: 'Por pagar',
       valor: d.por_pagar.total,
       extra: <span className="text-muted-foreground text-xs">{d.por_pagar.documentos} doc.</span>,
@@ -533,7 +552,13 @@ export function Finanzas({ d }: { d: Dashboard }) {
 
 export function StockBajo({ s }: { s: NonNullable<Dashboard['stock_bajo']> }) {
   return (
-    <Bloque titulo="Stock bajo" descripcion={s.cantidad > 0 ? `${s.cantidad} en o bajo el mínimo` : undefined} enlace="/inventario/stock" icono={BoxesIcon} className="xl:col-span-4">
+    <Bloque
+      titulo="Stock bajo"
+      descripcion={s.cantidad > 0 ? `${s.cantidad} en o bajo el mínimo` : undefined}
+      enlace="/inventario/stock"
+      icono={BoxesIcon}
+      className="xl:col-span-4"
+    >
       {s.productos.length === 0 ? (
         <Vacio icono={CheckCircle2Icon}>Ningún producto bajo su stock mínimo.</Vacio>
       ) : (
@@ -551,7 +576,10 @@ export function StockBajo({ s }: { s: NonNullable<Dashboard['stock_bajo']> }) {
                   </span>
                 </div>
                 <div className="bg-muted h-1.5 overflow-hidden rounded-full">
-                  <div className={cn('h-full rounded-full', nivel === 0 ? 'bg-destructive' : 'bg-amber-500')} style={{ width: `${Math.max(nivel * 100, 3)}%` }} />
+                  <div
+                    className={cn('h-full rounded-full', nivel === 0 ? 'bg-destructive' : 'bg-amber-500')}
+                    style={{ width: `${Math.max(nivel * 100, 3)}%` }}
+                  />
                 </div>
               </li>
             )
@@ -581,7 +609,9 @@ export function Recientes({ filas }: { filas: NonNullable<Dashboard['recientes']
                   <span className="text-muted-foreground text-xs">{formatFechaHora(c.creado)}</span>
                 </span>
                 <span className="grid justify-items-end gap-0.5">
-                  <span className={cn('text-sm font-medium tabular-nums', c.estado !== 'emitido' && 'text-muted-foreground line-through')}>{formatMoneda(c.total, c.moneda)}</span>
+                  <span className={cn('text-sm font-medium tabular-nums', c.estado !== 'emitido' && 'text-muted-foreground line-through')}>
+                    {formatMoneda(c.total, c.moneda)}
+                  </span>
                   {estado && c.sunat_estado !== 'interno' && (
                     <Badge variant={estado.variante} className="h-4 px-1 text-[0.65rem]">
                       {estado.titulo}
