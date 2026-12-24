@@ -41,7 +41,9 @@ export function Carrito({ v, conNota, onCobrar, onNuevoCliente, onVaciar, classN
   const unidades = v.lineas.reduce((s, l) => s + (Number(l.cantidad) || 0), 0)
 
   return (
-    <div className={cn('no-scrollbar flex min-h-0 flex-col overflow-y-auto bg-inherit', className)}>
+    // -mx-2 px-2: el panel toma 8 px del relleno del contenedor para que la lista (que usa -mx-2 por los anillos de
+    // foco) quepa sin desbordar; si desborda, al enfocar el navegador desplaza el panel de lado y corta el borde.
+    <div className={cn('no-scrollbar -mx-2 flex min-h-0 flex-col overflow-x-hidden overflow-y-auto bg-inherit px-2', className)}>
       <div className="grid gap-3 pb-3">
         <Comprobante v={v} conNota={conNota} />
         <div className="flex gap-2">
