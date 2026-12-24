@@ -4,12 +4,12 @@ namespace App\Modules\Auth\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Modules\Auth\Support\RecuperacionCuenta;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Password;
-use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rules\Password as ReglaPassword;
 use Illuminate\Validation\ValidationException;
 
@@ -41,13 +41,14 @@ final class CuentaUsuarioController extends Controller
     /** Responde siempre lo mismo para no revelar qué correos existen. */
     public function olvide(Request $request): JsonResponse
     {
-        $datos = $request->validate(['email' => ['required', 'string', 'email']]);
-        Password::sendResetLink($datos);
+        $datos = $request->validate(['email' => ['required', 'string', 'email', 'max:150']]);
+        // Después de responder: el tiempo de respuesta no delata si el correo existe.
+        dispatch(fn () => Password::sendResetLink($datos))->afterResponse();
 
         return response()->json(['message' => 'Si el correo está registrado, recibirá un enlace para cambiar su contraseña.']);
     }
 
-    public function restablecer(Request $request): JsonResponse
+    public function restablecer(Request $request, RecuperacionCuenta $recuperacion): JsonResponse
     {
         $datos = $request->validate([
             'token' => ['required', 'string'],
@@ -55,14 +56,16 @@ final class CuentaUsuarioController extends Controller
             'password' => ['required', 'string', ReglaPassword::min(8)->letters()->numbers()],
         ]);
 
-        $estado = Password::reset($datos, function (User $user, string $password): void {
-            $user->forceFill(['password' => $password, 'remember_token' => Str::random(60)]);
+        $estado = Password::reset($datos, function (User $user, string $password) use ($recuperacion): void {
+            // El superadmin, con la regla de la instalación. Se revisa con el enlace ya validado: no delata quién lo es.
+            if ($user->es_superadmin) {
+                Validator::make(['password' => $password], ['password' => [ReglaPassword::min(12)->letters()->mixedCase()->numbers()]])->validate();
+            }
             $user->email_verified_at ??= now(); // recibió el enlace en ese correo
-            $user->save();
-            $user->tokens()->delete();
-            // Cierra las sesiones abiertas en otros equipos.
-            DB::table(config('session.table', 'sessions'))->where('user_id', $user->id)->delete();
+            // Cierra las sesiones abiertas en otros equipos. Los dos pasos siguen: la contraseña sola no basta.
+            $recuperacion->cambiarContrasena($user, $password);
             activity('auth')->causedBy($user)->performedOn($user)->log('Contraseña restablecida');
+            $recuperacion->avisar($user, 'Su contraseña cambió', 'La contraseña de su cuenta se cambió con el enlace de recuperación. Se cerraron las sesiones abiertas.');
         });
 
         if ($estado !== Password::PASSWORD_RESET) {

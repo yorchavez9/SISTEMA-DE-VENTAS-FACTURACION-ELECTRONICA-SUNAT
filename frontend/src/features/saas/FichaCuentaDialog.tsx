@@ -4,10 +4,11 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { CalendarClockIcon, PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react'
+import { CalendarClockIcon, PencilIcon, PlusIcon, ShieldOffIcon, Trash2Icon } from 'lucide-react'
 import { ESTADOS_CUENTA, MEDIOS_PAGO, plataformaApi, saasKeys, type FichaCuenta } from './api'
 import { CampoSelect, CampoTexto } from '@/components/shared/Campos'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
+import { ContrasenaConfirmDialog } from '@/components/shared/ContrasenaConfirmDialog'
 import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { FormDialog } from '@/components/shared/FormDialog'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -27,7 +28,8 @@ const medio = (m: string) => MEDIOS_PAGO.find((x) => x.value === m)?.label ?? m
 /** Ficha del cliente: datos, uso del plan, empresas, usuarios, suscripciones y pagos. */
 export function FichaCuentaDialog({ id, onCerrar }: { id: number; onCerrar: () => void }) {
   const q = useQuery({ queryKey: saasKeys.ficha(id), queryFn: () => plataformaApi.ficha(id) })
-  const [abierto, setAbierto] = useState<'datos' | 'vigencia' | 'pago' | null>(null)
+  const [abierto, setAbierto] = useState<'datos' | 'vigencia' | 'pago' | 'dos-pasos' | null>(null)
+  const queryClient = useQueryClient()
   const c = q.data
 
   return (
@@ -59,6 +61,12 @@ export function FichaCuentaDialog({ id, onCerrar }: { id: number; onCerrar: () =
                 <Button size="sm" variant="outline" onClick={() => setAbierto('vigencia')}>
                   <CalendarClockIcon />
                   Cambiar vigencia
+                </Button>
+              )}
+              {c.propietario?.dos_pasos && (
+                <Button size="sm" variant="outline" onClick={() => setAbierto('dos-pasos')}>
+                  <ShieldOffIcon />
+                  Quitar dos pasos al propietario
                 </Button>
               )}
               <Button size="sm" onClick={() => setAbierto('pago')}>
@@ -113,6 +121,19 @@ export function FichaCuentaDialog({ id, onCerrar }: { id: number; onCerrar: () =
         {c && abierto === 'datos' && <DatosDialog cuenta={c} onCerrar={() => setAbierto(null)} />}
         {c && abierto === 'vigencia' && <VigenciaDialog cuenta={c} onCerrar={() => setAbierto(null)} />}
         {c && abierto === 'pago' && <PagoDialog cuenta={c} onCerrar={() => setAbierto(null)} />}
+        {c && abierto === 'dos-pasos' && (
+          <ContrasenaConfirmDialog
+            titulo="¿Quitar la verificación en dos pasos al propietario?"
+            descripcion={`Solo si ${c.propietario?.name ?? 'el propietario'} perdió su teléfono y sus códigos de recuperación, y verificó su identidad por otro medio. Queda en la auditoría y le llega un aviso a su correo.`}
+            textoConfirmar="Quitar verificación"
+            onCerrar={() => setAbierto(null)}
+            onConfirmar={async (password) => {
+              await plataformaApi.quitarDosPasos(c.id, password)
+              toast.success('Se quitó la verificación en dos pasos del propietario.')
+              await queryClient.invalidateQueries({ queryKey: saasKeys.ficha(c.id) })
+            }}
+          />
+        )}
       </DialogContent>
     </Dialog>
   )

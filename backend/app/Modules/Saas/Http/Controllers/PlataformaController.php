@@ -13,6 +13,7 @@ use App\Models\SuscripcionSaas;
 use App\Models\TasaTributaria;
 use App\Models\User;
 use App\Modules\Auth\Support\Impersonacion;
+use App\Modules\Auth\Support\RecuperacionCuenta;
 use App\Modules\Auth\Support\SesionPayload;
 use App\Modules\Saas\Actions\AsignarSuscripcion;
 use App\Modules\Saas\Support\LimitesPlan;
@@ -70,7 +71,7 @@ final class PlataformaController extends Controller
     /** Ficha del cliente: datos, empresas, usuarios, uso del plan, suscripciones y pagos. Sin datos comerciales. */
     public function cuenta(int $id, LimitesPlan $limites, ModulosPlan $modulos): JsonResponse
     {
-        $c = Cuenta::query()->with(['owner:id,name,email', 'suscripcion.plan'])->withSum('suscripciones as facturado', 'monto')->withSum('pagos as pagado', 'monto')->findOrFail($id);
+        $c = Cuenta::query()->with(['owner:id,name,email,two_factor_secret,two_factor_confirmed_at', 'suscripcion.plan'])->withSum('suscripciones as facturado', 'monto')->withSum('pagos as pagado', 'monto')->findOrFail($id);
         $plan = $c->suscripcion?->plan;
         $empresas = $c->empresas()->orderBy('razon_social')->get(['id', 'ruc', 'razon_social', 'nombre_comercial', 'estado', 'entorno', 'created_at']);
         $uso = $limites->uso($c);
@@ -78,7 +79,7 @@ final class PlataformaController extends Controller
         return response()->json(['data' => [
             ...$c->only(['id', 'nombre', 'email', 'telefono']),
             'estado' => $c->estadoEfectivo(),
-            'propietario' => $c->owner?->only(['name', 'email']),
+            'propietario' => $c->owner ? [...$c->owner->only(['name', 'email']), 'dos_pasos' => $c->owner->tieneDosPasos()] : null,
             'created_at' => $c->created_at?->toIso8601String(),
             'saldo' => $this->saldo($c->facturado, $c->pagado),
             'suscripcion' => $c->suscripcion ? [
@@ -236,6 +237,20 @@ final class PlataformaController extends Controller
         $impersonacion->iniciar($request, $request->user(), $cuenta->owner);
 
         return response()->json(['data' => $sesion->para($cuenta->owner)]);
+    }
+
+    /**
+     * El propietario perdió el teléfono y los códigos de recuperación: soporte le quita los dos pasos después de
+     * verificar su identidad por fuera del sistema. Confirma con su propia contraseña; queda auditado y se le avisa.
+     */
+    public function quitarDosPasos(Request $request, int $id, RecuperacionCuenta $recuperacion): JsonResponse
+    {
+        $request->validate(['password' => ['required', 'current_password']], [], ['password' => 'contraseña']);
+        $cuenta = Cuenta::query()->with('owner')->findOrFail($id);
+        abort_if($cuenta->owner === null || ! $cuenta->owner->tieneDosPasos(), 422, 'El propietario no tiene activa la verificación en dos pasos.');
+        $recuperacion->quitarDosPasos($cuenta->owner, $request->user(), 'lo hizo soporte de la plataforma');
+
+        return response()->json(['message' => 'Se quitó la verificación en dos pasos del propietario.']);
     }
 
     public function planes(Request $request): AnonymousResourceCollection

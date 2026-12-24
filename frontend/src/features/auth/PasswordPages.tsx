@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -58,8 +58,11 @@ const restablecerSchema = z
 export function RestablecerPage() {
   const [params] = useSearchParams()
   const navigate = useNavigate()
-  const token = params.get('token') ?? ''
-  const email = params.get('email') ?? ''
+  // Se leen una vez y se quitan de la barra de direcciones: el token no queda en el historial ni se comparte con la URL.
+  const [{ token, email }] = useState(() => ({ token: params.get('token') ?? '', email: params.get('email') ?? '' }))
+  useEffect(() => {
+    if (window.location.search) window.history.replaceState(window.history.state, '', window.location.pathname)
+  }, [])
   const form = useForm<z.infer<typeof restablecerSchema>>({
     resolver: zodResolver(restablecerSchema),
     defaultValues: { password: '', confirmacion: '' },

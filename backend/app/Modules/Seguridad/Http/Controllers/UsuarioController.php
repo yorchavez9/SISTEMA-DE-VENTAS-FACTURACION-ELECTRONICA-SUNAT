@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Almacen;
 use App\Models\Empresa;
 use App\Models\User;
+use App\Modules\Auth\Support\RecuperacionCuenta;
 use App\Modules\Saas\Support\LimitesPlan;
 use App\Modules\Seguridad\Http\Requests\UsuarioRequest;
 use App\Modules\Seguridad\Http\Resources\UsuarioResource;
@@ -31,6 +32,7 @@ final class UsuarioController extends Controller
         private readonly EmpresaContext $context,
         private readonly LimitesPlan $limites,
         private readonly Delegacion $delegacion,
+        private readonly RecuperacionCuenta $recuperacion,
     ) {}
 
     public function index(Request $request): AnonymousResourceCollection
@@ -101,7 +103,35 @@ final class UsuarioController extends Controller
             ->withProperties(['rol_id' => $request->integer('rol_id'), 'estado' => $request->validated('estado'), 'almacenes' => $request->validated('almacenes')])
             ->log('Acceso de usuario actualizado');
 
+        if ($request->filled('password')) {
+            // Puesta por otro: se cierran sus sesiones abiertas. En cualquier caso, le llega el aviso.
+            if ($request->user()->id !== $user->id) {
+                $this->recuperacion->cerrarSesiones($user);
+            }
+            $this->recuperacion->avisar($user, 'Su contraseña cambió', $request->user()->id === $user->id
+                ? 'Usted cambió la contraseña de su cuenta.'
+                : "{$request->user()->name} le asignó una nueva contraseña. Se cerraron sus sesiones abiertas.");
+        }
+
         return new UsuarioResource($this->buscar($user->id));
+    }
+
+    /**
+     * Perdió el teléfono y los códigos de recuperación: quien manda sobre él (con las mismas reglas que para cambiarle
+     * la contraseña) le quita los dos pasos, confirmando con su propia contraseña. Queda auditado y se le avisa.
+     */
+    public function quitarDosPasos(Request $request, int $usuario): JsonResponse
+    {
+        $request->validate(['password' => ['required', 'current_password']], [], ['password' => 'contraseña']);
+        $user = $this->buscar($usuario);
+        $actor = $request->user();
+        abort_if($actor->id === $user->id, 422, 'Sus propios dos pasos se cambian desde «Seguridad».');
+        abort_unless($user->tieneDosPasos(), 422, 'Ese usuario no tiene activa la verificación en dos pasos.');
+        $this->delegacion->exigirUsuario($actor, $user);
+        $this->exigirAutoridadSobreIdentidad($actor, $user, 'password');
+        $this->recuperacion->quitarDosPasos($user, $actor, "lo hizo {$actor->name}");
+
+        return response()->json(['message' => 'Se quitó la verificación en dos pasos. El usuario debe volver a activarla.']);
     }
 
     /** Usuarios de la misma cuenta que aún no tienen acceso a la empresa activa. */
@@ -209,13 +239,20 @@ final class UsuarioController extends Controller
         if ($actor->id === $user->id && $credenciales && ! Hash::check((string) $request->input('password_actual'), $user->password)) {
             throw ValidationException::withMessages(['password_actual' => 'Ingrese su contraseña actual para cambiar su correo o contraseña.']);
         }
-        if (! $cambia || $actor->id === $user->id || $this->esPropietario($actor)) {
+        if (! $cambia || $actor->id === $user->id) {
             return;
         }
+        $this->exigirAutoridadSobreIdentidad($actor, $user, 'email');
+    }
 
+    private function exigirAutoridadSobreIdentidad(User $actor, User $user, string $campo): void
+    {
+        if ($this->esPropietario($actor)) {
+            return;
+        }
         if ($this->esPropietario($user) || $user->empresas()->where('empresas.id', '!=', $this->context->id())->exists()) {
             throw ValidationException::withMessages([
-                'email' => 'Solo el usuario o el propietario de la cuenta pueden cambiar su nombre, correo o contraseña.',
+                $campo => 'Solo el usuario o el propietario de la cuenta pueden cambiar su nombre, correo, contraseña o verificación en dos pasos.',
             ]);
         }
     }

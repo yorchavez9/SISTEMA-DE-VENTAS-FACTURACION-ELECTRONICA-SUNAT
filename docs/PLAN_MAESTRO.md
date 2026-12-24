@@ -705,6 +705,8 @@ Primer arranque: ya no hay superadmin con clave fija en el seeder. Mientras no e
 
 Tercera tanda: desactivar los dos pasos o renovar los códigos de recuperación pide la contraseña y además el código de la aplicación (o uno de recuperación). La sesión de soporte del superadmin dentro de una cuenta dura `IMPERSONACION_MINUTOS` (60 por defecto): al vencer se cierra toda la sesión y queda en la auditoría. No se exige el correo confirmado hasta tener correo de producción (bloquearía a los clientes).
 
+Recuperación de cuenta: «¿La olvidó?» responde igual exista o no el correo (y envía después de responder, sin diferencia de tiempo); el enlace vence en 60 min y es de un solo uso; el token se quita de la barra de direcciones. Al restablecer se cierran las sesiones, llega un aviso al correo y los dos pasos se siguen pidiendo; el superadmin, con la regla de 12+. Cambiarle la contraseña a otro cierra sus sesiones y le avisa. Perdió el teléfono y los códigos: al usuario se los quita el propietario o el administrador de su única empresa; al propietario, soporte (ficha de la cuenta); ambos con su contraseña, auditado y con aviso. Superadmin sin acceso: `php artisan superadmin:recuperar {email}` en el servidor.
+
 Pendiente: `openspout` tiene un aviso de agotamiento de memoria con archivos manipulados (la versión corregida exige PHP 8.4; mitigado por el tope de 2 MB de las importaciones); cabeceras y CSP del frontend en el servidor web de producción.
 
 ## 14. Matriz de pruebas

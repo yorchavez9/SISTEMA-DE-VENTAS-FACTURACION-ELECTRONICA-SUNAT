@@ -59,7 +59,7 @@ export interface FichaCuenta {
   email: string
   telefono: string | null
   estado: EstadoCuenta
-  propietario: { name: string; email: string } | null
+  propietario: { name: string; email: string; dos_pasos: boolean } | null
   created_at: string | null
   saldo: string
   suscripcion: { id: number; plan_id: number; plan: string; ciclo: string; monto: string; inicio: string; fin: string } | null
@@ -156,6 +156,10 @@ export const plataformaApi = {
   },
   registrarPago: async (id: number, input: unknown, idempotencyKey: string) => {
     await http.post(`/admin/cuentas/${id}/pagos`, input, { headers: { 'Idempotency-Key': idempotencyKey } })
+  },
+  /** El propietario perdió el teléfono y los códigos: soporte le quita los dos pasos (con su propia contraseña). */
+  quitarDosPasos: async (id: number, password: string) => {
+    await http.post(`/admin/cuentas/${id}/dos-pasos/quitar`, { password })
   },
   eliminarPago: async (id: number, pago: number) => {
     await http.delete(`/admin/cuentas/${id}/pagos/${pago}`)

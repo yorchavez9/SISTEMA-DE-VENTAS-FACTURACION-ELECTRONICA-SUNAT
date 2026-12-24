@@ -118,6 +118,7 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'activo', 'superadmin'])->co
     Route::patch('cuentas/{id}/suspension', 'suspender')->whereNumber('id');
     Route::post('cuentas/{id}/suscripcion', 'suscribir')->whereNumber('id');
     Route::post('cuentas/{id}/impersonar', 'impersonar')->whereNumber('id');
+    Route::post('cuentas/{id}/dos-pasos/quitar', 'quitarDosPasos')->whereNumber('id')->middleware('throttle:login');
     Route::get('planes', 'planes');
     Route::post('planes', 'guardarPlan');
     Route::put('planes/{id}', 'guardarPlan')->whereNumber('id');
@@ -142,6 +143,7 @@ Route::middleware(['auth:sanctum', 'activo', 'vigente', 'empresa'])->group(funct
     Route::get('usuarios/disponibles', [UsuarioController::class, 'disponibles'])->middleware('can:usuarios.crear');
     Route::post('usuarios/acceso', [UsuarioController::class, 'darAcceso'])->middleware('can:usuarios.crear');
     Route::put('usuarios/{usuario}', [UsuarioController::class, 'update'])->middleware('can:usuarios.editar')->whereNumber('usuario');
+    Route::post('usuarios/{usuario}/dos-pasos/quitar', [UsuarioController::class, 'quitarDosPasos'])->middleware(['can:usuarios.editar', 'throttle:login'])->whereNumber('usuario');
     Route::delete('usuarios/{usuario}', [UsuarioController::class, 'destroy'])->middleware('can:usuarios.eliminar')->whereNumber('usuario');
 
     // Empresa y facturación electrónica

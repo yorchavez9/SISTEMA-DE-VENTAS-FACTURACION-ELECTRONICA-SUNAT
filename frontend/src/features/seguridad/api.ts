@@ -23,6 +23,8 @@ export interface Usuario {
   estado: 'activo' | 'inactivo'
   rol: { id: number; name: string } | null
   es_propietario: boolean
+  /** Tiene activa la verificación en dos pasos. */
+  dos_pasos: boolean
   /** Almacenes a los que se limita; vacío = todos. */
   almacenes?: number[]
   ultimo_acceso_at: string | null
@@ -57,6 +59,8 @@ export const seguridadApi = {
   usuarios: async (params: ListParams) => (await http.get<Paginated<Usuario>>('/usuarios', { params })).data,
   crearUsuario: async (input: UsuarioInput, idempotencyKey: string) =>
     (await http.post<{ data: Usuario }>('/usuarios', input, { headers: { 'Idempotency-Key': idempotencyKey } })).data.data,
+  /** Perdió el teléfono y los códigos: se los quita quien manda sobre él, confirmando con su contraseña. */
+  quitarDosPasos: async (id: number, password: string) => http.post(`/usuarios/${id}/dos-pasos/quitar`, { password }),
   actualizarUsuario: async (id: number, input: UsuarioInput) => (await http.put<{ data: Usuario }>(`/usuarios/${id}`, input)).data.data,
   usuariosDisponibles: async () => (await http.get<{ data: Pick<Usuario, 'id' | 'name' | 'email'>[] }>('/usuarios/disponibles')).data.data,
   darAcceso: async (usuario_id: number, rol_id: number) =>

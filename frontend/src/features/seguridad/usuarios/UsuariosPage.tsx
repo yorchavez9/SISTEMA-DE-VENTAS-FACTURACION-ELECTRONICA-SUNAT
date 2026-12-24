@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { MoreHorizontalIcon, PencilIcon, PlusIcon, UserMinusIcon } from 'lucide-react'
+import { MoreHorizontalIcon, PencilIcon, PlusIcon, ShieldOffIcon, UserMinusIcon } from 'lucide-react'
 import { seguridadApi, seguridadKeys, type Usuario } from '../api'
 import { DarAccesoDialog } from './DarAccesoDialog'
 import { UsuarioFormDialog } from './UsuarioFormDialog'
 import { Can } from '@/features/auth/guards'
 import { useSesion } from '@/features/auth/sesion-context'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
+import { ContrasenaConfirmDialog } from '@/components/shared/ContrasenaConfirmDialog'
 import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Badge } from '@/components/ui/badge'
@@ -22,6 +23,7 @@ export function UsuariosPage() {
   const miId = sesion?.user.id
   const [darAcceso, setDarAcceso] = useState(false)
   const [aQuitar, setAQuitar] = useState<Usuario | null>(null)
+  const [sinDosPasos, setSinDosPasos] = useState<Usuario | null>(null)
   const [dialogo, setDialogo] = useState<{ abierto: boolean; usuario: Usuario | null }>({ abierto: false, usuario: null })
 
   const columns = useMemo<DataTableColumn<Usuario>[]>(
@@ -67,6 +69,12 @@ export function UsuariosPage() {
                     <DropdownMenuItem onSelect={() => setDialogo({ abierto: true, usuario: u })}>
                       <PencilIcon />
                       Editar
+                    </DropdownMenuItem>
+                  )}
+                  {puede('usuarios.editar') && !esYo && u.dos_pasos && (
+                    <DropdownMenuItem onSelect={() => setSinDosPasos(u)}>
+                      <ShieldOffIcon />
+                      Quitar verificación en dos pasos
                     </DropdownMenuItem>
                   )}
                   {puede('usuarios.eliminar') && !esYo && !u.es_propietario && (
@@ -126,6 +134,19 @@ export function UsuariosPage() {
           }
         }}
       />
+      {sinDosPasos && (
+        <ContrasenaConfirmDialog
+          titulo="¿Quitar la verificación en dos pasos?"
+          descripcion={`Úselo solo si ${sinDosPasos.name} perdió su teléfono y sus códigos de recuperación, y confirmó que es él. Le llegará un aviso a su correo y deberá volver a activarla.`}
+          textoConfirmar="Quitar verificación"
+          onCerrar={() => setSinDosPasos(null)}
+          onConfirmar={async (password) => {
+            await seguridadApi.quitarDosPasos(sinDosPasos.id, password)
+            toast.success('Se quitó la verificación en dos pasos.')
+            await queryClient.invalidateQueries({ queryKey: seguridadKeys.usuarios })
+          }}
+        />
+      )}
       {darAcceso && <DarAccesoDialog onCerrar={() => setDarAcceso(false)} />}
       <UsuarioFormDialog
         abierto={dialogo.abierto}
