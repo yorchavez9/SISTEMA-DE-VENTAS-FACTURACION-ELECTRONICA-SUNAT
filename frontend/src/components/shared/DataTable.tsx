@@ -357,7 +357,13 @@ function Vista<T>({
           {buscador !== false && (
             <div className="relative w-full sm:max-w-xs">
               <SearchIcon className="text-muted-foreground absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
-              <Input value={busqueda} onChange={(e) => alBuscar(e.target.value)} placeholder={buscador} className={cn('pl-8', busqueda && 'pr-8')} />
+              <Input
+                value={busqueda}
+                onChange={(e) => alBuscar(e.target.value)}
+                placeholder={buscador}
+                aria-label={buscador || 'Buscar'}
+                className={cn('pl-8', busqueda && 'pr-8')}
+              />
               {busqueda && (
                 <Button
                   variant="ghost"

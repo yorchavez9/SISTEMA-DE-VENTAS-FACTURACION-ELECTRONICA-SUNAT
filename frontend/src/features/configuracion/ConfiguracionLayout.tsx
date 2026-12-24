@@ -67,7 +67,7 @@ export function ConfiguracionLayout() {
         <nav aria-label="Secciones de configuración" className="hidden gap-6 lg:grid">
           {grupos.map((g) => (
             <div key={g.titulo} className="grid gap-0.5">
-              <p className="text-muted-foreground/80 px-2.5 pb-1 text-xs font-medium">{g.titulo}</p>
+              <p className="text-muted-foreground px-2.5 pb-1 text-xs font-medium">{g.titulo}</p>
               {g.secciones.map((s) => (
                 <NavLink
                   key={s.ruta}
