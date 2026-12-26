@@ -100,7 +100,7 @@ export function Catalogo({ buscador, almacenId, listaId, tc, enCarrito, onElegir
 
   return (
     <section aria-label="Productos" className="grid min-w-0 content-start gap-4">
-      <div className="grid gap-3">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
         <form
           className="relative"
           onSubmit={(e) => {

@@ -23,7 +23,7 @@ npm install
 npm run dev                                          # http://localhost:5173 (proxy /api y /sanctum → :8000)
 ```
 
-Sin datos de ejemplo: la cuenta, la empresa y su configuración se crean desde el registro (`/registro`). El superadmin del panel de plataforma se crea la primera vez que se abre el sistema (pantalla `/instalacion`, solo mientras no exista ninguno; en producción pide el `INSTALACION_TOKEN` del `.env`).
+Sin datos de ejemplo: la cuenta, la empresa y su configuración se crean desde el registro (`/registro`). Para probar ventas con un catálogo listo (categorías, marcas, 30 productos y servicios con stock inicial en el almacén principal), fuera de producción: `DEMO_RUC=<ruc> php artisan db:seed --class=DemoVentasSeeder` (se puede repetir sin duplicar). El superadmin del panel de plataforma se crea la primera vez que se abre el sistema (pantalla `/instalacion`, solo mientras no exista ninguno; en producción pide el `INSTALACION_TOKEN` del `.env`).
 
 Producción: ver [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md) y comprobar con `php artisan sistema:verificar-produccion`.
 
