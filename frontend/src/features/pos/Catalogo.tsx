@@ -14,6 +14,7 @@ import { useDebounce } from '@/hooks/use-debounce'
 import { mensajeError } from '@/lib/errors'
 import { formatCantidad, formatMoneda } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { Categorias } from './Categorias'
 import { unidad, usePreferencia } from './tipos'
 
 const POR_PAGINA = 48
@@ -138,23 +139,7 @@ export function Catalogo({ buscador, almacenId, listaId, tc, enCarrito, onElegir
         </form>
 
         <div className="flex items-center gap-3">
-          <div className="no-scrollbar -mx-1 flex min-w-0 flex-1 gap-1.5 overflow-x-auto px-1 py-0.5" role="tablist" aria-label="Categorías">
-            {[{ id: null, nombre: 'Todo' }, ...(categorias.data ?? [])].map((c) => (
-              <button
-                key={c.id ?? 'todo'}
-                type="button"
-                role="tab"
-                aria-selected={categoria === c.id}
-                onClick={() => setCategoria(c.id)}
-                className={cn(
-                  'focus-ring h-8 shrink-0 rounded-full px-3.5 text-sm whitespace-nowrap transition-colors',
-                  categoria === c.id ? 'bg-primary-solid font-medium text-white' : 'bg-muted text-muted-foreground hover:bg-accent hover:text-foreground',
-                )}
-              >
-                {c.nombre}
-              </button>
-            ))}
-          </div>
+          <Categorias categorias={[{ id: null, nombre: 'Todo' }, ...(categorias.data ?? [])]} actual={categoria} onElegir={setCategoria} />
           <label className="text-muted-foreground flex shrink-0 cursor-pointer items-center gap-2 text-sm">
             <Switch size="sm" checked={disponibles} onCheckedChange={setDisponibles} />
             <span className="hidden sm:inline">Con stock</span>
